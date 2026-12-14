@@ -1,0 +1,26 @@
+# Local agent artifacts — never tracked (org standard).
+/.opencode/
+AGENTS.md
+HANDOFF.md
+CLAUDE.md
+/.cursor/
+/.continue/
+
+# Secrets — values live outside every repo, in the org folder's .env.
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.keystore
+
+# Build output and logs.
+/release/
+dist/
+dist-electron/
+logs/
+*.log
+
+# Node
+node_modules/

@@ -1,0 +1,74 @@
+# HELIX Test Lab
+
+The cross-platform **test gate** for HELIX Origin, as one place. This repo
+holds workflows and tooling only — **no app code ever lives here**; workflows
+fetch the target repository at run time, so the lab's visibility never
+dictates the apps' visibility.
+
+## Why it exists
+
+The apps ship to **Windows, macOS and Linux**, and tests have already caught
+bugs on one OS that another structurally could not see (a test silently
+skipping itself on Linux, plural grammar, filesystem path semantics). The
+rule this repo enforces: **a green run on one platform is never enough.**
+
+- Locally, every test run is dual-platform: Windows + the Linux test VM.
+- Here, every run is **tri-platform**: `windows-latest`, `ubuntu-latest`,
+  `macos-latest`. The macOS leg is the one nothing local can replace (macOS
+  may only be virtualized on Apple hardware).
+
+## Usage
+
+**Ad-hoc run against any repo/branch:**
+
+Actions → *test-matrix* → *Run workflow* → `HELIX-Origin-Dev/nh-reader` + ref.
+
+**From an app repo (thin trigger, no test logic duplicated):**
+
+```yaml
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  cross-platform:
+    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml
+    with:
+      repository: HELIX-Origin-Dev/nh-reader
+      ref: ${{ github.sha }}
+    secrets: inherit
+```
+
+The reusable workflow runs `npm ci`, then the gate command
+(typecheck · suite · build) on all three OS matrices. Override
+`test_command` for repos with a different toolchain.
+
+## Secrets
+
+Secrets are **org-wide** (GitHub org secrets, visibility: all repos) — never
+per-repo. Values live only in the org folder's `.env`
+(`D:\Projects\HELIX-Origin-Dev\.env`), filled from the certificates folder;
+this repo ships a `.env.example` naming them and a sync script:
+
+```
+node scripts/sync-org-secrets.mjs          # push non-empty .env values
+node scripts/sync-org-secrets.mjs --list   # dry run
+```
+
+Current org secrets: `PAT_TOKEN`, `CLOUDFLARE_TOKEN`, the Tauri signing trio
+(`TAURI_SIGNING_*`), and the Windows code-signing set
+(`WINDOWS_CERTIFICATE*`, `WINDOWS_CODESIGN_CERT_THUMBPRINT`). Workflows use
+`${{ secrets.PAT_TOKEN || github.token }}` — public targets need nothing,
+non-public targets use the org PAT.
+
+## Design notes
+
+- **Public by design:** public-repo Actions minutes are unlimited and free on
+  all three runners (macOS normally bills 10×) — the cost problem disappears.
+- **Least privilege:** workflows read `contents: read` only; concurrency
+  groups cancel superseded runs.
+- **The gate command is shared** with the local VM runner
+  (`D:\VMs\linux-dev\vm.mjs`) — one definition, two executors: QEMU locally,
+  GitHub runners here.
