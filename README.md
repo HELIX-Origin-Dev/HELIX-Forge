@@ -17,6 +17,16 @@ rule this repo enforces: **a green run on one platform is never enough.**
   `macos-latest`. The macOS leg is the one nothing local can replace (macOS
   may only be virtualized on Apple hardware).
 
+## Documentation
+
+Extensive docs live in [`docs/`](docs/README.md) — [getting
+started](docs/getting-started.md), [workflow anatomy](docs/workflows.md), the
+[secrets model](docs/secrets.md), and the [local gate](docs/local-gate.md).
+This repository deliberately ships **no portal site**; the docs folder is the
+documentation surface. The standard root set (README, LICENSE, CHANGELOG,
+SECURITY, CODE_OF_CONDUCT, .gitignore) is present per the org's repo
+standards.
+
 ## Usage
 
 **Ad-hoc run against any repo/branch:**
