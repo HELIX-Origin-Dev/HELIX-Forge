@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/branding/banners/readme-banner-1280x320-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/branding/banners/readme-banner-1280x320-light.png">
+    <img src=".github/branding/banners/readme-banner-1280x320-dark.png" alt="HELIX Test Lab banner" width="100%">
+  </picture>
+</p>
+
 # HELIX Test Lab
 
 <p>
