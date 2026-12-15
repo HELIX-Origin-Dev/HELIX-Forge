@@ -1,26 +1,64 @@
-# Local agent artifacts — never tracked (org standard).
-/.opencode/
-AGENTS.md
-HANDOFF.md
-CLAUDE.md
-/.cursor/
-/.continue/
+# ════════════════════════════════════════════════════════════════════════════
+#  Git ignore rules
+#
+#  Grouped by purpose. Secret values live outside every repo (the org
+#  folder's .env); only .env.example naming them is tracked.
+# ════════════════════════════════════════════════════════════════════════════
 
-# Secrets — values live outside every repo, in the org folder's .env.
-.env
-.env.*
-!.env.example
-*.pfx
-*.p12
-*.key
-*.keystore
+# ── Dependencies ──────────────────────────────────────────────────────────
+node_modules/
 
-# Build output and logs.
+# ── Build output ──────────────────────────────────────────────────────────
 /release/
 dist/
 dist-electron/
-logs/
-*.log
 
-# Node
-node_modules/
+# ── Secrets & credentials ─────────────────────────────────────────────────
+# Never commit certificates, keys or environment files.
+cert/
+certs/
+*.pem
+*.key
+*.keystore
+*.pfx
+*.p12
+.env
+*.env
+.env.*
+!.env.example
+
+# ── Logs ──────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Tests & coverage ──────────────────────────────────────────────────────
+coverage/
+*.lcov
+.nyc_output/
+
+# ── Editors & tooling ─────────────────────────────────────────────────────
+.vscode/
+.idea/
+.opencode/
+*.swp
+*.swo
+
+# ── Agent artifacts ───────────────────────────────────────────────────────
+AGENTS.md
+HANDOFF.md
+CLAUDE.md
+.cursor/
+.continue/
+research/
+
+# ── OS artifacts ──────────────────────────────────────────────────────────
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# ── Scratch / temporary ───────────────────────────────────────────────────
+*.tmp
+*.bak
+*.orig
+*.tgz

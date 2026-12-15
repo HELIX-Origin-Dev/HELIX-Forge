@@ -1,5 +1,10 @@
 # HELIX Test Lab
 
+<p>
+  <a href="https://github.com/HELIX-Origin-Dev/helix-test-lab/actions/workflows/test-matrix.yml"><img src="https://img.shields.io/github/actions/workflow/status/HELIX-Origin-Dev/helix-test-lab/test-matrix.yml?branch=main&amp;label=CI&amp;style=plastic&amp;labelColor=090b12" alt="CI" height="22" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8?style=plastic&amp;labelColor=090b12" alt="License: MIT" height="22" /></a>
+</p>
+
 The cross-platform **test gate** for HELIX Origin, as one place. This repo
 holds workflows and tooling only — **no app code ever lives here**; workflows
 fetch the target repository at run time, so the lab's visibility never
