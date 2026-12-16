@@ -2,7 +2,7 @@
   "$comment": "Gate profiles for the org test lab. Each profile is the full, authoritative test definition for a project class: the matrix legs it runs on and the ordered steps (install, global suite, typecheck, lint, tests, build, package, smoke). Per-project repos carry no test logic of their own — their ci.yml is a thin caller naming a profile. Steps support placeholders {root} {lab} {shell} {os} and kinds: cmd (default), artifact, powershell-smoke, global. Step fields: onlyOs/os-exclude, onlyShells, whenEnv (skip with notice when unset), onlyIfFile (skip when missing under root), lenient (downgrade failures to warnings). NOTE: app credentials (e.g. nh-reader NH_API_KEY/NH_TEST_PIN) are LOCAL-ONLY and are never passed to CI as secrets — lanes needing them (CDP authenticated/pin suites) run on the dev host only and are deliberately absent from these profiles.",
   "profiles": {
     "electron": {
-      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node lanes only — no per-repo test suites: typecheck/lint/build/package (+ Windows installer). CI is the single packaging run: per-OS artifacts upload from the gate and the release workflow reuses them by SHA (falling back to its own build only when no CI run produced them), so packaging happens once per commit, not once per push plus once per release. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
+      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node validation lanes only — no per-repo test suites: install, global suite, typecheck, lint, build --no-package. This is the push/PR profile: it deliberately does NOT package. Packaging (the expensive per-OS payload/installer builds) happens only at release time in each repo's release workflow, or on demand via the electron-package profile. Running packaging on every push proved to be pure waste — most pushes never ship. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
       "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
       "matrix": [
         { "os": "windows-latest" },
@@ -35,6 +35,33 @@
           "id": "lint",
           "name": "Lint",
           "command": "node scripts/check/lint.mjs"
+        },
+        {
+          "id": "build",
+          "name": "Build (no package)",
+          "command": "node scripts/build/all.mjs --no-package"
+        }
+      ]
+    },
+    "electron-package": {
+      "description": "Packaging proof for Electron apps, on demand only (manual dispatch of test-matrix, never a push trigger). Packages the host payload per OS and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. Release workflows build their own signed artifacts at tag time and do not depend on this profile.",
+      "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
+      "matrix": [
+        { "os": "windows-latest" },
+        { "os": "ubuntu-latest" },
+        { "os": "macos-latest" }
+      ],
+      "steps": [
+        {
+          "id": "install",
+          "name": "Install dependencies",
+          "command": "npm ci",
+          "onlyIfFile": "package-lock.json"
+        },
+        {
+          "id": "electron",
+          "name": "Install Electron binary",
+          "command": "npx install-electron"
         },
         {
           "id": "build",

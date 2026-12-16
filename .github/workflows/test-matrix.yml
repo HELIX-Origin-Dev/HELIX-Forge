@@ -26,7 +26,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
+        description: 'Gate profile from profiles.json (electron | electron-package | node | powershell | none)'
         required: false
         type: string
         default: 'electron'
@@ -67,7 +67,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
+        description: 'Gate profile from profiles.json (electron | electron-package | node | powershell | none)'
         required: false
         type: string
         default: 'electron'
@@ -174,13 +174,13 @@ jobs:
         shell: bash
         run: npm ci
 
-      # Prepackaged Electron binary cache (electron profile only):
+      # Prepackaged Electron binary cache (electron profiles only):
       # @electron/get reuses the downloaded zip from
       # electron_config_cache (read by electron/install.js), so the
       # target's install-electron step skips the ~110 MB download on
       # cache hits (keyed by the target lockfile, which pins the version).
       - name: Cache Electron binary download
-        if: ${{ inputs.profile == 'electron' }}
+        if: ${{ inputs.profile == 'electron' || inputs.profile == 'electron-package' }}
         uses: actions/cache@v6
         with:
           path: .electron-cache
@@ -189,11 +189,12 @@ jobs:
             ${{ runner.os }}-electron-
 
       # Windows installer signing (org secret, same cert as releases so
-      # SmartScreen reputation accumulates on the CI-built artifact the
-      # release workflow publishes). No secret -> installer step skips
-      # via whenEnv and the artifact is simply unsigned.
+      # SmartScreen reputation accumulates). Only the on-demand
+      # electron-package profile builds installers in CI; release
+      # workflows prepare their own cert at tag time. No secret ->
+      # installer step skips via whenEnv and the artifact is unsigned.
       - name: Prepare Windows code signing certificate
-        if: ${{ inputs.profile == 'electron' && runner.os == 'Windows' }}
+        if: ${{ inputs.profile == 'electron-package' && runner.os == 'Windows' }}
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}

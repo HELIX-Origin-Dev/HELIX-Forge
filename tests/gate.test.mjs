@@ -22,15 +22,21 @@ function plan(args) {
 }
 
 describe('gate plans', () => {
-  it('electron profile carries the full lane set', () => {
+  it('electron profile carries the validation lane set (no packaging)', () => {
     const p = plan(['--profile', 'electron']);
     const ids = p.steps.map((s) => s.id);
-    // Native lanes only: the retired tests/run.mjs lanes (unit/scripts)
-    // and the build/release artifact step are gone (custom packagers
-    // emit build/app/payload; the payload package step is the proof).
-    // CI is the single packaging run per commit: the release workflow
-    // reuses these artifacts by SHA instead of packaging again.
-    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package', 'nsis', 'installer', 'verify-signing']);
+    // Native lanes only, validation only: packaging on every push was
+    // pure waste (most pushes never ship) — it lives in the on-demand
+    // electron-package profile and in each repo's release workflow.
+    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build']);
+  });
+
+  it('electron-package profile carries the packaging lane set', () => {
+    const p = plan(['--profile', 'electron-package']);
+    assert.deepEqual(
+      p.steps.map((s) => s.id),
+      ['install', 'electron', 'build', 'package', 'nsis', 'installer', 'verify-signing']
+    );
   });
 
   it('powershell profile resolves the shell placeholder', () => {
@@ -60,9 +66,16 @@ describe('gate plans', () => {
       path.join(root, 'scripts', 'build', 'installer.mjs'),
       "import fs from 'node:fs'; fs.writeFileSync('installer-ran.txt', 'ran');\n"
     );
-    const { status, out } = run(GATE, [
-      '--profile', 'electron', '--root', root, '--os', 'windows-latest', '--only', 'installer',
-    ]);
+    // The installer step is also whenEnv-gated (HELIX_CODESIGN_PFX);
+    // satisfy it explicitly so the onlyIfFile run-time check is what
+    // decides whether the step runs.
+    const res = spawnSync(
+      process.execPath,
+      [GATE, '--profile', 'electron-package', '--root', root, '--os', 'windows-latest', '--only', 'installer'],
+      { encoding: 'utf8', env: { ...process.env, HELIX_CODESIGN_PFX: 'test-dummy' } }
+    );
+    const status = res.status;
+    const out = `${res.stdout ?? ''}${res.stderr ?? ''}`;
     assert.equal(status, 0, out);
     assert.match(out, /installer: pass/);
     assert.ok(fs.existsSync(path.join(root, 'installer-ran.txt')), 'installer step should have run');

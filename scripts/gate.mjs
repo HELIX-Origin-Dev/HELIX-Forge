@@ -53,7 +53,7 @@ if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
 }
 
 function ecosystemFor(profile) {
-  if (profile === 'electron' || profile === 'node') return 'node';
+  if (profile === 'electron' || profile === 'electron-package' || profile === 'node') return 'node';
   if (profile === 'powershell') return 'powershell';
   return 'none';
 }
