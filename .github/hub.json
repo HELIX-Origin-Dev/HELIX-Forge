@@ -1,7 +1,7 @@
 {
   "exclude": false,
   "display_name": "HELIX Test Lab",
-  "category": "Test Infrastructure",
+  "category": "Apps",
   "fallback_description": "Reusable cross-platform test gate for every HELIX Origin repo — one gate definition (profiles + global standards suite) executed identically on Windows, macOS, and Linux in CI and locally.",
   "featured": false,
   "docs_title": "HELIX Test Lab Docs",
@@ -10,6 +10,16 @@
   "icon_light": ".github/branding/logo/png/helix-test-lab-256x256-light.png",
   "preview_image": ".github/branding/social/github-social-preview-1280x640-dark.png",
   "preview_image_light": ".github/branding/social/github-social-preview-1280x640-light.png",
-  "platforms": ["Windows", "macOS", "Linux"],
-  "topics": ["helix-origin", "testing", "ci", "nodejs", "cross-platform"]
+  "platforms": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "topics": [
+    "helix-origin",
+    "testing",
+    "ci",
+    "nodejs",
+    "cross-platform"
+  ]
 }
