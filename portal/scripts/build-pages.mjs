@@ -118,6 +118,13 @@ const DOCS_FORMAT_ORDER = ['obsidian', 'mdbook', 'mkdocs', 'jekyll', 'hugo', 'do
 // into the hub at build time (`mirror: true` in docs_sites; see
 // scripts/lib/import-project-docs.mjs). Absent = catalog links out.
 const mirroredLandingByRepo = new Map();
+// Slugs (lowercase) of repos that ship .github/hub.json without
+// exclude:true, filled in by the docs-import block below. A repo
+// with no hub.json — or with exclusion enabled in its own hub.json —
+// does not appear in the hub at all (no catalog card, no docs
+// mirror, no docs-catalog entry). Null when the config fetch was
+// unavailable (offline/dev): gating then degrades to unfiltered lists.
+let hubPresentSlugs = null;
 
 function docsSiteExternalUrl(entry) {
   const meta = (entry.repo && siteConfig.catalog?.repos?.[entry.repo]) || {};
@@ -502,7 +509,9 @@ function blockHTML(block, ctx) {
       // link out to the project's own site.
       const org = siteConfig.org?.login || '';
       const catalogRepos = siteConfig.catalog?.repos || {};
-      const entries = (siteConfig.docs_sites || []).map((e) => {
+      const entries = (siteConfig.docs_sites || [])
+        .filter((e) => !hubPresentSlugs || !e.repo || hubPresentSlugs.has(String(e.repo).split('/').pop().toLowerCase()))
+        .map((e) => {
         const meta = (e.repo && catalogRepos[e.repo]) || {};
         const formatKey = String(e.format || 'website').toLowerCase();
         const externalUrl = docsSiteExternalUrl(e);
@@ -674,7 +683,26 @@ for (const file of pageFiles) {
 // sidebar spec. Best-effort: failures degrade to external catalog
 // links and never fail the build.
 {
-  const resolvedDocsSites = (siteConfig.docs_sites || []).map((e) => ({ ...e, url: docsSiteExternalUrl(e) }));
+  let resolvedDocsSites = (siteConfig.docs_sites || []).map((e) => ({ ...e, url: docsSiteExternalUrl(e) }));
+  try {
+    const { fetchHubRepoConfigs } = await import('./lib/hub-repo-config.mjs');
+    const hubToken2 = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || process.env.PAT_TOKEN || '';
+    const hubConfigs2 = await fetchHubRepoConfigs({ org: siteConfig.org?.login || '', token: hubToken2 });
+    if (hubConfigs2.size) {
+      // Present AND not excluded by its own hub.json: an excluded
+      // repo is absent from the hub entirely (no mirror, no entry).
+      hubPresentSlugs = new Set(
+        [...hubConfigs2.entries()]
+          .filter(([, entry]) => (entry?.config ?? entry)?.exclude !== true)
+          .map(([s]) => s.toLowerCase())
+      );
+      resolvedDocsSites = resolvedDocsSites.filter(
+        (e) => !e.repo || hubPresentSlugs.has(String(e.repo).split('/').pop().toLowerCase())
+      );
+    }
+  } catch {
+    // Config fetch unavailable: keep the unfiltered lists (dev/offline).
+  }
   if (resolvedDocsSites.some((e) => e.mirror === true)) {
     let imported = { byRepo: new Map(), landingByRepo: new Map() };
     try {

@@ -10,7 +10,9 @@
  * comments across those threads in the header notifications bell
  * and links release cards to the Releases thread.
  *
- * For every active org repo that is not excluded in assets/js/config.js,
+ * For every active org repo that ships a .github/hub.json and is not
+ * excluded by it (hub.json is authoritative; repos without one do
+ * not appear in the hub at all),
  * fetch its latest stable (non-draft, non-prerelease) GitHub release
  * and comment it into the Releases thread, unless already announced.
  *
@@ -36,7 +38,7 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORTAL_CONFIG } from '../assets/js/config.js';
+import { PORTAL_CONFIG } from '../assets/js/site-config.js';
 import { applySiteConfig } from './lib/portal-config.mjs';
 
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -61,7 +63,7 @@ const API_BASE = 'https://api.github.com';
 // _config.yml is authoritative for org/discussions/features config.
 applySiteConfig(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const ORG = PORTAL_CONFIG.orgLogin;
-const EXCLUDED = new Set(PORTAL_CONFIG.excludedRepos.map((r) => r.toLowerCase()));
+const EXCLUDED = new Set((PORTAL_CONFIG.excludedRepos || []).map((r) => String(r).toLowerCase()));
 const SUMMARY_MAX = 220;
 
 if (PORTAL_CONFIG.releaseAnnouncements && PORTAL_CONFIG.releaseAnnouncements.enabled === false) {
@@ -139,24 +141,81 @@ async function ghGraphQL(query, variables = {}) {
   return payload.data;
 }
 
+/**
+ * Join hard-wrapped paragraph lines into single unwrapped lines.
+ * GitHub renders single newlines as breaks, so source-column
+ * wrapping (72-char commit messages, wrapped changelog prose)
+ * would otherwise lock announcement text to the source width
+ * instead of reflowing with the window. Paragraph breaks and
+ * structured lines (headings, lists, quotes, fences, tables,
+ * indented code) are preserved.
+ */
+function unwrapWrappedLines(text) {
+  const out = [];
+  let para = [];
+  const flush = () => {
+    if (para.length) {
+      out.push(para.join(' '));
+      para = [];
+    }
+  };
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    if (!line.trim()) {
+      flush();
+      out.push('');
+      continue;
+    }
+    const structured =
+      /^\s{4,}\S/.test(line) ||
+      /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s?|```|~~~|\|)/.test(line);
+    if (structured) {
+      flush();
+      out.push(line.trim());
+    } else {
+      para.push(line.trim());
+    }
+  }
+  flush();
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function extractSummary(body) {
   if (!body) return '';
   const lines = String(body).split(/\r?\n/).map((l) => l.trim());
-  // Prefer the release body's blockquote summary (Electron release notes format).
-  const quote = lines.find((l) => l.startsWith('>') && l.replace(/^>\s*/, '').length > 10);
-  let text = quote ? quote.replace(/^>\s*/, '') : '';
+  // Prefer the release body's blockquote summary (Electron release
+  // notes format), joining ALL consecutive quoted lines — older
+  // notes hard-wrapped the quote, and taking only the first line
+  // truncated the summary at the wrap column.
+  const quoteStart = lines.findIndex((l) => l.startsWith('>') && l.replace(/^>\s*/, '').length > 10);
+  let text = '';
+  if (quoteStart >= 0) {
+    const parts = [];
+    for (let i = quoteStart; i < lines.length; i++) {
+      if (!lines[i].startsWith('>')) break;
+      parts.push(lines[i].replace(/^>\s*/, ''));
+    }
+    text = parts.join(' ');
+  }
   if (!text) {
-    // Fallback: first prose line that is not a heading, table, hr, or changelog-only line.
-    text =
-      lines.find(
-        (l) =>
-          l.length > 20 &&
-          !l.startsWith('#') &&
-          !l.startsWith('|') &&
-          !l.startsWith('---') &&
-          !l.startsWith('**Full Changelog**') &&
-          !l.startsWith('<!--')
-      ) || '';
+    // Fallback: first prose run (consecutive prose lines joined).
+    const isProse = (l) =>
+      l.length > 20 &&
+      !l.startsWith('#') &&
+      !l.startsWith('|') &&
+      !l.startsWith('---') &&
+      !l.startsWith('**Full Changelog**') &&
+      !l.startsWith('<!--') &&
+      !/^[-*]\s+/.test(l);
+    const start = lines.findIndex(isProse);
+    if (start >= 0) {
+      const parts = [];
+      for (let i = start; i < lines.length; i++) {
+        if (!lines[i] || !isProse(lines[i])) break;
+        parts.push(lines[i]);
+      }
+      text = parts.join(' ');
+    }
   }
   text = text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
   if (text.length > SUMMARY_MAX) text = `${text.slice(0, SUMMARY_MAX - 1).trimEnd()}…`;
@@ -416,14 +475,23 @@ async function announceStandalone() {
   if (MODE === 'docs') {
     const repoName = ONLY_REPO;
     if (!repoName) throw new Error('docs mode requires ANNOUNCE_REPO.');
+    // Guard against sender workflows that never substituted their
+    // repo slug (the __REPO_NAME__ template placeholder posted
+    // literal "REPO_NAME documentation updated" titles): require a
+    // plain repo slug, never placeholder or owner/repo forms.
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repoName)) {
+      throw new Error(
+        `docs mode: ANNOUNCE_REPO "${repoName}" is not a plain repo slug — the sender workflow likely left its REPO_NAME placeholder unsubstituted.`
+      );
+    }
     const sha = String(process.env.ANNOUNCE_SHA || '').trim();
-    const meta = PORTAL_CONFIG.repoMeta[repoName] || {};
+    const meta = (PORTAL_CONFIG.repoMeta || {})[repoName] || {};
     const displayName = meta.displayName || repoName;
     // Full commit message (subject + body) as the announcement
     // summary — detailed but concise (capped at 1200 chars).
     // A subject-only one-liner is not enough detail on its own;
     // sender workflows pass the entire head-commit message.
-    let message = String(process.env.ANNOUNCE_MESSAGE || 'Documentation updated').trim()
+    let message = unwrapWrappedLines(String(process.env.ANNOUNCE_MESSAGE || 'Documentation updated'))
       || 'Documentation updated';
     if (message.length > 1200) message = `${message.slice(0, 1199).trimEnd()}…`;
     const commitUrl =
@@ -623,8 +691,29 @@ async function main() {
     rawRepos.push(...(batch || []));
     if (!batch || batch.length < 100) break;
   }
+  // hub.json is authoritative (exclusion + inclusion): a repo with
+  // no .github/hub.json does not appear in the hub, so it gets no
+  // announcements either. Best-effort: if the config fetch is
+  // unavailable, fall back to the _config exclusion list alone.
+  let excludedNow = EXCLUDED;
+  let hubPresentSlugs = null;
+  try {
+    const { fetchHubRepoConfigs, applyHubConfigs } = await import('./lib/hub-repo-config.mjs');
+    const hubConfigs = await fetchHubRepoConfigs({ org: ORG, token: TOKEN });
+    if (hubConfigs.size) {
+      applyHubConfigs(PORTAL_CONFIG, hubConfigs);
+      excludedNow = new Set((PORTAL_CONFIG.excludedRepos || []).map((r) => String(r).toLowerCase()));
+      hubPresentSlugs = new Set([...hubConfigs.keys()].map((s) => String(s).toLowerCase()));
+    }
+  } catch (err) {
+    console.warn(`hub config overlay skipped (${err.message})`);
+  }
   const active = (rawRepos || []).filter(
-    (r) => !EXCLUDED.has(String(r.name).toLowerCase()) && !r.archived && !r.disabled
+    (r) =>
+      !excludedNow.has(String(r.name).toLowerCase()) &&
+      (!hubPresentSlugs || hubPresentSlugs.has(String(r.name).toLowerCase())) &&
+      !r.archived &&
+      !r.disabled
   );
 
   const candidates = [];
@@ -653,7 +742,7 @@ async function main() {
       continue;
     }
     if (!rel || rel.draft || rel.prerelease) continue; // stable releases only
-    const meta = PORTAL_CONFIG.repoMeta[repo.name] || {};
+    const meta = (PORTAL_CONFIG.repoMeta || {})[repo.name] || {};
     candidates.push({
       repoName: repo.name,
       displayName: meta.displayName || repo.name,

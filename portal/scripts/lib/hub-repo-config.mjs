@@ -9,10 +9,13 @@
 // already-hubbed asset paths (the _config.yml catalog entries remain
 // as fallback when a repo has no hub.json yet).
 //
-// Precedence: hub.json fields win over _config.yml catalog entries;
-// exclusion is unioned (either source can exclude). Every failure
-// (offline, rate-limited, bad JSON) degrades to "no hub config" — the
-// hub build never fails because of this.
+// Precedence: hub.json is authoritative — its fields win over the
+// _config.yml catalog fallback, and an explicit `exclude` in
+// hub.json wins both ways (true excludes, false includes) regardless
+// of the hub-side list. No hub-side file overrides hub.json. Every
+// failure (offline, rate-limited, bad JSON) degrades to "no hub
+// config" (the _config.yml fallback) — the hub build never fails
+// because of this.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -107,8 +110,8 @@ export async function fetchHubRepoConfigs({ org, token = '', log = console.log, 
 
 /**
  * Overlay hub.json configs onto a PORTAL_CONFIG-shaped object
- * ({ excludedRepos, repoMeta }). hub.json wins per field; `exclude: true`
- * adds the repo to the exclusion list (case-insensitive).
+ * ({ excludedRepos, repoMeta }). hub.json wins per field; an explicit
+ * `exclude` wins both ways (true adds, false removes) case-insensitively.
  */
 export function applyHubConfigs(portalConfig, configs) {
   if (!portalConfig || !configs?.size) return portalConfig;
@@ -118,6 +121,7 @@ export function applyHubConfigs(portalConfig, configs) {
     const cfg = entry?.config ?? entry;
     if (!cfg || typeof cfg !== 'object') continue;
     if (cfg.exclude === true) excluded.add(slug.toLowerCase());
+    else if (cfg.exclude === false) excluded.delete(slug.toLowerCase());
     const meta = { ...(portalConfig.repoMeta[slug] ?? {}) };
     for (const [from, to] of META_FIELDS) {
       if (typeof cfg[from] === 'string' && cfg[from].trim()) meta[to] = cfg[from];
@@ -157,6 +161,7 @@ export function mergeHubConfigsIntoCatalog(catalog, configs) {
     const cfg = entry?.config ?? entry;
     if (!cfg || typeof cfg !== 'object') continue;
     if (cfg.exclude === true) excludedLower.add(slug.toLowerCase());
+    else if (cfg.exclude === false) excludedLower.delete(slug.toLowerCase());
     const merged = { ...(catalog.repos[slug] ?? {}) };
     for (const [from] of META_FIELDS) {
       if (typeof cfg[from] === 'string' && cfg[from].trim()) merged[from] = cfg[from];

@@ -30,7 +30,7 @@ The installer reads `theme.json` (in this directory) and:
   overwritten — re-running the installer is how you take theme updates);
 - scaffolds **starter content** only where you have none yet
   (`_config.yml`, `_pages/index.md`, `_pages/docs.md` entry-layout
-  example, `_data/nav.yml`, `assets/js/config.js`, example
+  example, `_data/nav.yml`, example
   `custom/` hook + stylesheet, logo/favicon) — existing content is
   never touched unless you pass `--force`.
 
@@ -45,7 +45,6 @@ Useful flags: `--dry-run` (print the plan, change nothing), `--force`
 | `_pages/` | Your pages (Markdown + front matter) | Your content; delete the scaffold page when ready |
 | `_<collection>/` | Collection item folders you declare in `_config.yml` | Your items (the HELIX `_guides/` is example content) |
 | `_data/nav.yml` | Extra/anchor nav links | Your anchor links (pages add themselves via `nav_label`) |
-| `assets/js/config.js` | Fallback runtime defaults only (real config lives in `_config.yml`) | Rarely edited — change `_config.yml` instead |
 | `assets/img/` | Branding + per-repo icons/previews | Your logo, favicon, images |
 | `CNAME` | Custom domain | Your domain, or delete for `*.github.io` |
 
