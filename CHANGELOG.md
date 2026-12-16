@@ -17,6 +17,7 @@ The version source is the repository-root `VERSION` file.
 
 ### Changed
 
+- **Prepackaged macOS builds dropped** — the `electron-package` profile no longer runs a macOS leg (macOS hosted runners repeatedly failed to come online). Electron releases ship Windows + Linux artifacts; macOS is source-build only, built by users on their own machines. The `electron` validation profile keeps its macOS leg when a runner is available.
 - **Node LTS everywhere** — workflows use `node-version: lts/*` (never an unsupported/Current-only pin); `actions/cache` v4→v6 and `actions/upload-artifact` v4→v7 (v4 majors target the deprecated Node 20 runner runtime).
 - **`electron` profile is validation-only** — packaging steps moved to `electron-package`; run-time `onlyIfFile`/`whenEnv` evaluation lets producer/consumer step pairs (package → installer) run in one gate execution.
 

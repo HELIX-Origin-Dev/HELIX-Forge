@@ -39,12 +39,11 @@
       ]
     },
     "electron-package": {
-      "description": "Full gate + packaging for Electron apps, dispatched with a tag ref by the app's release workflow (or on demand via manual test-matrix dispatch) — never on a branch push. Runs the complete validation set, then builds and packages the host payload per OS and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App release workflows pass their tag to ci.yml as the dispatch ref, wait for that run, and reuse its artifacts by SHA (falling back to their own build only when no dispatched run produced them), so packaging happens exactly once, at release scope, triggered by the release workflow alone.",
-      "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
+      "description": "Full gate + packaging for Electron apps, dispatched with a tag ref by the app's release workflow (or on demand via manual test-matrix dispatch) — never on a branch push. Runs the complete validation set, then builds and packages the host payload and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App release workflows pass their tag to ci.yml as the dispatch ref, wait for that run, and reuse its artifacts by SHA (falling back to their own build only when no dispatched run produced them), so packaging happens exactly once, at release scope, triggered by the release workflow alone. macOS is deliberately absent: prepackaged macOS builds were dropped (macOS runners proved unreliable) — macOS is source-build only, built by users on their own machines. The electron validation profile keeps its macOS leg when a runner is available.",
+      "defaultOs": ["windows-latest", "ubuntu-latest"],
       "matrix": [
         { "os": "windows-latest" },
-        { "os": "ubuntu-latest" },
-        { "os": "macos-latest" }
+        { "os": "ubuntu-latest" }
       ],
       "steps": [
         {
