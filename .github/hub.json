@@ -1,7 +1,7 @@
 {
   "exclude": false,
   "display_name": "HELIX Test Lab",
-  "category": "Apps",
+  "category": "Node Tools",
   "fallback_description": "Reusable cross-platform test gate for every HELIX Origin repo — one gate definition (profiles + global standards suite) executed identically on Windows, macOS, and Linux in CI and locally.",
   "featured": false,
   "docs_title": "HELIX Test Lab Docs",
