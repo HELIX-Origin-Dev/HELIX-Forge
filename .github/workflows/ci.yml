@@ -53,7 +53,7 @@ jobs:
   self:
     uses: ./.github/workflows/test-matrix.yml
     with:
-      repository: HELIX-Origin-Dev/helix-test-lab
+      repository: ${{ github.repository }}
       ref: ${{ github.sha }}
       profile: node
       lab_ref: ${{ github.sha }}
