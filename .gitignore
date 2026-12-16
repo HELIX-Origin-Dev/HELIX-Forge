@@ -12,6 +12,7 @@ node_modules/
 /release/
 dist/
 dist-electron/
+portal/_site/
 
 # ── Secrets & credentials ─────────────────────────────────────────────────
 # Never commit certificates, keys or environment files.

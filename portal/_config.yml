@@ -1,0 +1,84 @@
+# HELIX Test Lab documentation — configuration for the Obsidian theme.
+# Docs-only site: content lives in _docs/; configuration is per site,
+# here in _config.yml.
+# Consumed at build time by scripts/build-pages.mjs and at runtime by
+# assets/js/site-config.js (merged over assets/js/config.js defaults).
+
+title: "HELIX Test Lab Documentation"
+description: "Documentation for HELIX Test Lab — the org's reusable cross-platform test gate (Windows/macOS/Linux), gate profiles, global standards suite, and secrets model."
+logo: /assets/img/logo.svg
+color_scheme: dark
+
+aux_links:
+  GitHub Org: https://github.com/HELIX-Origin-Dev
+
+org:
+  login: HELIX-Origin-Dev
+  display_name: HELIX Origin
+
+portal:
+  domain: helix-test-lab.helix-origin.club
+  hub_url: https://www.helix-origin.club
+  health_worker_url: https://health.helix-origin.club/health
+  health_dashboard_url: https://health.helix-origin.club/
+  wildcard_docs_base: helix-origin.club
+
+# Feature toggles (all default true): discussions, announcements,
+# repo_catalog (spotlight/projects/releases/KPIs), domain_health.
+# All off here: this is a docs-only site (no catalog/discussions/health
+# widgets — those live on the org hub).
+features:
+  discussions: false
+  announcements: false
+  repo_catalog: false
+  domain_health: false
+  mermaid: true
+
+# Discussions host + giscus identity — the single place the host
+# repository is configured (runtime, generator, and announcer all
+# derive owner/repo from here). Features.discussions is off on this
+# docs-only site; values point at the HELIX hub host if ever enabled.
+discussions:
+  repo: HELIX-Origin-Dev/.github
+  repo_id: R_kgDOWCsWNg
+  category: General
+  category_id: DIC_kwDOWCsWNs4DMY99
+
+announcements:
+  category: Announcements
+  limit: 20
+
+site:
+  cache_ttl_ms: 300000
+
+# Repository catalog curation: every public org repo is discovered
+# automatically; entries here layer display name, featuring,
+# category, docs/icon/preview, platforms, and topics on top.
+catalog:
+  excluded_repos: [.github, helix-test-lab]
+  excluded_health_hosts: []
+
+# Shared top-bar (header) overrides for this site.
+header:
+  brand_label: "HELIX Test Lab"
+  # status_url / news_url default to portal.hub_url (the hub);
+  # brand_href / github_org_url / discussions_url can be overridden here too.
+
+footer:
+  content: HELIX Origin — helix-test-lab.helix-origin.club
+
+search:
+  enabled: false
+
+heading_anchors: true
+
+collections:
+  docs:
+    label: Documentation
+    index_label: Docs
+    book_title: "HELIX Test Lab Documentation"
+    layout: docs
+    source: _docs
+    output: true
+    permalink: /:slug/
+    index: /
