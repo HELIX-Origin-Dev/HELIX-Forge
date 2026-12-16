@@ -2,23 +2,105 @@
 # The gate runner is checked out at the same ref being tested
 # (lab_ref = github.sha) so profile/script changes are exercised
 # exactly as written.
+#
+# Self-tests (profile `node`: unit tests + global suite) only cover
+# the lab's own code paths. The gate's real consumers are OTHER
+# repos, so gate-relevant pushes also run integration legs against
+# representative app trees at this change's lab ref — electron
+# validation for nh-reader + r34v-player, powershell for
+# windows-utility-manager. (This is how the sibling-checkout
+# shell-exemption bug escaped: same-root self-tests cannot see
+# layout-dependent failures.)
+#
+# Triggers are path-scoped to gate-relevant files: portal/docs-only
+# pushes deploy via pages.yml and must not pay a gate bill.
+# Packaging integration (electron-package against a real app) is
+# dispatch-only (`run_package_smoke` input), matching the org model
+# that packaging never runs on push triggers.
 name: ci
 
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'profiles.json'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
   pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'profiles.json'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
+    inputs:
+      run_package_smoke:
+        description: 'Also run the electron-package integration leg (build+package nh-reader; slow, macOS queue applies)'
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
 
 jobs:
-  cross-platform:
+  # Self: unit tests + global suite against the lab tree itself.
+  self:
     uses: ./.github/workflows/test-matrix.yml
     with:
       repository: HELIX-Origin-Dev/helix-test-lab
       ref: ${{ github.sha }}
       profile: node
+      lab_ref: ${{ github.sha }}
+    secrets: inherit
+
+  # Integration: the electron validation profile against both
+  # Electron apps' current main, gated by this change's runner.
+  integrate-electron-nh:
+    if: ${{ !inputs.run_package_smoke }}
+    uses: ./.github/workflows/test-matrix.yml
+    with:
+      repository: HELIX-Origin-Dev/nh-reader
+      ref: main
+      profile: electron
+      lab_ref: ${{ github.sha }}
+    secrets: inherit
+
+  integrate-electron-r34v:
+    if: ${{ !inputs.run_package_smoke }}
+    uses: ./.github/workflows/test-matrix.yml
+    with:
+      repository: HELIX-Origin-Dev/r34v-player
+      ref: main
+      profile: electron
+      lab_ref: ${{ github.sha }}
+    secrets: inherit
+
+  # Integration: the powershell profile against a real PS tree.
+  integrate-powershell:
+    if: ${{ !inputs.run_package_smoke }}
+    uses: ./.github/workflows/test-matrix.yml
+    with:
+      repository: HELIX-Origin-Dev/windows-utility-manager
+      ref: main
+      profile: powershell
+      lab_ref: ${{ github.sha }}
+    secrets: inherit
+
+  # Packaging smoke (manual dispatch only): the electron-package
+  # profile against nh-reader — full gate + build/package/signed
+  # installer. Slow; never on push/PR triggers.
+  integrate-package:
+    if: ${{ inputs.run_package_smoke }}
+    uses: ./.github/workflows/test-matrix.yml
+    with:
+      repository: HELIX-Origin-Dev/nh-reader
+      ref: main
+      profile: electron-package
       lab_ref: ${{ github.sha }}
     secrets: inherit

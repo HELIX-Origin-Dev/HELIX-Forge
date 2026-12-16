@@ -13,6 +13,7 @@ The version source is the repository-root `VERSION` file.
 - **`electron-package` profile** — the full Electron gate (global/typecheck/lint) plus build, packaging, and the signed Windows installer compile, with signature verification. App release workflows dispatch their repo's `ci.yml` with the release tag as ref to run it and reuse its uploaded artifacts by SHA; branch-push CI is validation-only (`electron`), so packaging happens exactly once, at release scope, triggered by the release workflow alone.
 - **Windows installer signing in the gate** — when the org `WINDOWS_CERTIFICATE*` secrets are present and the profile is `electron-package`, `test-matrix.yml` prepares the thumbprint-verified PFX (`HELIX_CODESIGN_PFX`) so the CI-built installer is signed with the same cert as releases.
 - **Electron binary caching** — `.electron-cache` via `electron_config_cache` (the env var `electron/install.js` reads), keyed by the target lockfile.
+- **Lab CI integration legs** — gate-relevant pushes now also run the `electron` profile against nh-reader + r34v-player and `powershell` against windows-utility-manager (at the change's lab ref), since most gate features are only exercised by consumer repos; an `electron-package` packaging smoke against nh-reader is available via manual dispatch (`run_package_smoke`). Triggers are path-scoped to gate-relevant files (portal/docs-only pushes deploy via Pages instead).
 
 ### Changed
 
