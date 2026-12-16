@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
+
+const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SUITE = path.join(LAB, 'scripts', 'global-suite.mjs');
+
+function makeRepo(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-global-'));
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = path.join(root, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content);
+  }
+  return root;
+}
+
+function runSuite(root, extraArgs = []) {
+  const res = spawnSync(process.execPath, [SUITE, '--root', root, '--json', ...extraArgs], {
+    encoding: 'utf8',
+  });
+  return { status: res.status, out: `${res.stdout ?? ''}${res.stderr ?? ''}` };
+}
+
+const STANDARD = {
+  'README.md': '# x\n',
+  LICENSE: 'MIT\n',
+  'SECURITY.md': '# security\n',
+  'CODE_OF_CONDUCT.md': '# conduct\n',
+  '.gitignore': 'node_modules\n',
+};
+
+describe('global suite', () => {
+  it('passes a coherent Node repo', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
+      'package-lock.json': '{}\n',
+      VERSION: '1.2.3\n',
+      '.github/workflows/ci.yml': 'name: ci\non: [push]\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails a VERSION file with no package.json (node ecosystem)', () => {
+    const root = makeRepo({ ...STANDARD, VERSION: '0.1.0\n', 'src/index.mjs': 'export {}\n' });
+    const { status, out } = runSuite(root, ['--ecosystem', 'node']);
+    assert.equal(status, 1, out);
+    assert.match(out, /no package\.json/);
+  });
+
+  it('allows VERSION without package.json for powershell repos', () => {
+    const root = makeRepo({ ...STANDARD, VERSION: '0.1.0\n', 'Start-Thing.ps1': '# launch\n' });
+    const { status, out } = runSuite(root, ['--ecosystem', 'powershell']);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails when VERSION and package.json disagree', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({ name: 'demo', version: '1.0.0' }),
+      VERSION: '2.0.0\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /does not match/);
+  });
+
+  it('fails on tab indentation in workflow YAML', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/workflows/ci.yml': 'name: ci\njobs:\n\tbad: true\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /tab indentation/);
+  });
+
+  it('flags possible secrets without printing the value', () => {
+    const token = ['ghp_', '1234567890', 'abcdefghij'].join('');
+    const root = makeRepo({
+      ...STANDARD,
+      'src/x.mjs': `export const k = "${token}";\n`,
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /possible github-token/);
+    assert.ok(!out.includes(token), 'secret value must never be printed');
+  });
+
+  it('does not flag namespaced identifier constants as secrets', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'src/ipc.ts': "export const C = { loginApiKey: 'auth:loginApiKey' };\n",
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails stale tests/run.mjs lane references in workflows', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/workflows/ci.yml': 'name: ci\njobs:\n  t:\n    steps:\n      - run: node tests/run.mjs --lane=unit\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /stale test-lane reference/);
+  });
+
+  it('allows prose mentions of retired suites in comments', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/workflows/ci.yml':
+        'name: ci\n# the retired vitest suites are not migrated; tests/run.mjs is gone\njobs:\n  t:\n    steps:\n      - run: node scripts/check/lint.mjs\n',
+      'scripts/check/lint.mjs': '// lint lane; never shell: true here\n',
+      'scripts/check/typecheck.mjs': 'export {}\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails package.json scripts that reference missing files', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({
+        name: 'demo',
+        version: '1.0.0',
+        scripts: { 'check:cdp': 'node scripts/check/cdp-smoke.mjs' },
+      }),
+      'package-lock.json': '{}\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /references missing file: scripts\/check\/cdp-smoke\.mjs/);
+  });
+
+  it('fails shell:true spawns in scripts', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'scripts/run.mjs': "import { spawnSync } from 'node:child_process';\nspawnSync('x', [], { shell: true });\n",
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /shell:true/);
+  });
+
+  it('fails electron apps branching on process.platform outside the platform layer', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({
+        name: 'demo',
+        version: '1.0.0',
+        devDependencies: { electron: '^40.0.0' },
+      }),
+      'package-lock.json': '{}\n',
+      'src/main/services/thing.ts': "if (process.platform === 'win32') {}\n",
+      'src/main/platform/index.ts': "const id = process.platform === 'win32' ? 'windows' : 'linux';\n",
+      'src/shared/report.ts': 'export const platform = process.platform;\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /branches on process\.platform/);
+    assert.ok(out.includes('src/main/services/thing.ts'), out);
+    assert.ok(!out.includes('src/main/platform/index.ts'), out);
+  });
+
+  it('fails gate calls naming an unknown profile', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/workflows/ci.yml': [
+        'name: ci',
+        'jobs:',
+        '  cross-platform:',
+        '    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main',
+        '    with:',
+        '      repository: HELIX-Origin-Dev/demo',
+        '      profile: bogus-profile',
+        '',
+      ].join('\n'),
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /unknown profile/);
+    assert.match(out, /bogus-profile/);
+  });
+
+  // Check 9 needs a PowerShell host; skip gracefully where none exists
+  // (CI windows legs always have one; ubuntu legs may not).
+  const hasPsShell = ['pwsh', 'powershell'].some((exe) => {
+    try {
+      return spawnSync(exe, ['-NoProfile', '-NonInteractive', '-Command', '$null'], { encoding: 'utf8' }).status === 0;
+    } catch {
+      return false;
+    }
+  });
+
+  it(
+    'fails PowerShell files with parse errors or PS7-only operators',
+    { skip: !hasPsShell },
+    () => {
+      const root = makeRepo({
+        ...STANDARD,
+        'src/bad.ps1': 'if ($true) { && }\n',
+        'src/op.ps1': '$x = $null ?? 1\n',
+      });
+      const { status, out } = runSuite(root);
+      assert.equal(status, 1, out);
+      assert.ok(out.includes('src/bad.ps1'), out);
+      assert.ok(/PS7-only/.test(out), out);
+    }
+  );
+
+  it(
+    'fails src modules that do not import',
+    { skip: !hasPsShell },
+    () => {
+      const root = makeRepo({
+        ...STANDARD,
+        'package.json': JSON.stringify({ name: 'demo', version: '1.0.0' }),
+        'package-lock.json': '{}\n',
+        'src/Broken.psm1': 'throw "boom on import"\n',
+      });
+      const { status, out } = runSuite(root);
+      assert.equal(status, 1, out);
+      assert.match(out, /module import failed/);
+    }
+  );
+
+  it('warns on non-ASCII PowerShell without a UTF-8 BOM (no shell needed)', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'src/glyphs.ps1': '# caf' + String.fromCharCode(0xe9) + ' arrow ' + String.fromCharCode(0x2192) + '\n',
+    });
+    const { status, out } = runSuite(root, ['--json']);
+    const parsed = JSON.parse(out);
+    assert.equal(status, 0, out);
+    assert.ok(
+      parsed.warnings.some((w) => w.area === 'powershell' && /BOM/.test(w.message)),
+      out
+    );
+  });
+
+  it('fails credential filenames anywhere in the tree', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.env': 'HARMLESS=1\n',
+      'config/server.key': 'not-a-real-key\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /credential file/);
+    assert.equal((out.match(/credential file must not live/g) ?? []).length, 4, out);
+  });
+
+  it('skips credential files that .gitignore excludes (local-only material)', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.gitignore': 'node_modules\n.env\nsigning/\n',
+      '.env': 'LOCAL_ONLY=1\n',
+      'signing/certs/dev.pfx': 'not-a-real-pfx',
+    });
+    const init = spawnSync('git', ['init', '-q', root], { encoding: 'utf8' });
+    assert.equal(init.status, 0, `${init.stderr ?? ''}`);
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails weakened electron webPreferences in src', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({
+        name: 'demo',
+        version: '1.0.0',
+        devDependencies: { electron: '^40.0.0' },
+      }),
+      'package-lock.json': '{}\n',
+      'src/main/window.ts': 'export const prefs = { webSecurity: false };\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /weakened webPreferences/);
+  });
+
+  it('warns (not fails) on CRLF in source files', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'src/x.ts': 'export const a = 1;\r\n',
+    });
+    const { status, out } = runSuite(root, ['--json']);
+    const parsed = JSON.parse(out);
+    assert.equal(status, 0, out);
+    assert.ok(parsed.warnings.some((w) => /CRLF/.test(w.message)), out);
+  });
+
+  it('fails invalid .github/hub.json and missing image sources', () => {
+    const bad = makeRepo({ ...STANDARD, '.github/hub.json': '{not json\n' });
+    const badRun = runSuite(bad);
+    assert.equal(badRun.status, 1, badRun.out);
+    assert.match(badRun.out, /hub\.json: invalid JSON/);
+
+    const missing = makeRepo({
+      ...STANDARD,
+      '.github/hub.json': JSON.stringify({ exclude: false, icon: '.github/branding/nope.png' }),
+    });
+    const missingRun = runSuite(missing);
+    assert.equal(missingRun.status, 1, missingRun.out);
+    assert.match(missingRun.out, /hub\.json: icon source not found/);
+  });
+
+  it('passes a valid .github/hub.json with exclude and existing sources', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/hub.json': JSON.stringify({
+        exclude: true,
+        display_name: 'Demo',
+        icon: '.github/branding/icon.png',
+      }),
+      '.github/branding/icon.png': 'not-really-a-png',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('passes the lab repo itself (gate runner shell exemption)', () => {
+    const { status, out } = runSuite(LAB);
+    assert.equal(status, 0, out);
+  });
+
+  it('lenient mode downgrades missing standard files to warnings', () => {
+    const root = makeRepo({ 'src/index.mjs': 'export {}\n' });
+    const strict = runSuite(root);
+    assert.equal(strict.status, 1, strict.out);
+    const lenientRun = runSuite(root, ['--lenient']);
+    assert.equal(lenientRun.status, 0, lenientRun.out);
+    assert.match(lenientRun.out, /missing standard file/);
+  });
+});

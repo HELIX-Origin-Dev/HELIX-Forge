@@ -31,24 +31,30 @@ on:
 
 jobs:
   cross-platform:
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml
+    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
     with:
       repository: HELIX-Origin-Dev/nh-reader
       ref: ${{ github.sha }}
+      profile: electron
     secrets: inherit
 ```
 
+Profiles by project: `electron` (nh-reader), `node` (xplat-lab,
+helix-test-lab), `powershell` (the windows-* tools), `none`
+(placeholders with no code yet). See [workflows](workflows.md).
+
 ## What the gate runs
 
-Inside the target repository, on each OS:
+Inside the target repository, on each matrix leg: the profile's steps
+from `profiles.json`, executed by `scripts/gate.mjs` — dependency
+install, the global suite (org standards), typecheck, lint, the test
+suite, build, packaging, and artifact verification, as applicable to
+the profile. The same command runs locally against a clone (see
+[local gate](local-gate.md)), so there is exactly one definition of
+"tests pass".
 
-1. `npm ci`
-2. the gate command — by default
-   `node scripts/check/typecheck.mjs && node node_modules/vitest/vitest.mjs run && node scripts/build/all.mjs --no-package`
-   (typecheck · full suite · build)
-
-Repos with a different toolchain (the PowerShell TUI tools, for instance)
-override `test_command` — see [workflows](workflows.md).
+One-off commands can override via the `test_command` input — see
+[workflows](workflows.md).
 
 ## Prerequisites
 
@@ -60,7 +66,9 @@ override `test_command` — see [workflows](workflows.md).
 
 ## Relationship to the local gate
 
-CI never *replaces* the local loop — it completes it. Locally, every test run
-is Windows + the Linux test VM (see [local gate](local-gate.md)); CI adds the
-genuine macOS leg and runs the whole matrix where results are visible to
-everyone. One command definition, two executors.
+CI never *replaces* the local loop — it completes it. Locally, the gate
+runs against your clone on the host OS (see [local gate](local-gate.md));
+CI runs the whole tri-platform matrix where results are visible to
+everyone. One gate definition, two executors. Lanes that need live
+account credentials run only from your clone — they are never given
+hosted-runner secrets.

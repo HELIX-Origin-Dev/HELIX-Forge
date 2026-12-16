@@ -25,7 +25,7 @@ bugs on one OS that another structurally could not see (a test silently
 skipping itself on Linux, plural grammar, filesystem path semantics). The
 rule this repo enforces: **a green run on one platform is never enough.**
 
-- Locally, every test run is dual-platform: Windows + the Linux test VM.
+- Locally, the gate runs against your clone on the host OS (fast loop).
 - Here, every run is **tri-platform**: `windows-latest`, `ubuntu-latest`,
   `macos-latest`. The macOS leg is the one nothing local can replace (macOS
   may only be virtualized on Apple hardware).
@@ -57,16 +57,19 @@ on:
 
 jobs:
   cross-platform:
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml
+    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
     with:
       repository: HELIX-Origin-Dev/nh-reader
       ref: ${{ github.sha }}
+      profile: electron
     secrets: inherit
 ```
 
-The reusable workflow runs `npm ci`, then the gate command
-(typecheck · suite · build) on all three OS matrices. Override
-`test_command` for repos with a different toolchain.
+The gate definition lives in `profiles.json` + `scripts/gate.mjs`:
+per-class profiles (`electron`, `node`, `powershell`, `none`) own the
+full step list — install, global suite, typecheck, lint, tests, build,
+package, artifact verification — and the same runner executes locally
+against a clone. App repos carry no test logic of their own.
 
 ## Secrets
 

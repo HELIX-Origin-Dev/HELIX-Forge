@@ -3,7 +3,7 @@
  *
  * Secrets are org-wide (visibility: all repos) — never per-repo — and the
  * values live only in `D:\Projects\HELIX-Origin-Dev\.env` plus the key files
- * under `certificates/certs/`. This is the Node successor to the legacy
+ * under `signing/certs/`. This is the Node successor to the legacy
  * `upload-helix-origin-secrets.ps1` and keeps its exact mapping:
  *
  *   TAURI_SIGNING_PRIVATE_KEY          <- file at *_PATH (raw key)

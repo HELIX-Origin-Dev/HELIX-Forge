@@ -1,12 +1,16 @@
 # Test matrix — the cross-platform test gate, as one reusable workflow.
 #
 # Called by every app repo (thin `uses:` trigger) or run ad-hoc here via
-# workflow_dispatch against any repo/ref. Runs the SAME suite on all three
-# OSes: the local gate is Windows + Linux; this is where genuine macOS runs
-# and where the gate cannot be skipped by omission.
+# workflow_dispatch against any repo/ref. The gate definition lives in
+# profiles.json + scripts/gate.mjs in this repository: app repos carry
+# no test logic of their own, they name a profile. The local gate runs
+# the same gate script against a local checkout, so CI and local runs
+# cannot drift.
 #
-# The lab holds no app code: the target repo is fetched at run time. Public
-# app repos need nothing; anything non-public is fetched with the org PAT.
+# App credentials (e.g. nh-reader's NH_API_KEY) are NEVER passed into
+# these jobs: lanes that need live account access run from the user's
+# own clone only. Org secrets reach jobs only via `secrets: inherit`
+# for the checkout PAT pattern below.
 name: test-matrix
 
 on:
@@ -21,11 +25,36 @@ on:
         required: false
         type: string
         default: 'main'
-      test_command:
-        description: 'Command run as the test gate inside the repo'
+      profile:
+        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
         required: false
         type: string
-        default: 'node scripts/check/typecheck.mjs && node node_modules/vitest/vitest.mjs run && node scripts/build/all.mjs --no-package'
+        default: 'electron'
+      test_command:
+        description: 'Compatibility override: single custom gate command (skips profile steps beyond the global suite)'
+        required: false
+        type: string
+        default: ''
+      smoke_command:
+        description: 'Override for the powershell profile smoke step (placeholders: {shell} {root})'
+        required: false
+        type: string
+        default: ''
+      os_json:
+        description: 'Override the profile OS legs, e.g. ["ubuntu-latest"] (JSON array string)'
+        required: false
+        type: string
+        default: ''
+      lab_ref:
+        description: 'Ref of helix-test-lab to check out for the gate runner'
+        required: false
+        type: string
+        default: 'main'
+      upload_artifacts:
+        description: 'Upload target/build/release/** as a workflow artifact'
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       repository:
@@ -37,28 +66,84 @@ on:
         required: false
         type: string
         default: 'main'
-      test_command:
-        description: 'Command run as the test gate inside the repo'
+      profile:
+        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
         required: false
         type: string
-        default: 'node scripts/check/typecheck.mjs && node node_modules/vitest/vitest.mjs run && node scripts/build/all.mjs --no-package'
+        default: 'electron'
+      test_command:
+        description: 'Compatibility override: single custom gate command'
+        required: false
+        type: string
+        default: ''
+      smoke_command:
+        description: 'Override for the powershell profile smoke step'
+        required: false
+        type: string
+        default: ''
+      os_json:
+        description: 'Override the profile OS legs (JSON array string)'
+        required: false
+        type: string
+        default: ''
+      lab_ref:
+        description: 'Ref of helix-test-lab to check out for the gate runner'
+        required: false
+        type: string
+        default: 'main'
+      upload_artifacts:
+        description: 'Upload target/build/release/** as a workflow artifact'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-matrix-${{ inputs.repository }}-${{ inputs.ref }}
+  group: test-matrix-${{ inputs.repository }}-${{ inputs.ref }}-${{ inputs.profile }}
   cancel-in-progress: true
 
 jobs:
+  setup:
+    name: resolve matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Check out the lab (gate definitions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+
+      - name: Resolve profile matrix
+        id: resolve
+        shell: bash
+        env:
+          GATE_PROFILE: ${{ inputs.profile }}
+          GATE_TEST_COMMAND: ${{ inputs.test_command }}
+          GATE_OS_JSON: ${{ inputs.os_json }}
+        run: |
+          if [ -n "$GATE_TEST_COMMAND" ]; then
+            args="--single"
+          else
+            args="--profile $GATE_PROFILE"
+          fi
+          if [ -n "$GATE_OS_JSON" ]; then
+            args="$args --os-json $GATE_OS_JSON"
+          fi
+          matrix=$(node lab/scripts/resolve-matrix.mjs $args)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   test:
     name: test (${{ matrix.os }})
+    needs: setup
     strategy:
       fail-fast: false
-      matrix:
-        # The three supported OSes. The local gate covers the first two every
-        # run; macos-latest is the leg nothing local can replace.
-        os: [windows-latest, ubuntu-latest, macos-latest]
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out the target repository
@@ -67,17 +152,68 @@ jobs:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: target
+
+      - name: Check out the lab (gate runner)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
 
       - name: Set up Node (current LTS)
         uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
+          cache-dependency-path: lab/package-lock.json
 
-      - name: Install dependencies
+      - name: Install lab dependencies
+        working-directory: lab
         shell: bash
         run: npm ci
 
-      - name: Test gate (typecheck · suite · build)
+      # Prepackaged Electron binary cache (electron profile only):
+      # @electron/get reuses the downloaded zip from
+      # electron_config_cache (read by electron/install.js), so the
+      # target's `npm ci` skips the ~110 MB Electron download on cache
+      # hits (keyed by the target lockfile, which pins the version).
+      - name: Cache Electron binary download
+        if: ${{ inputs.profile == 'electron' }}
+        uses: actions/cache@v4
+        with:
+          path: .electron-cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('target/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
+      - name: "Run gate (profile: ${{ inputs.profile }})"
         shell: bash
-        run: ${{ inputs.test_command }}
+        env:
+          electron_config_cache: ${{ github.workspace }}/.electron-cache
+          GATE_PROFILE: ${{ inputs.profile }}
+          GATE_TEST_COMMAND: ${{ inputs.test_command }}
+          GATE_SMOKE_COMMAND: ${{ inputs.smoke_command }}
+          MATRIX_OS: ${{ matrix.os }}
+          MATRIX_SHELL: ${{ matrix.shell }}
+        run: |
+          args="--profile $GATE_PROFILE --root $GITHUB_WORKSPACE/target --os $MATRIX_OS"
+          if [ -n "$MATRIX_SHELL" ]; then
+            args="$args --shell $MATRIX_SHELL"
+          fi
+          if [ -n "$GATE_TEST_COMMAND" ]; then
+            node lab/scripts/gate.mjs --custom-command "$GATE_TEST_COMMAND" --root "$GITHUB_WORKSPACE/target" --os "$MATRIX_OS"
+          elif [ -n "$GATE_SMOKE_COMMAND" ]; then
+            node lab/scripts/gate.mjs $args --smoke-command "$GATE_SMOKE_COMMAND"
+          else
+            node lab/scripts/gate.mjs $args
+          fi
+
+      - name: Upload packaged artifact
+        if: ${{ inputs.upload_artifacts }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaged-${{ matrix.os }}
+          path: target/build/release/**
+          if-no-files-found: ignore

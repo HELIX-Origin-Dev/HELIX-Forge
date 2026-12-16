@@ -1,0 +1,24 @@
+# CI — dogfood: the lab gates itself through its own matrix.
+# The gate runner is checked out at the same ref being tested
+# (lab_ref = github.sha) so profile/script changes are exercised
+# exactly as written.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-platform:
+    uses: ./.github/workflows/test-matrix.yml
+    with:
+      repository: HELIX-Origin-Dev/helix-test-lab
+      ref: ${{ github.sha }}
+      profile: node
+      lab_ref: ${{ github.sha }}
+    secrets: inherit

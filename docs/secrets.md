@@ -47,6 +47,20 @@ Safety properties — deliberate, and covered by the security policy:
   GitHub already has untouched. "Update as needed" is the whole model.
 - Secret values are set with `--visibility all`, matching the org convention.
 
+## App credentials are local-only — never org secrets
+
+Org secrets above are *infrastructure* credentials (checkout PAT,
+code-signing certs, DNS). **Application account credentials are a
+different category and never enter GitHub at all**: e.g. nh-reader's
+`NH_API_KEY` / `NH_TEST_PIN` live only in the org folder's local
+`.env` on the dev machine. Lanes that need live account access (the
+CDP authenticated/pin suites) therefore run **only from the user's
+own clone** on the dev host. Hosted runners run the credential-free
+gate (unit/build/package); they are never given app credentials via
+secrets, dispatch inputs, or uploaded env files. (A self-hosted
+runner on the dev machine could read the local env by path — possible
+future option, deliberately not the default.)
+
 ## Workflows consuming them
 
 Use the org's privileged-token pattern:

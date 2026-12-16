@@ -1,0 +1,112 @@
+{
+  "$comment": "Gate profiles for the org test lab. Each profile is the full, authoritative test definition for a project class: the matrix legs it runs on and the ordered steps (install, global suite, typecheck, lint, tests, build, package, smoke). Per-project repos carry no test logic of their own — their ci.yml is a thin caller naming a profile. Steps support placeholders {root} {lab} {shell} {os} and kinds: cmd (default), artifact, powershell-smoke, global. Step fields: onlyOs/os-exclude, onlyShells, whenEnv (skip with notice when unset), onlyIfFile (skip when missing under root), lenient (downgrade failures to warnings). NOTE: app credentials (e.g. nh-reader NH_API_KEY/NH_TEST_PIN) are LOCAL-ONLY and are never passed to CI as secrets — lanes needing them (CDP authenticated/pin suites) run on the dev host only and are deliberately absent from these profiles.",
+  "profiles": {
+    "electron": {
+      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node lanes only — no per-repo test suites: typecheck/lint/build/payload-package. The NSIS installer compile needs makensis (choco in the release workflow), so CI packages the payload only. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
+      "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
+      "matrix": [
+        { "os": "windows-latest" },
+        { "os": "ubuntu-latest" },
+        { "os": "macos-latest" }
+      ],
+      "steps": [
+        {
+          "id": "install",
+          "name": "Install dependencies",
+          "command": "npm ci",
+          "onlyIfFile": "package-lock.json"
+        },
+        {
+          "id": "global",
+          "name": "Global suite (org standards)",
+          "kind": "global"
+        },
+        {
+          "id": "typecheck",
+          "name": "Typecheck",
+          "command": "node scripts/check/typecheck.mjs"
+        },
+        {
+          "id": "lint",
+          "name": "Lint",
+          "command": "node scripts/check/lint.mjs"
+        },
+        {
+          "id": "build",
+          "name": "Build (no package)",
+          "command": "node scripts/build/all.mjs --no-package"
+        },
+        {
+          "id": "package",
+          "name": "Package payload (host layout)",
+          "command": "node scripts/build/package.mjs"
+        }
+      ]
+    },
+    "node": {
+      "description": "Plain Node.js projects (xplat-lab, helix-test-lab itself).",
+      "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
+      "matrix": [
+        { "os": "windows-latest" },
+        { "os": "ubuntu-latest" },
+        { "os": "macos-latest" }
+      ],
+      "steps": [
+        {
+          "id": "install",
+          "name": "Install dependencies",
+          "command": "npm ci",
+          "onlyIfFile": "package-lock.json"
+        },
+        {
+          "id": "global",
+          "name": "Global suite (org standards)",
+          "kind": "global"
+        },
+        {
+          "id": "test",
+          "name": "Test suite (npm test)",
+          "command": "npm test"
+        }
+      ]
+    },
+    "powershell": {
+      "description": "PowerShell desktop tools (windows-utility-manager, windows-cfa-manager, windows-mklink-tui). Windows-only by design; both supported shells are exercised. Generic checks (AST parse, PS7-only operators, src/*.psm1 imports, BOM) live in the lab global suite; the suite step below runs each repo's own remaining repo-specific suites.",
+      "defaultOs": ["windows-latest"],
+      "matrix": [
+        { "os": "windows-latest", "shell": "powershell" },
+        { "os": "windows-latest", "shell": "pwsh" }
+      ],
+      "steps": [
+        {
+          "id": "global",
+          "name": "Global suite (org standards)",
+          "kind": "global"
+        },
+        {
+          "id": "suite",
+          "name": "PowerShell test suite",
+          "command": "{shell} -NoProfile -ExecutionPolicy Bypass -File tests/Run-Tests.ps1"
+        },
+        {
+          "id": "smoke",
+          "name": "Headless launcher smoke (-List -Json)",
+          "kind": "powershell-smoke"
+        }
+      ]
+    },
+    "none": {
+      "description": "Placeholder repos with no code yet (lz-launcher today). Global suite in lenient mode only, until a real profile applies.",
+      "defaultOs": ["ubuntu-latest"],
+      "matrix": [{ "os": "ubuntu-latest" }],
+      "steps": [
+        {
+          "id": "global",
+          "name": "Global suite (lenient)",
+          "kind": "global",
+          "lenient": true
+        }
+      ]
+    }
+  }
+}

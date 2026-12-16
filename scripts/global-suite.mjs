@@ -1,0 +1,561 @@
+/**
+ * Global suite — org-wide standards checks applied to every project,
+ * whatever its profile. This is part of the gate, not an optional
+ * extra: a repo that cannot pass the global suite does not pass.
+ *
+ * Checks:
+ *   1. Standard root files (README, LICENSE, SECURITY, CODE_OF_CONDUCT,
+ *      .gitignore) — the org repo standard set.
+ *   2. Metadata coherence (Node ecosystem): package.json must parse;
+ *      a VERSION file without package.json is a hard fail (a versioned
+ *      Node repo with no manifest must never ship a release), and
+ *      VERSION must equal package.json's version when both exist.
+ *      Dependencies without a lockfile fail (npm ci must be possible).
+ *   3. Workflow YAML: no tab indentation; parses when a YAML parser is
+ *      available (the lab's own `yaml` devDependency).
+ *   4. Secret scan: private keys, known token shapes, and assigned
+ *      secret values in tracked text files. Matches are reported by
+ *      file/line/pattern only — never the matched value.
+ *   5. Advisory warnings: TODO/FIXME markers in src/, CRLF in
+ *      package.json.
+ *   6. Script/workflow coherence: no stale references to retired
+ *      per-repo test lanes (`tests/run.mjs`, `--lane=…`, vitest runs),
+ *      package.json scripts must point at files that exist, no
+ *      `shell: true` spawns in scripts (comment lines excluded), and
+ *      `.github/hub.json` (when present) is valid with known keys and
+ *      existing image sources.
+ *   7. Electron discipline (when `electron` is a dependency): no
+ *      branching on `process.platform` outside `src/main/platform/`
+ *      (reporting the raw value is fine; comparing/switching is not),
+ *      and no weakened webPreferences (`nodeIntegration: true`,
+ *      `contextIsolation: false`, `webSecurity: false`,
+ *      `sandbox: false`) anywhere in src/.
+ *   8. Reusable-gate call sanity: workflows calling the lab
+ *      `test-matrix.yml` must name a profile that exists in
+ *      profiles.json.
+ *   6b. Credential filenames (.env, *.pem/*.key/*.p12/*.pfx, id_*) fail
+ *      anywhere in the tree; CRLF line endings in src/scripts/.github
+ *      text files warn (repo convention is LF).
+ *   9. PowerShell static checks (when .ps1/.psm1 files are present):
+ *      AST parse + no PS7-only operators, every src/*.psm1 imports,
+ *      non-ASCII without a UTF-8 BOM warns (PS 5.1 misreads it). Runs
+ *      via scripts/ps-check.ps1 under pwsh/powershell when available.
+ *
+ * Usage:
+ *   node scripts/global-suite.mjs [--root <dir>] [--ecosystem node|powershell|none]
+ *                                 [--lenient] [--json]
+ *
+ * `--lenient` downgrades failures to warnings (placeholder repos with
+ * no code yet). Exit code is non-zero when any (non-lenient) failure
+ * was recorded.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+};
+const root = path.resolve(opt('--root', process.cwd()));
+const LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The lab's own command runner spawns gate steps through a shell by
+// design, and this file contains the check patterns as literals — both
+// are exempt from the shell:true scan when the root IS the lab.
+const SHELL_SCAN_EXEMPT = new Set([
+  path.join(LAB_ROOT, 'scripts', 'gate.mjs'),
+  path.join(LAB_ROOT, 'scripts', 'global-suite.mjs'),
+]);
+const lenient = args.includes('--lenient');
+const asJson = args.includes('--json');
+let ecosystem = opt('--ecosystem', null);
+
+const results = [];
+function record(level, area, message) {
+  const effective = level === 'fail' && lenient ? 'warn' : level;
+  results.push({ level: effective, area, message });
+}
+const fail = (area, message) => record('fail', area, message);
+const warn = (area, message) => record('warn', area, message);
+
+const exists = (rel) => fs.existsSync(path.join(root, rel));
+const readText = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+function inferEcosystem() {
+  if (exists('package.json')) return 'node';
+  if (fs.existsSync(root)) {
+    const entries = fs.readdirSync(root, { withFileTypes: true });
+    if (entries.some((e) => e.isFile() && e.name.endsWith('.ps1'))) return 'powershell';
+  }
+  return 'none';
+}
+ecosystem ??= inferEcosystem();
+
+// ── 1. Standard root files ────────────────────────────────────────────────
+for (const [label, candidates] of [
+  ['README.md', ['README.md']],
+  ['LICENSE', ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']],
+  ['SECURITY.md', ['SECURITY.md']],
+  ['CODE_OF_CONDUCT.md', ['CODE_OF_CONDUCT.md']],
+  ['.gitignore', ['.gitignore']],
+]) {
+  if (!candidates.some((c) => exists(c))) {
+    fail('standards', `missing standard file: ${label}`);
+  }
+}
+
+// ── 2. Metadata coherence ─────────────────────────────────────────────────
+let pkg = null;
+if (exists('package.json')) {
+  try {
+    pkg = JSON.parse(readText('package.json'));
+    if (readText('package.json').includes('\r\n')) {
+      warn('metadata', 'package.json has CRLF line endings (repo convention is LF)');
+    }
+  } catch (err) {
+    fail('metadata', `package.json is not valid JSON: ${err.message}`);
+  }
+}
+
+const versionFile = exists('VERSION') ? readText('VERSION').trim().replace(/^v/, '') : null;
+if (versionFile !== null && pkg?.version && versionFile !== String(pkg.version)) {
+  fail(
+    'metadata',
+    `VERSION (${versionFile}) does not match package.json version (${pkg.version})`
+  );
+}
+if (ecosystem === 'node' && versionFile !== null && pkg === null && exists('package.json') === false) {
+  fail(
+    'metadata',
+    'VERSION file present but no package.json — a versioned Node repo without a manifest must not ship'
+  );
+}
+if (pkg) {
+  if (!pkg.name) warn('metadata', 'package.json has no name field');
+  const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  if (Object.keys(deps).length > 0 && !exists('package-lock.json')) {
+    fail('metadata', 'package.json declares dependencies but no package-lock.json (npm ci impossible)');
+  }
+}
+
+// ── 3. Workflow YAML ──────────────────────────────────────────────────────
+let parseYaml = null;
+try {
+  ({ parse: parseYaml } = await import('yaml'));
+} catch {
+  warn('workflows', 'yaml parser unavailable — workflow parse check skipped (tab check still applied)');
+}
+const workflowsDir = path.join(root, '.github', 'workflows');
+if (fs.existsSync(workflowsDir)) {
+  for (const file of fs.readdirSync(workflowsDir).sort()) {
+    if (!/\.(yml|yaml)$/.test(file)) continue;
+    const rel = `.github/workflows/${file}`;
+    const text = readText(rel);
+    if (text.includes('\t')) fail('workflows', `${rel}: tab indentation is illegal in YAML`);
+    if (parseYaml) {
+      try {
+        parseYaml(text);
+      } catch (err) {
+        fail('workflows', `${rel}: YAML parse error: ${err.message.split('\n')[0]}`);
+      }
+    }
+  }
+}
+
+// ── 4. Secret scan ────────────────────────────────────────────────────────
+const SECRET_PATTERNS = [
+  ['private-key', /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
+  ['github-token', /\bgh[pousr]_[A-Za-z0-9]{20,}\b/],
+  ['aws-access-key', /\bAKIA[0-9A-Z]{16}\b/],
+  ['openai-style-key', /\bsk-[A-Za-z0-9]{20,}\b/],
+  [
+    'assigned-secret',
+    /(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*["']([^"'\n]{8,})["']/i,
+  ],
+];
+const SKIP_DIRS = new Set([
+  '.git', 'node_modules', 'build', 'dist', 'dist-electron', '.cache', 'coverage', 'out',
+]);
+const TEXT_EXT = /\.(js|mjs|cjs|ts|tsx|jsx|ps1|psm1|sh|bat|cmd|json|yml|yaml|md|toml|ini|txt|html|scss|css)$/i;
+
+function* walk(dir, rel = '') {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) yield* walk(path.join(dir, entry.name), childRel);
+    } else if (entry.isFile()) {
+      yield childRel;
+    }
+  }
+}
+
+// Gitignored paths are local-only material (per-repo signing/ copies,
+// local env files) that never reach a remote — the secret scans skip
+// them. One batched `git check-ignore --stdin` call; absent a git tree
+// the set stays empty and everything is scanned as before.
+let gitIgnoredCache = null;
+function gitIgnoredSet() {
+  if (gitIgnoredCache) return gitIgnoredCache;
+  gitIgnoredCache = new Set();
+  try {
+    const all = [...walk(root)];
+    if (all.length) {
+      const res = spawnSync('git', ['-C', root, 'check-ignore', '--stdin'], {
+        input: all.join('\n'),
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      if (res.status === 0 || res.status === 1) {
+        for (const line of String(res.stdout ?? '').split(/\r?\n/).filter(Boolean)) {
+          gitIgnoredCache.add(line.replaceAll('\\', '/'));
+        }
+      }
+    }
+  } catch {
+    // not a git working tree — nothing is ignored
+  }
+  return gitIgnoredCache;
+}
+
+for (const rel of walk(root)) {
+  if (rel === '.env.example' || rel.includes('fixtures/') || rel.endsWith('.lock')) continue;
+  if (gitIgnoredSet().has(rel)) continue;
+  if (!TEXT_EXT.test(rel) && !path.basename(rel).startsWith('.env')) continue;
+  const abs = path.join(root, rel);
+  let text;
+  try {
+    if (fs.statSync(abs).size > 1_000_000) continue;
+    text = fs.readFileSync(abs, 'utf8');
+  } catch {
+    continue;
+  }
+  const lines = text.split('\n');
+  lines.forEach((line, index) => {
+    const lowered = line.toLowerCase();
+    const isExample =
+      lowered.includes('example') ||
+      line.includes('${{') ||
+      line.includes('process.env') ||
+      line.includes('secrets.');
+    for (const [name, pattern] of SECRET_PATTERNS) {
+      const match = pattern.exec(line);
+      if (!match) continue;
+      if (name === 'assigned-secret') {
+        const value = match[1] ?? '';
+        if (
+          isExample ||
+          /^(your[-_]|xxx|placeholder|changeme|<|\*)/i.test(value) ||
+          value.includes('example') ||
+          // Namespaced identifiers (IPC channels like 'auth:loginApiKey',
+          // URLs, portal paths) are not secret values.
+          value.includes(':') ||
+          value.includes('/')
+        ) {
+          continue;
+        }
+      }
+      fail('secrets', `${rel}:${index + 1}: possible ${name} (value not shown)`);
+    }
+  });
+}
+
+// ── 5. Advisory: TODO markers in src/ ─────────────────────────────────────
+if (fs.existsSync(path.join(root, 'src'))) {
+  const todoFiles = [];
+  for (const rel of walk(path.join(root, 'src'), 'src')) {
+    if (!TEXT_EXT.test(rel)) continue;
+    try {
+      if (/(^|\s)(TODO|FIXME|XXX|HACK)\b/.test(fs.readFileSync(path.join(root, rel), 'utf8'))) {
+        todoFiles.push(rel);
+      }
+    } catch {
+      // unreadable file — advisory only
+    }
+  }
+  for (const rel of todoFiles) warn('todos', `${rel}: contains TODO/FIXME/HACK marker(s)`);
+}
+
+// ── 6. Script/workflow coherence ──────────────────────────────────────────
+// Retired per-repo suites (`tests/run.mjs` lanes, vitest) must not linger
+// in commands; package.json scripts must resolve to real files.
+const isCommentLine = (line) => /^\s*(#|\/\/|\*)/.test(line);
+const STALE_LANE_PATTERNS = [
+  /tests\/run\.mjs/,
+  /\bnode\s+(?:\.\/)?tests\//,
+  /vitest\.mjs\s+run/,
+  /--lane=(?:typecheck|lint|unit|scripts)\b/,
+];
+const scanSurface = [];
+if (fs.existsSync(workflowsDir)) {
+  for (const f of fs.readdirSync(workflowsDir).sort()) {
+    if (/\.(yml|yaml)$/.test(f)) scanSurface.push(`.github/workflows/${f}`);
+  }
+}
+if (fs.existsSync(path.join(root, 'scripts'))) {
+  for (const rel of walk(path.join(root, 'scripts'), 'scripts')) {
+    if (/\.(mjs|js|cjs|sh|bat|cmd|ps1)$/i.test(rel)) scanSurface.push(rel);
+  }
+}
+for (const rel of scanSurface) {
+  let text;
+  try {
+    text = readText(rel);
+  } catch {
+    continue;
+  }
+  text.split('\n').forEach((line, index) => {
+    if (isCommentLine(line)) return;
+    for (const pattern of STALE_LANE_PATTERNS) {
+      if (pattern.test(line)) {
+        fail('scripts', `${rel}:${index + 1}: stale test-lane reference (retired per-repo suites; use scripts/check/* lanes or the lab gate)`);
+        break;
+      }
+    }
+    if (
+      rel.startsWith('scripts/') &&
+      !SHELL_SCAN_EXEMPT.has(path.resolve(root, rel)) &&
+      /shell:\s*true/.test(line)
+    ) {
+      fail('scripts', `${rel}:${index + 1}: shell:true spawn (resolve the tool entrypoint instead)`);
+    }
+  });
+}
+if (pkg?.scripts) {
+  for (const [name, value] of Object.entries(pkg.scripts)) {
+    if (typeof value !== 'string') continue;
+    for (const match of value.matchAll(/\b(?:scripts|tests)\/[\w./-]+\.mjs\b/g)) {
+      const rel = match[0].replace(/^\.\//, '');
+      if (!exists(rel)) {
+        fail('scripts', `package.json script "${name}" references missing file: ${rel}`);
+      }
+    }
+  }
+}
+
+// ── 6c. Per-repo hub config (.github/hub.json) ────────────────────────────
+// The hub reads this file for display/exclusion/image sources. Validate
+// shape here so a typo'd repo file fails its own gate, not the hub build.
+if (exists('.github/hub.json')) {
+  const HUB_KNOWN_KEYS = new Set([
+    'exclude', 'display_name', 'category', 'fallback_description', 'featured',
+    'docs_title', 'docs_url', 'icon', 'icon_light', 'preview_image',
+    'preview_image_light', 'platforms', 'topics',
+  ]);
+  let hubCfg = null;
+  try {
+    hubCfg = JSON.parse(readText('.github/hub.json'));
+  } catch (err) {
+    fail('hub', `.github/hub.json: invalid JSON: ${err.message.split('\n')[0]}`);
+  }
+  if (hubCfg && typeof hubCfg === 'object') {
+    for (const key of Object.keys(hubCfg)) {
+      if (!HUB_KNOWN_KEYS.has(key)) warn('hub', `.github/hub.json: unknown key "${key}"`);
+    }
+    if (hubCfg.exclude !== undefined && typeof hubCfg.exclude !== 'boolean') {
+      fail('hub', '.github/hub.json: "exclude" must be a boolean');
+    }
+    for (const key of ['icon', 'icon_light', 'preview_image', 'preview_image_light']) {
+      const v = hubCfg[key];
+      if (typeof v !== 'string' || !v.trim() || v.startsWith('/') || /^https?:/i.test(v)) continue;
+      if (!exists(v.replace(/^\.\//, ''))) {
+        fail('hub', `.github/hub.json: ${key} source not found in repo: ${v}`);
+      }
+    }
+  }
+}
+
+// ── 6b. Credential filenames + CRLF advisory ──────────────────────────────
+for (const rel of walk(root)) {
+  const base = path.basename(rel);
+  if (base === '.env' || /\.(pem|key|p12|pfx)$/i.test(base) || /^id_(rsa|ed25519|ecdsa|dsa)$/.test(base)) {
+    if (!gitIgnoredSet().has(rel)) {
+      fail('secrets', `${rel}: credential file must not live in the repo (use .env.example + OS keychain/secure storage)`);
+    }
+  }
+  if (/^(src|scripts|\.github)\//.test(rel) && /\.(ts|tsx|js|jsx|mjs|cjs|json|yml|yaml|md|scss|css|html|ftl)$/i.test(rel)) {
+    try {
+      if (readText(rel).includes('\r\n')) {
+        warn('standards', `${rel}: CRLF line endings (repo convention is LF)`);
+      }
+    } catch {
+      // unreadable — advisory only
+    }
+  }
+}
+
+// ── 7. Electron platform discipline ───────────────────────────────────────
+// Branching on process.platform outside the platform layer breaks the
+// cross-OS rule; merely reporting the raw value (e.g. in an app-info IPC
+// payload) is allowed, as are comments and the platform dir itself.
+const allDeps = pkg ? { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) } : {};
+if (allDeps.electron && fs.existsSync(path.join(root, 'src'))) {
+  const branchShapes = [
+    /process\.platform\s*(?:===|!==|==|!=)/,
+    /switch\s*\(\s*process\.platform\b/,
+  ];
+  for (const rel of walk(path.join(root, 'src'), 'src')) {
+    if (!/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(rel)) continue;
+    if (rel.startsWith('src/main/platform/')) continue;
+    let text;
+    try {
+      text = readText(rel);
+    } catch {
+      continue;
+    }
+    const weakened = /nodeIntegration:\s*true|contextIsolation:\s*false|webSecurity:\s*false|sandbox:\s*false/;
+    text.split('\n').forEach((line, index) => {
+      if (isCommentLine(line)) return;
+      for (const pattern of branchShapes) {
+        if (pattern.test(line)) {
+          fail('platform', `${rel}:${index + 1}: branches on process.platform outside src/main/platform/ (call getPlatform() instead)`);
+          break;
+        }
+      }
+      const weakHit = line.match(weakened);
+      if (weakHit) {
+        fail('security', `${rel}:${index + 1}: weakened webPreferences (${weakHit[0]}) — renderers stay sandboxed with context isolation`);
+      }
+    });
+  }
+}
+
+// ── 8. Reusable-gate call sanity ──────────────────────────────────────────
+if (parseYaml && fs.existsSync(workflowsDir)) {
+  let profileNames = null;
+  try {
+    const profilesPath = path.join(LAB_ROOT, 'profiles.json');
+    if (fs.existsSync(profilesPath)) {
+      profileNames = new Set(Object.keys(JSON.parse(fs.readFileSync(profilesPath, 'utf8')).profiles ?? {}));
+    }
+  } catch {
+    profileNames = null;
+  }
+  if (profileNames) {
+    for (const file of fs.readdirSync(workflowsDir).sort()) {
+      if (!/\.(yml|yaml)$/.test(file)) continue;
+      const rel = `.github/workflows/${file}`;
+      let doc;
+      try {
+        doc = parseYaml(readText(rel));
+      } catch {
+        continue; // parse errors already reported in check 3
+      }
+      for (const [jobName, job] of Object.entries(doc?.jobs ?? {})) {
+        const uses = typeof job?.uses === 'string' ? job.uses : '';
+        if (!uses.includes('test-matrix')) continue;
+        const profile = job?.with?.profile;
+        if (profile !== undefined && !profileNames.has(profile)) {
+          fail('workflows', `${rel}: job "${jobName}" calls the gate with unknown profile "${profile}"`);
+        }
+        if (!job?.with?.repository) {
+          fail('workflows', `${rel}: job "${jobName}" calls the gate without a repository`);
+        }
+      }
+    }
+  }
+}
+
+// ── 9. PowerShell static checks ───────────────────────────────────────────
+{
+  const psRels = [];
+  for (const rel of walk(root)) {
+    if (!/\.(ps1|psm1)$/i.test(rel)) continue;
+    if (/(^|\/)docs(\/|$)/.test(rel)) continue;
+    psRels.push(rel);
+  }
+  if (psRels.length > 0) {
+    // BOM advisory (PS 5.1 reads BOM-less files as ANSI).
+    for (const rel of psRels) {
+      try {
+        const bytes = fs.readFileSync(path.join(root, rel));
+        const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+        let hasNonAscii = false;
+        for (let i = 0; i < bytes.length; i++) {
+          if (bytes[i] > 127) { hasNonAscii = true; break; }
+        }
+        if (hasNonAscii && !hasBom) {
+          warn('powershell', `${rel}: non-ASCII without UTF-8 BOM (PS 5.1 misreads it; save with BOM or keep ASCII)`);
+        }
+      } catch {
+        // unreadable file — other checks will surface real problems
+      }
+    }
+
+    const helper = path.join(LAB_ROOT, 'scripts', 'ps-check.ps1');
+    const runHelper = (mode) => {
+      for (const exe of ['pwsh', 'powershell']) {
+        const res = spawnSync(
+          exe,
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Root', root, '-Mode', mode],
+          { encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true }
+        );
+        if (res.error && res.error.code === 'ENOENT') continue;
+        if (res.error) {
+          fail('powershell', `ps-check (${mode}) via ${exe} failed: ${res.error.message}`);
+          return null;
+        }
+        const lines = String(res.stdout ?? '').split(/\r?\n/).filter((l) => l.trim());
+        try {
+          return JSON.parse(lines[lines.length - 1]);
+        } catch {
+          const detail = (String(res.stderr ?? '').trim().split(/\r?\n/).pop() ?? '').slice(0, 160);
+          fail('powershell', `ps-check (${mode}) via ${exe} produced no JSON${detail ? `: ${detail}` : ''}`);
+          return null;
+        }
+      }
+      warn('powershell', 'no pwsh/powershell found — AST/import checks skipped');
+      return null;
+    };
+
+    const ast = runHelper('Ast');
+    if (ast) {
+      for (const f of ast.Files ?? []) {
+        if (f.ParseErrors?.length > 0) {
+          fail('powershell', `${f.File}: parse error(s): ${f.ParseErrors[0]}`);
+        }
+        if (f.Ps7OnlyTokens > 0) {
+          fail('powershell', `${f.File}: ${f.Ps7OnlyTokens} PS7-only operator token(s) (&&, ||, ??, ??=) break PS 5.1`);
+        }
+      }
+    }
+
+    const hasModules = psRels.some((r) => /^src\//.test(r) && /\.psm1$/i.test(r));
+    if (hasModules) {
+      const imp = runHelper('Import');
+      if (imp) {
+        for (const f of imp.Files ?? []) {
+          if (f.Imported === false) {
+            fail('powershell', `${f.File}: module import failed: ${String(f.ImportError ?? '').split(/\r?\n/)[0].slice(0, 160)}`);
+          }
+        }
+      }
+    }
+  }
+}
+
+// ── Report ────────────────────────────────────────────────────────────────
+const failures = results.filter((r) => r.level === 'fail');
+const warnings = results.filter((r) => r.level === 'warn');
+
+if (asJson) {
+  console.log(JSON.stringify({ root, ecosystem, lenient, failures, warnings, results }, null, 2));
+} else {
+  console.log(`global suite — ${root} (ecosystem: ${ecosystem}${lenient ? ', lenient' : ''})`);
+  for (const r of results) {
+    const tag = r.level === 'fail' ? 'FAIL' : 'warn';
+    console.log(`  [${tag}] ${r.area}: ${r.message}`);
+  }
+  console.log(
+    `global suite: ${failures.length} failure(s), ${warnings.length} warning(s) — ` +
+      (failures.length === 0 ? 'PASS' : 'FAIL')
+  );
+}
+process.exit(failures.length === 0 ? 0 : 1);

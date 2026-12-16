@@ -1,12 +1,13 @@
 # Workflow anatomy — `test-matrix.yml`
 
-One workflow file, two triggers, three operating systems.
+One reusable workflow, gate profiles, three operating systems.
 
 ## Triggers
 
 - **`workflow_call`** — reusable: app repos call it from a thin `ci.yml`
   (see [getting started](getting-started.md)). `secrets: inherit` forwards
-  the org secrets it may need.
+  org secrets the *checkout* may need (the PAT pattern) — app credentials
+  are never forwarded into gate jobs (see [secrets](secrets.md)).
 - **`workflow_dispatch`** — ad-hoc: run it from the Actions tab against any
   repository/ref without touching that repo.
 
@@ -16,29 +17,46 @@ One workflow file, two triggers, three operating systems.
 |---|---|---|
 | `repository` | *(required)* | Target repo, e.g. `HELIX-Origin-Dev/nh-reader` |
 | `ref` | `main` | Branch, tag or SHA to test |
-| `test_command` | typecheck · suite · build | The gate command run inside the repo |
+| `profile` | `electron` | Gate profile from `profiles.json` (below) |
+| `test_command` | `''` | Compatibility override: one custom command instead of a profile |
+| `smoke_command` | `''` | Override for the powershell profile's smoke step |
+| `os_json` | `''` | Override the profile's OS legs, e.g. `["ubuntu-latest"]` |
+| `lab_ref` | `main` | Ref of this lab to check out for the gate runner |
+| `upload_artifacts` | `false` | Upload `target/build/release/**` (packaged layouts) |
 
-The default `test_command` matches the Electron apps'
-`scripts/check/typecheck.mjs`, `vitest` and `scripts/build/all.mjs`
-conventions. For a repo with another toolchain:
+## Profiles — the gate definition
 
-```yaml
-with:
-  repository: HELIX-Origin-Dev/windows-utility-manager
-  test_command: powershell -File tests/Run-Tests.ps1 -List -Json
+The gate itself lives in `profiles.json` next to `scripts/gate.mjs`.
+A profile is the full, authoritative test definition for a project
+class: its matrix legs and its ordered steps. App repos carry no test
+logic of their own — their `ci.yml` names a profile.
+
+| Profile | Projects | Legs | Steps |
+|---|---|---|---|
+| `electron` | nh-reader (and lz-launcher / r34v-player when their code lands) | windows + ubuntu + macos | install · global suite · typecheck · lint · unit · script contracts · build · package · artifact verification |
+| `node` | xplat-lab, helix-test-lab itself | windows + ubuntu + macos | install · global suite · `npm test` |
+| `powershell` | windows-utility-manager, windows-cfa-manager, windows-mklink-tui | windows × (powershell 5.1, pwsh 7) | global suite · `tests/Run-Tests.ps1` · headless launcher smoke |
+| `none` | placeholder repos with no code yet | ubuntu | global suite (lenient) only |
+
+Step kinds: `cmd` (shell command in the target root), `global`
+(`scripts/global-suite.mjs`), `artifact` (packaged paths must exist),
+`powershell-smoke` (the repo's `Start-*.ps1 -List -Json`, or a caller
+`smoke_command`). Steps can be gated by OS/shell, by an env var's
+presence, or by a file's existence. Placeholders: `{root}`, `{lab}`,
+`{shell}`, `{os}`, `{hostPlatform}`, `{hostArch}`.
+
+The `setup` job resolves the profile into a matrix
+(`scripts/resolve-matrix.mjs`, `fail-fast: false` — differences
+between platforms are exactly what the run is for). Each test job
+checks out the target and this lab side by side, installs the lab's
+own deps, and runs `node lab/scripts/gate.mjs --profile <p>`.
+
+Running the same gate locally against a clone is the same command:
+
 ```
-
-## The matrix
-
-```yaml
-strategy:
-  fail-fast: false
-  matrix:
-    os: [windows-latest, ubuntu-latest, macos-latest]
+node ../helix-test-lab/scripts/gate.mjs --profile electron --root .
+node ../helix-test-lab/scripts/gate.mjs --profile electron --root . --list   # plan only
 ```
-
-`fail-fast: false` matters: a failure on one OS must not cancel the other
-legs — the *differences between platforms* are exactly what the run is for.
 
 ## Tokens and checkout
 
@@ -46,22 +64,26 @@ legs — the *differences between platforms* are exactly what the run is for.
 token: ${{ secrets.PAT_TOKEN || github.token }}
 ```
 
-Public targets are fetched with the workflow's own token; non-public targets
-need the org `PAT_TOKEN` (the org's standard privileged-token pattern). The
-lab repository itself only ever holds `contents: read`.
+Public targets are fetched with the workflow's own token; non-public
+targets need the org `PAT_TOKEN` (the org's standard privileged-token
+pattern). The lab repository itself only ever holds `contents: read`.
 
-## Concurrency
+## What is deliberately not in CI
 
-Runs are grouped by `repository`-`ref` with `cancel-in-progress: true` —
-pushing again to the same ref cancels the stale run instead of queueing
-duplicate matrices.
+- **Live-account lanes.** CDP suites that need app credentials
+  (nh-reader's authenticated/pin CDP lanes) run from the user's own
+  clone against the local `auth.env` — credentials are never uploaded
+  as org/repo secrets or passed through hosted runners. The gate
+  scripts' env-gating exists for local use; hosted CI simply never
+  sets those variables.
+- **Nested virtualization.** VM lifecycle checks never run in CI.
 
 ## Extending
 
-- **New gate step** (coverage, lint, packaging smoke): add a step after the
-  gate command — keep it OS-neutral, or gate it by `matrix.os`.
-- **New toolchain**: prefer overriding `test_command` at the call site over
-  forking the workflow. The workflow's job is the *platform matrix*; the
-  target's scripts own the *gate definition*.
-- **Node version**: pinned to the current LTS (26) with npm caching. Bump the
-  pin deliberately — it is shared by every calling repo.
+- **New gate step**: add it to the profile in `profiles.json` (keep it
+  OS-neutral, or gate it by `os`/`shell`).
+- **New project class**: add a profile; callers stay one-liners.
+- **One-off command**: use the `test_command` override instead of
+  forking the workflow.
+- **Node version**: pinned to the current LTS (26) with npm caching.
+  Bump the pin deliberately — it is shared by every calling repo.

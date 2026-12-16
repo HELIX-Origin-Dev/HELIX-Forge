@@ -1,49 +1,56 @@
 # The local gate — and where each OS is tested
 
-The full test gate has three legs. Two run locally on every test run; the
-third lives in CI because nothing local can provide it.
+One gate definition (`profiles.json` + `scripts/gate.mjs`), two
+executors:
 
 | Leg | Where | When |
 |---|---|---|
-| Windows | the dev machine | every test run |
-| Linux | the local test VM (`D:\VMs\linux-dev`) | every test run |
-| macOS | `macos-latest` here in CI | on demand / releases |
+| Host OS | the dev machine, against the local clone | every test run |
+| All three OSes | GitHub-hosted runners via `test-matrix.yml` | on push / dispatch |
+
+Windows, Ubuntu and macOS legs all run in CI. The macOS leg is the one
+nothing local can replace (macOS may only be virtualized on Apple
+hardware); the Ubuntu leg is a real Linux kernel on a real filesystem,
+which is what filesystem-semantics bugs need.
+
+The former local Linux VM leg (QEMU via xplat-lab) is **retired** from
+the gate: hosted Ubuntu runners provide the same Linux ground truth
+without a local hypervisor, and the final VM cycle additionally proved
+the Linux packaging layout end-to-end before the switch.
+
+## Running the gate locally
+
+Against any clone, with the lab checked out as a sibling:
+
+```
+node ../helix-test-lab/scripts/gate.mjs --profile electron --root .
+node ../helix-test-lab/scripts/gate.mjs --profile powershell --root . --shell pwsh
+node ../helix-test-lab/scripts/gate.mjs --profile node --root .
+```
+
+`--list` prints the resolved plan without executing anything.
+`--only <ids>` runs a subset of steps.
 
 ## Why not just one place?
 
-- **Speed:** the local loop is seconds to minutes; a CI matrix round-trip is
-  not. The local gate keeps the tight loop honest.
-- **Reality:** the Linux VM tests against a real kernel and real ext4 —
-  path semantics, byte-level filename limits, XDG layout. Windows-only runs
-  have passed suites that *silently skipped themselves* the moment they ran
-  on Linux.
-- **Licensing:** macOS may only be virtualized on Apple hardware. No local
-  setup here can host it, so genuine macOS runs happen on GitHub's runners.
-
-## The local Linux VM
-
-Headless Ubuntu 24.04 on QEMU (`D:\VMs\linux-dev`, harness `vm.mjs`):
-
-```
-node vm.mjs start        # boot (WHPX acceleration — near-native)
-node vm.mjs wait         # block until SSH is genuinely up
-node vm.mjs run --cwd /home/dev/<repo> npm ci
-node vm.mjs run --cwd /home/dev/<repo> node node_modules/vitest/vitest.mjs run
-node vm.mjs stop         # on-demand sessions only — the host has 4 GB RAM
-```
-
-## One gate definition, two executors
-
-The command that constitutes "the tests pass" is **shared**: the local VM
-runner and this repository's `test-matrix.yml` run the same gate
-(typecheck · suite · build). When the gate changes, it changes in one place —
-and the planned `run-tests` runner makes the pairing a single command so the
-platform legs cannot be skipped by omission.
+- **Speed:** the local loop is seconds to minutes; a CI matrix
+  round-trip is not. The local leg keeps the tight loop honest.
+- **Reality:** CI legs test against real kernels/filesystems on each
+  OS — path semantics, byte-level filename limits, XDG layout. A
+  green run on one OS is never enough.
+- **Licensing:** macOS may only be virtualized on Apple hardware, so
+  genuine macOS runs happen on GitHub's runners.
+- **Secrets stay local:** lanes that need live account credentials
+  (e.g. nh-reader's CDP authenticated/pin suites) run only from the
+  user's own clone against the local auth env file. They are never
+  given hosted-runner secrets (see [secrets](secrets.md)).
 
 ## The standing rule
 
-> **Every test run includes the platform legs.** A Windows-only green run
-> never closes a section or lands in the docs as "passing".
+> **Every test run includes the platform legs.** A single-OS green run
+> never closes a section or lands in the docs as "passing" — the
+> tri-platform matrix is the gate, and the local leg is its fast
+> preview, not a substitute.
 
-That rule lives in the org's `AGENTS.md`/`HANDOFF.md`; this repository is its
-enforcement point in CI.
+That rule lives in the org's `AGENTS.md`/`HANDOFF.md`; this repository
+is its enforcement point in CI.
