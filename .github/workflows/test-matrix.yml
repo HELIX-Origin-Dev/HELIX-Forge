@@ -174,9 +174,24 @@ jobs:
         shell: bash
         run: npm ci
 
+      # Prepackaged Electron binary cache (electron profile only):
+      # @electron/get reuses the downloaded zip from
+      # electron_config_cache (read by electron/install.js), so the
+      # target's install-electron step skips the ~110 MB download on
+      # cache hits (keyed by the target lockfile, which pins the version).
+      - name: Cache Electron binary download
+        if: ${{ inputs.profile == 'electron' }}
+        uses: actions/cache@v4
+        with:
+          path: .electron-cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('target/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
       - name: "Run gate (profile: ${{ inputs.profile }})"
         shell: bash
         env:
+          electron_config_cache: ${{ github.workspace }}/.electron-cache
           GATE_PROFILE: ${{ inputs.profile }}
           GATE_TEST_COMMAND: ${{ inputs.test_command }}
           GATE_SMOKE_COMMAND: ${{ inputs.smoke_command }}
@@ -200,5 +215,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: packaged-${{ matrix.os }}
-          path: target/build/release/**
+          path: |
+            target/build/release/**
+            target/build/app/*.dmg
+            target/build/app/*.deb
+            target/build/app/*.tar.gz
+            target/build/app/*.AppImage
+            target/build/installer/release/*.exe
           if-no-files-found: ignore

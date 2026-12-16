@@ -26,9 +26,9 @@ describe('gate plans', () => {
     // Native lanes only: the retired tests/run.mjs lanes (unit/scripts)
     // and the build/release artifact step are gone (custom packagers
     // emit build/app/payload; the payload package step is the proof).
-    // No package/electron steps: packaging proof is the release
-    // workflow's job (CI duplicating it only re-tests the same path).
-    assert.deepEqual(ids, ['install', 'global', 'typecheck', 'lint', 'build']);
+    // CI is the single packaging run per commit: the release workflow
+    // reuses these artifacts by SHA instead of packaging again.
+    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package', 'nsis', 'installer']);
   });
 
   it('powershell profile resolves the shell placeholder', () => {
