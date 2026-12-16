@@ -2,7 +2,7 @@
   "$comment": "Gate profiles for the org test lab. Each profile is the full, authoritative test definition for a project class: the matrix legs it runs on and the ordered steps (install, global suite, typecheck, lint, tests, build, package, smoke). Per-project repos carry no test logic of their own — their ci.yml is a thin caller naming a profile. Steps support placeholders {root} {lab} {shell} {os} and kinds: cmd (default), artifact, powershell-smoke, global. Step fields: onlyOs/os-exclude, onlyShells, whenEnv (skip with notice when unset), onlyIfFile (skip when missing under root), lenient (downgrade failures to warnings). NOTE: app credentials (e.g. nh-reader NH_API_KEY/NH_TEST_PIN) are LOCAL-ONLY and are never passed to CI as secrets — lanes needing them (CDP authenticated/pin suites) run on the dev host only and are deliberately absent from these profiles.",
   "profiles": {
     "electron": {
-      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node validation lanes only — no per-repo test suites: install, global suite, typecheck, lint, build --no-package. This is the push/PR profile: it deliberately does NOT package. Packaging (the expensive per-OS payload/installer builds) happens only at release time in each repo's release workflow, or on demand via the electron-package profile. Running packaging on every push proved to be pure waste — most pushes never ship. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
+      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node validation lanes only — no per-repo test suites: install, global suite, typecheck, lint. This is the push/PR profile: it deliberately does NOT build or package. Building/packaging on every push proved to be pure waste — most pushes never ship. The full build+package gate runs on tag pushes via the electron-package profile (release workflows reuse those artifacts by SHA), or on demand via manual test-matrix dispatch. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
       "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
       "matrix": [
         { "os": "windows-latest" },
@@ -35,16 +35,11 @@
           "id": "lint",
           "name": "Lint",
           "command": "node scripts/check/lint.mjs"
-        },
-        {
-          "id": "build",
-          "name": "Build (no package)",
-          "command": "node scripts/build/all.mjs --no-package"
         }
       ]
     },
     "electron-package": {
-      "description": "Packaging proof for Electron apps, on demand only (manual dispatch of test-matrix, never a push trigger). Packages the host payload per OS and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. Release workflows build their own signed artifacts at tag time and do not depend on this profile.",
+      "description": "Full gate + packaging for Electron apps, on tag pushes and on demand (manual dispatch of test-matrix) — never on branch pushes. Runs the complete validation set, then builds and packages the host payload per OS and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App ci.yml selects this profile for v* tag refs; release workflows reuse the uploaded artifacts by SHA (falling back to their own build only when no tag CI run produced them), so packaging happens exactly once, at release scope.",
       "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
       "matrix": [
         { "os": "windows-latest" },
@@ -62,6 +57,21 @@
           "id": "electron",
           "name": "Install Electron binary",
           "command": "npx install-electron"
+        },
+        {
+          "id": "global",
+          "name": "Global suite (org standards)",
+          "kind": "global"
+        },
+        {
+          "id": "typecheck",
+          "name": "Typecheck",
+          "command": "node scripts/check/typecheck.mjs"
+        },
+        {
+          "id": "lint",
+          "name": "Lint",
+          "command": "node scripts/check/lint.mjs"
         },
         {
           "id": "build",

@@ -25,17 +25,18 @@ describe('gate plans', () => {
   it('electron profile carries the validation lane set (no packaging)', () => {
     const p = plan(['--profile', 'electron']);
     const ids = p.steps.map((s) => s.id);
-    // Native lanes only, validation only: packaging on every push was
-    // pure waste (most pushes never ship) — it lives in the on-demand
-    // electron-package profile and in each repo's release workflow.
-    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build']);
+    // Native lanes only, validation only: neither build nor package
+    // belongs on push/PR (most pushes never ship) — the full
+    // build+package gate lives in electron-package, selected by app
+    // ci.yml for tag refs only.
+    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint']);
   });
 
-  it('electron-package profile carries the packaging lane set', () => {
+  it('electron-package profile carries the full gate plus packaging', () => {
     const p = plan(['--profile', 'electron-package']);
     assert.deepEqual(
       p.steps.map((s) => s.id),
-      ['install', 'electron', 'build', 'package', 'nsis', 'installer', 'verify-signing']
+      ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package', 'nsis', 'installer', 'verify-signing']
     );
   });
 
