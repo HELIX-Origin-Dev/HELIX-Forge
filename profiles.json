@@ -48,16 +48,24 @@
         },
         {
           "id": "nsis",
-          "name": "Install NSIS (Windows installer engine)",
-          "command": "choco install nsis -y --no-progress",
+          "name": "Install NSIS + osslsigncode (Windows installer engine)",
+          "command": "choco install nsis osslsigncode -y --no-progress",
           "onlyOs": ["windows-latest"]
         },
         {
           "id": "installer",
           "name": "Build Windows Setup installer",
-          "command": "node scripts/build/installer.mjs",
+          "command": "node scripts/build/installer.mjs --sign",
           "onlyOs": ["windows-latest"],
-          "onlyIfFile": "build/app/payload"
+          "onlyIfFile": "build/app/payload",
+          "whenEnv": "HELIX_CODESIGN_PFX"
+        },
+        {
+          "id": "verify-signing",
+          "name": "Verify Windows installer signature",
+          "command": "pwsh -NoProfile -Command \"Get-ChildItem build/installer/release/*.exe | ForEach-Object { osslsigncode verify -in $_.FullName }\"",
+          "onlyOs": ["windows-latest"],
+          "whenEnv": "HELIX_CODESIGN_PFX"
         }
       ]
     },

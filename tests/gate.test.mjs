@@ -30,7 +30,7 @@ describe('gate plans', () => {
     // emit build/app/payload; the payload package step is the proof).
     // CI is the single packaging run per commit: the release workflow
     // reuses these artifacts by SHA instead of packaging again.
-    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package', 'nsis', 'installer']);
+    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package', 'nsis', 'installer', 'verify-signing']);
   });
 
   it('powershell profile resolves the shell placeholder', () => {
