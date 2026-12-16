@@ -26,7 +26,7 @@ describe('gate plans', () => {
     // Native lanes only: the retired tests/run.mjs lanes (unit/scripts)
     // and the build/release artifact step are gone (custom packagers
     // emit build/app/payload; the payload package step is the proof).
-    assert.deepEqual(ids, ['install', 'global', 'typecheck', 'lint', 'build', 'package']);
+    assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package']);
     const pkg = p.steps.find((s) => s.id === 'package');
     assert.equal(pkg.command, 'node scripts/build/package.mjs');
   });

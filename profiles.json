@@ -17,6 +17,12 @@
           "onlyIfFile": "package-lock.json"
         },
         {
+          "id": "electron",
+          "name": "Install Electron binary",
+          "command": "./node_modules/.bin/install-electron",
+          "onlyIfFile": "node_modules/electron/install.js"
+        },
+        {
           "id": "global",
           "name": "Global suite (org standards)",
           "kind": "global"
