@@ -165,7 +165,7 @@ jobs:
       - name: Set up Node (current LTS)
         uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version: lts/*
           cache: npm
           cache-dependency-path: lab/package-lock.json
 
@@ -181,7 +181,7 @@ jobs:
       # cache hits (keyed by the target lockfile, which pins the version).
       - name: Cache Electron binary download
         if: ${{ inputs.profile == 'electron' }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .electron-cache
           key: ${{ runner.os }}-electron-${{ hashFiles('target/package-lock.json') }}
@@ -246,7 +246,7 @@ jobs:
 
       - name: Upload packaged artifact
         if: ${{ inputs.upload_artifacts }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packaged-${{ matrix.os }}
           path: |
