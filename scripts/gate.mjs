@@ -87,10 +87,9 @@ function skipReason(step) {
   if (step.gate === 'cdp' && noCdp) return 'cdp disabled (--no-cdp)';
   if (step.onlyOs && os && !step.onlyOs.includes(os)) return `not on ${os}`;
   if (step.onlyShells && !step.onlyShells.includes(shellName)) return `not for shell ${shellName}`;
-  if (step.whenEnv && !process.env[step.whenEnv]) return `env ${step.whenEnv} not set (local-only lane)`;
-  if (step.onlyIfFile && !fs.existsSync(path.join(root, step.onlyIfFile))) {
-    return `missing ${step.onlyIfFile}`;
-  }
+  // NOTE: onlyIfFile/whenEnv are evaluated at RUN time in the step loop
+  // below, not at plan time — producer/consumer step pairs (e.g.
+  // package -> installer) must see files earlier steps just created.
   return null;
 }
 
@@ -106,6 +105,8 @@ const plan = rawSteps().map((step) => {
         ? fill(smokeCommand)
         : undefined,
     paths: step.paths?.map(fill),
+    onlyIfFile: step.onlyIfFile,
+    whenEnv: step.whenEnv,
     lenient: Boolean(step.lenient),
     skipped: Boolean(reason),
     skipReason: reason,
@@ -211,6 +212,18 @@ const results = [];
 for (const step of plan) {
   if (step.skipped) {
     console.log(`\n— ${step.name} [${step.id}] SKIPPED (${step.skipReason})`);
+    results.push({ id: step.id, status: 'skip' });
+    continue;
+  }
+  // Run-time conditions (files produced by earlier steps, env present now).
+  const runtimeReason =
+    step.onlyIfFile && !fs.existsSync(path.join(root, step.onlyIfFile))
+      ? `missing ${step.onlyIfFile}`
+      : step.whenEnv && !process.env[step.whenEnv]
+        ? `env ${step.whenEnv} not set (local-only lane)`
+        : null;
+  if (runtimeReason) {
+    console.log(`\n— ${step.name} [${step.id}] SKIPPED (${runtimeReason})`);
     results.push({ id: step.id, status: 'skip' });
     continue;
   }

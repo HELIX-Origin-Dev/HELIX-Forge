@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
@@ -44,6 +46,26 @@ describe('gate plans', () => {
       p.steps.map((s) => s.id),
       ['global', 'custom']
     );
+  });
+
+  it('evaluates onlyIfFile at run time, not plan time', () => {
+    // Regression: the installer step's onlyIfFile (build/app/payload)
+    // is produced by the earlier package step in the same run, so a
+    // plan-time check always skipped it in CI.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-gate-'));
+    fs.mkdirSync(path.join(root, 'build', 'app', 'payload'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'build', 'app', 'payload', 'placeholder.txt'), 'x');
+    fs.mkdirSync(path.join(root, 'scripts', 'build'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'scripts', 'build', 'installer.mjs'),
+      "import fs from 'node:fs'; fs.writeFileSync('installer-ran.txt', 'ran');\n"
+    );
+    const { status, out } = run(GATE, [
+      '--profile', 'electron', '--root', root, '--os', 'windows-latest', '--only', 'installer',
+    ]);
+    assert.equal(status, 0, out);
+    assert.match(out, /installer: pass/);
+    assert.ok(fs.existsSync(path.join(root, 'installer-ran.txt')), 'installer step should have run');
   });
 
   it('unknown profile is an error', () => {
