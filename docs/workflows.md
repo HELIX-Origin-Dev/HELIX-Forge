@@ -22,7 +22,7 @@ One reusable workflow, gate profiles, three operating systems.
 | `smoke_command` | `''` | Override for the powershell profile's smoke step |
 | `os_json` | `''` | Override the profile's OS legs, e.g. `["ubuntu-latest"]` |
 | `lab_ref` | `main` | Ref of this lab to check out for the gate runner |
-| `upload_artifacts` | `false` | Upload `target/build/release/**` (packaged layouts) |
+| `upload_artifacts` | `false` | Upload the gate's packaged distributables (`build/app/*.{dmg,deb,tar.gz,AppImage}`, `build/installer/release/*.exe`, `build/release/**`) — the `electron-package` profile's outputs, reused by release workflows by SHA |
 
 ## Profiles — the gate definition
 
@@ -33,7 +33,8 @@ logic of their own — their `ci.yml` names a profile.
 
 | Profile | Projects | Legs | Steps |
 |---|---|---|---|
-| `electron` | nh-reader (and lz-launcher / r34v-player when their code lands) | windows + ubuntu + macos | install · global suite · typecheck · lint · unit · script contracts · build · package · artifact verification |
+| `electron` | nh-reader, r34v-player (lz-launcher when its code lands) | windows + ubuntu + macos | install · Electron binary · global suite · typecheck · lint — validation only, for branch/PR pushes; never builds or packages |
+| `electron-package` | nh-reader, r34v-player | windows + ubuntu + macos | the full validation set · build · package · (Windows) NSIS + signed installer + signature verification — runs only when dispatched with a tag ref by the app's release workflow, or on manual `test-matrix` dispatch; pair with `upload_artifacts` |
 | `node` | xplat-lab, helix-test-lab itself | windows + ubuntu + macos | install · global suite · `npm test` |
 | `powershell` | windows-utility-manager, windows-cfa-manager, windows-mklink-tui | windows × (powershell 5.1, pwsh 7) | global suite · `tests/Run-Tests.ps1` · headless launcher smoke |
 | `none` | placeholder repos with no code yet | ubuntu | global suite (lenient) only |
@@ -85,5 +86,5 @@ pattern). The lab repository itself only ever holds `contents: read`.
 - **New project class**: add a profile; callers stay one-liners.
 - **One-off command**: use the `test_command` override instead of
   forking the workflow.
-- **Node version**: pinned to the current LTS (26) with npm caching.
-  Bump the pin deliberately — it is shared by every calling repo.
+- **Node version**: `lts/*` via `actions/setup-node` (never an
+  unsupported or Current-only pin), shared by every calling repo.

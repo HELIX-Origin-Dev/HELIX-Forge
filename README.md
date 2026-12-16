@@ -66,16 +66,21 @@ jobs:
 ```
 
 The gate definition lives in `profiles.json` + `scripts/gate.mjs`:
-per-class profiles (`electron`, `node`, `powershell`, `none`) own the
-full step list — install, global suite, typecheck, lint, tests, build,
-package, artifact verification — and the same runner executes locally
-against a clone. App repos carry no test logic of their own.
+per-class profiles (`electron`, `electron-package`, `node`,
+`powershell`, `none`) own the full step list, and the same runner
+executes locally against a clone. For Electron apps the split is
+by trigger: branch/PR pushes run `electron` (validation only —
+install, global suite, typecheck, lint), while the release
+workflow dispatches `ci.yml` with the release tag as its ref,
+which runs `electron-package` (the full gate plus build, package,
+and the signed Windows installer) and uploads the artifacts the
+release publishes. App repos carry no test logic of their own.
 
 ## Secrets
 
 Secrets are **org-wide** (GitHub org secrets, visibility: all repos) — never
 per-repo. Values live only in the org folder's `.env`
-(`D:\Projects\HELIX-Origin-Dev\.env`), filled from the certificates folder;
+(`D:\Projects\HELIX-Origin-Dev\.env`), filled from the `signing/certs` folder;
 this repo ships a `.env.example` naming them and a sync script:
 
 ```

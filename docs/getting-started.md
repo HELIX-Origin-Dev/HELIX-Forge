@@ -39,9 +39,12 @@ jobs:
     secrets: inherit
 ```
 
-Profiles by project: `electron` (nh-reader), `node` (xplat-lab,
-helix-test-lab), `powershell` (the windows-* tools), `none`
-(placeholders with no code yet). See [workflows](workflows.md).
+Profiles by project: `electron` (nh-reader, r34v-player —
+validation on pushes) and `electron-package` (same apps, dispatched
+with the release tag by their release workflows to build/package),
+`node` (xplat-lab, helix-test-lab), `powershell` (the windows-*
+tools), `none` (placeholders with no code yet).
+See [workflows](workflows.md).
 
 ## What the gate runs
 

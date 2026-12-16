@@ -8,6 +8,21 @@ The version source is the repository-root `VERSION` file.
 
 ## [Unreleased]
 
+### Added
+
+- **`electron-package` profile** — the full Electron gate (global/typecheck/lint) plus build, packaging, and the signed Windows installer compile, with signature verification. App release workflows dispatch their repo's `ci.yml` with the release tag as ref to run it and reuse its uploaded artifacts by SHA; branch-push CI is validation-only (`electron`), so packaging happens exactly once, at release scope, triggered by the release workflow alone.
+- **Windows installer signing in the gate** — when the org `WINDOWS_CERTIFICATE*` secrets are present and the profile is `electron-package`, `test-matrix.yml` prepares the thumbprint-verified PFX (`HELIX_CODESIGN_PFX`) so the CI-built installer is signed with the same cert as releases.
+- **Electron binary caching** — `.electron-cache` via `electron_config_cache` (the env var `electron/install.js` reads), keyed by the target lockfile.
+
+### Changed
+
+- **Node LTS everywhere** — workflows use `node-version: lts/*` (never an unsupported/Current-only pin); `actions/cache` v4→v6 and `actions/upload-artifact` v4→v7 (v4 majors target the deprecated Node 20 runner runtime).
+- **`electron` profile is validation-only** — packaging steps moved to `electron-package`; run-time `onlyIfFile`/`whenEnv` evaluation lets producer/consumer step pairs (package → installer) run in one gate execution.
+
+### Fixed
+
+- **Global suite shell-scan exemption in CI** — the lab's own runner files are now exempt in sibling lab/target checkouts when byte-identical (previously every lab CI run failed on the runner's own `shell:true` spawns; regression tests cover both layouts).
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

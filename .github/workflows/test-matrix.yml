@@ -51,7 +51,7 @@ on:
         type: string
         default: 'main'
       upload_artifacts:
-        description: 'Upload target/build/release/** as a workflow artifact'
+        description: 'Upload packaged distributables from the gate (electron-package profile)'
         required: false
         type: boolean
         default: false
@@ -92,7 +92,7 @@ on:
         type: string
         default: 'main'
       upload_artifacts:
-        description: 'Upload target/build/release/** as a workflow artifact'
+        description: 'Upload packaged distributables from the gate (electron-package profile)'
         required: false
         type: boolean
         default: false
