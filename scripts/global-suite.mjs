@@ -68,6 +68,29 @@ const SHELL_SCAN_EXEMPT = new Set([
   path.join(LAB_ROOT, 'scripts', 'gate.mjs'),
   path.join(LAB_ROOT, 'scripts', 'global-suite.mjs'),
 ]);
+// CI gates the lab with a SIBLING lab/ checkout (target/ is a second
+// checkout of the same repo), so resolved paths differ even though
+// the files are the lab's own. Exempt by relative path when the
+// target copies are byte-identical to the runner's — a same-named
+// file with different content in an app repo never inherits this.
+const SHELL_SCAN_EXEMPT_REL = new Map();
+for (const rel of ['scripts/gate.mjs', 'scripts/global-suite.mjs']) {
+  try {
+    SHELL_SCAN_EXEMPT_REL.set(rel, fs.readFileSync(path.join(LAB_ROOT, ...rel.split('/')), 'utf8'));
+  } catch {
+    // Runner copy unreadable: relative exemption stays unavailable.
+  }
+}
+function isShellScanExempt(rel) {
+  if (SHELL_SCAN_EXEMPT.has(path.resolve(root, rel))) return true;
+  const mine = SHELL_SCAN_EXEMPT_REL.get(rel);
+  if (mine === undefined) return false;
+  try {
+    return fs.readFileSync(path.join(root, ...rel.split('/')), 'utf8') === mine;
+  } catch {
+    return false;
+  }
+}
 const lenient = args.includes('--lenient');
 const asJson = args.includes('--json');
 let ecosystem = opt('--ecosystem', null);
@@ -321,7 +344,7 @@ for (const rel of scanSurface) {
     }
     if (
       rel.startsWith('scripts/') &&
-      !SHELL_SCAN_EXEMPT.has(path.resolve(root, rel)) &&
+      !isShellScanExempt(rel) &&
       /shell:\s*true/.test(line)
     ) {
       fail('scripts', `${rel}:${index + 1}: shell:true spawn (resolve the tool entrypoint instead)`);

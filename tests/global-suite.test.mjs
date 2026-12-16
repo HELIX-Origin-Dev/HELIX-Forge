@@ -331,6 +331,39 @@ describe('global suite', () => {
     assert.equal(status, 0, out);
   });
 
+  it('exempts a byte-identical gate runner in a sibling checkout', () => {
+    // CI gates the lab with lab/ and target/ as separate checkouts of
+    // the same commit; the resolved-path exemption alone missed this
+    // layout and failed every lab CI run on the runner's own spawns.
+    const gateSrc = fs.readFileSync(path.join(LAB, 'scripts', 'gate.mjs'), 'utf8');
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
+      'package-lock.json': '{}\n',
+      VERSION: '1.2.3\n',
+      '.github/workflows/ci.yml': 'name: ci\non: [push]\n',
+      'scripts/gate.mjs': gateSrc,
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+    assert.ok(!/shell:true/.test(out), out);
+  });
+
+  it('does not exempt a same-named script with altered content', () => {
+    const gateSrc = fs.readFileSync(path.join(LAB, 'scripts', 'gate.mjs'), 'utf8');
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
+      'package-lock.json': '{}\n',
+      VERSION: '1.2.3\n',
+      '.github/workflows/ci.yml': 'name: ci\non: [push]\n',
+      'scripts/gate.mjs': gateSrc + '\n// altered copy\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /shell:true spawn/);
+  });
+
   it('lenient mode downgrades missing standard files to warnings', () => {
     const root = makeRepo({ 'src/index.mjs': 'export {}\n' });
     const strict = runSuite(root);
