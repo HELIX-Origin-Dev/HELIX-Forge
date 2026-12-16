@@ -90,13 +90,13 @@ describe('gate plans', () => {
 });
 
 describe('resolve-matrix', () => {
-  it('electron resolves to the three desktop OSes', () => {
+  it('electron resolves to windows + ubuntu (macOS source-build only)', () => {
     const { status, out } = run(RESOLVE, ['--profile', 'electron']);
     assert.equal(status, 0, out);
     const matrix = JSON.parse(out);
     assert.deepEqual(
       matrix.include.map((e) => e.os),
-      ['windows-latest', 'ubuntu-latest', 'macos-latest']
+      ['windows-latest', 'ubuntu-latest']
     );
   });
 

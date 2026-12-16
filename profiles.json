@@ -2,12 +2,11 @@
   "$comment": "Gate profiles for the org test lab. Each profile is the full, authoritative test definition for a project class: the matrix legs it runs on and the ordered steps (install, global suite, typecheck, lint, tests, build, package, smoke). Per-project repos carry no test logic of their own — their ci.yml is a thin caller naming a profile. Steps support placeholders {root} {lab} {shell} {os} and kinds: cmd (default), artifact, powershell-smoke, global. Step fields: onlyOs/os-exclude, onlyShells, whenEnv (skip with notice when unset), onlyIfFile (skip when missing under root), lenient (downgrade failures to warnings). NOTE: app credentials (e.g. nh-reader NH_API_KEY/NH_TEST_PIN) are LOCAL-ONLY and are never passed to CI as secrets — lanes needing them (CDP authenticated/pin suites) run on the dev host only and are deliberately absent from these profiles.",
   "profiles": {
     "electron": {
-      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node validation lanes only — no per-repo test suites: install, global suite, typecheck, lint. This is the push/PR profile: it deliberately does NOT build or package. Building/packaging on every push proved to be pure waste — most pushes never ship. The full build+package gate runs via the electron-package profile when a release workflow dispatches the app's ci.yml with the release tag as its ref (release workflows then reuse those artifacts by SHA), or on demand via manual test-matrix dispatch. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
-      "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
+      "description": "Electron desktop apps (nh-reader, r34v-player; lz-launcher when its code lands). Native-Node validation lanes only — no per-repo test suites: install, global suite, typecheck, lint. This is the push/PR profile: it deliberately does NOT build or package. Building/packaging on every push proved to be pure waste — most pushes never ship. The full build+package gate runs via the electron-package profile when a release workflow dispatches the app's ci.yml with the release tag as its ref (release workflows then reuse those artifacts by SHA), or on demand via manual test-matrix dispatch. No macOS leg: prepackaged macOS builds were dropped and macOS hosted runners repeatedly failed to come online, so macOS is source-build only (built by users on their own machines); the validation lanes are platform-independent and run on Windows + Linux. CDP boot/smoke lanes are local-only (display + isolated profile) and deliberately absent.",
+      "defaultOs": ["windows-latest", "ubuntu-latest"],
       "matrix": [
         { "os": "windows-latest" },
-        { "os": "ubuntu-latest" },
-        { "os": "macos-latest" }
+        { "os": "ubuntu-latest" }
       ],
       "steps": [
         {
@@ -39,7 +38,7 @@
       ]
     },
     "electron-package": {
-      "description": "Full gate + packaging for Electron apps, dispatched with a tag ref by the app's release workflow (or on demand via manual test-matrix dispatch) — never on a branch push. Runs the complete validation set, then builds and packages the host payload and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App release workflows pass their tag to ci.yml as the dispatch ref, wait for that run, and reuse its artifacts by SHA (falling back to their own build only when no dispatched run produced them), so packaging happens exactly once, at release scope, triggered by the release workflow alone. macOS is deliberately absent: prepackaged macOS builds were dropped (macOS runners proved unreliable) — macOS is source-build only, built by users on their own machines. The electron validation profile keeps its macOS leg when a runner is available.",
+      "description": "Full gate + packaging for Electron apps, dispatched with a tag ref by the app's release workflow (or on demand via manual test-matrix dispatch) — never on a branch push. Runs the complete validation set, then builds and packages the host payload and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App release workflows pass their tag to ci.yml as the dispatch ref, wait for that run, and reuse its artifacts by SHA (falling back to their own build only when no dispatched run produced them), so packaging happens exactly once, at release scope, triggered by the release workflow alone. macOS is deliberately absent: prepackaged macOS builds were dropped (macOS runners proved unreliable) — macOS is source-build only, built by users on their own machines (the electron validation profile likewise runs Windows + Linux only).",
       "defaultOs": ["windows-latest", "ubuntu-latest"],
       "matrix": [
         { "os": "windows-latest" },
