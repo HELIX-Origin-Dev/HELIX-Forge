@@ -105,12 +105,11 @@
       ]
     },
     "node": {
-      "description": "Plain Node.js projects (xplat-lab, helix-test-lab itself).",
-      "defaultOs": ["windows-latest", "ubuntu-latest", "macos-latest"],
+      "description": "Plain Node.js projects (xplat-lab, helix-test-lab itself). Windows + Linux legs only: the macOS leg was dropped alongside the electron profiles (hosted macOS runners proved unreliable; these lanes are platform-independent Node).",
+      "defaultOs": ["windows-latest", "ubuntu-latest"],
       "matrix": [
         { "os": "windows-latest" },
-        { "os": "ubuntu-latest" },
-        { "os": "macos-latest" }
+        { "os": "ubuntu-latest" }
       ],
       "steps": [
         {
