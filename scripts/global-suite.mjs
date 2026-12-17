@@ -519,7 +519,7 @@ if (allDeps.electron && fs.existsSync(path.join(root, 'src'))) {
 // pre-appended comment-marked slots). Assets are handled by ONE standalone
 // packaging workflow per app (packaging-build.yml): daily schedule +
 // manual dispatch, check latest release and skip present assets,
-// per-platform matrix legs with stagger offsets (unique per runner type
+// per-platform matrix legs with smart-queue gates (unique per runner type
 // org-wide, app priority order), fail-fast off, one serialized attach
 // filling each platform's own slot (strict marker protocol, abort-
 // untouched, no fallbacks), genuine failures open per-platform issues.
@@ -542,8 +542,8 @@ if (allDeps.electron) {
     if (!text.includes('workflow_dispatch')) {
       fail('workflows', packRel + ': must offer manual workflow_dispatch (tag optional = latest release)');
     }
-    if (!text.includes('matrix.offset') || !/sleep\s+\$\(\(/.test(text)) {
-      fail('workflows', packRel + ': must stagger matrix legs per runner type (matrix.offset sleep gate, unique org-wide in app priority order)');
+    if (!text.includes('WAIT_REPOS')) {
+      fail('workflows', packRel + ': must smart-queue per runner type (WAIT_REPOS detection gates, unique org-wide in app priority order)');
     }
     for (const pat of ['-macos-arm64', '-macos-x64', '-arm64\\.exe', 'setup\\.exe', '_amd64\\.deb', 'x86_64\\.AppImage']) {
       if (!text.includes(pat)) {

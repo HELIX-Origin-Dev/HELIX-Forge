@@ -9,7 +9,7 @@
  *
  * The test suite NEVER consumes macOS runners: hosted Mac pools are
  * capacity-impaired and reserved for the standalone packaging
- * workflow's staggered legs. Any macos-* entry (default, profile, or
+ * workflow's smart-queued legs. Any macos-* entry (default, profile, or
  * explicit --os-json) is dropped with a stderr warning.
  *
  * Prints one JSON line: {"include":[{"os":"...","shell":"..."}, ...]}
