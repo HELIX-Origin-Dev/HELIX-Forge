@@ -33,7 +33,11 @@
  *      (reporting the raw value is fine; comparing/switching is not),
  *      and no weakened webPreferences (`nodeIntegration: true`,
  *      `contextIsolation: false`, `webSecurity: false`,
- *      `sandbox: false`) anywhere in src/.
+ *      `sandbox: false`) anywhere in src/. Electron apps must also carry
+ *      the decoupled standalone macOS build workflow (7b):
+ *      `macos-build.yml` attach-only to the triggering release (never
+ *      creates a release), dispatched by release.yml after publish
+ *      with the rendered-notes artifact + run id passed through.
  *   8. Reusable-gate call sanity: workflows calling the lab
  *      `test-matrix.yml` must name a profile that exists in
  *      profiles.json.
@@ -503,6 +507,48 @@ if (allDeps.electron && fs.existsSync(path.join(root, 'src'))) {
         fail('security', `${rel}:${index + 1}: weakened webPreferences (${weakHit[0]}) — renderers stay sandboxed with context isolation`);
       }
     });
+  }
+}
+
+// ── 7b. Decoupled macOS build (Electron apps) ─────────────────────────────
+// Hosted macOS pools are capacity-impaired, so macOS DMGs build in a
+// standalone workflow triggered by release.yml AFTER publish. The mac
+// workflow is attach-only: it always attaches to the release that
+// triggered it and must never create a release. The release workflow
+// passes its rendered notes template (release-notes artifact + run id)
+// so the mac attach step rewrites the macOS notes sections in-template.
+if (allDeps.electron) {
+  const macRel = '.github/workflows/macos-build.yml';
+  if (!exists(macRel)) {
+    fail('workflows', `${macRel}: Electron apps must carry the standalone decoupled macOS build workflow (attach-only, dispatched by release.yml after publish)`);
+  } else {
+    const macText = readText(macRel);
+    const macCode = macText.split('\n').filter((line) => !isCommentLine(line));
+    if (macCode.some((line) => /(^|\s)gh\s+release\s+create\b/.test(line))) {
+      fail('workflows', `${macRel}: attach-only violated — must never create a release (attach to the triggering release with gh release upload)`);
+    }
+    if (!macCode.some((line) => /gh\s+release\s+upload\b/.test(line))) {
+      fail('workflows', `${macRel}: must attach built DMGs to the triggering release via gh release upload`);
+    }
+    if (!macText.includes('inputs.tag')) {
+      fail('workflows', `${macRel}: must target the triggering release via inputs.tag`);
+    }
+    if (!macText.includes('OFFSET_MINUTES') || !/sleep\s+\$\(\(/.test(macText)) {
+      fail('workflows', `${macRel}: must schedule into a non-overlapping macOS slot (OFFSET_MINUTES stagger gate, unique per app, >=25m apart)`);
+    }
+  }
+  const relRel = '.github/workflows/release.yml';
+  if (exists(relRel)) {
+    const relText = readText(relRel);
+    if (!relText.includes('gh workflow run macos-build.yml')) {
+      fail('workflows', `${relRel}: must dispatch the standalone macos-build.yml after publish (decoupled macOS build)`);
+    }
+    if (!relText.includes('release_run_id')) {
+      fail('workflows', `${relRel}: must pass release_run_id to macos-build.yml (passed rendered-notes template)`);
+    }
+    if (!/name:\s*release-notes\b/.test(relText)) {
+      fail('workflows', `${relRel}: must upload the rendered notes as the release-notes artifact for the macOS workflow`);
+    }
   }
 }
 

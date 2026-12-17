@@ -169,6 +169,87 @@ describe('global suite', () => {
     assert.ok(!out.includes('src/main/platform/index.ts'), out);
   });
 
+  const electronPkg = JSON.stringify({
+    name: 'demo',
+    version: '1.0.0',
+    devDependencies: { electron: '^40.0.0' },
+  });
+  const macWorkflow = (extraCode = '') => [
+    'name: macOS Build',
+    'run-name: "macOS Build · ${{ github.event_name }} · ${{ github.ref_name }}"',
+    'on:',
+    '  workflow_dispatch:',
+    '    inputs:',
+    '      tag: { description: t, required: true, type: string }',
+    '      release_run_id: { description: r, required: false, default: \'\', type: string }',
+    'jobs:',
+    '  stagger:',
+    '    runs-on: ubuntu-latest',
+    '    env: { OFFSET_MINUTES: "25" }',
+    '    steps:',
+    '      - run: sleep $((OFFSET_MINUTES * 60))',
+    '  attach-macos:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - name: Attach to triggering release',
+    '        run: |',
+    '          gh release view "${{ inputs.tag }}"',
+    '          gh release upload "${{ inputs.tag }}" mac.dmg --clobber',
+    extraCode,
+    '',
+  ].join('\n');
+  const releaseWorkflow = [
+    'name: Release',
+    'run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"',
+    'on: [push]',
+    'jobs:',
+    '  publish:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - name: Upload rendered release notes for macOS workflow',
+    '        uses: actions/upload-artifact@v7',
+    '        with: { name: release-notes, path: .release-notes.md }',
+    '      - name: Trigger standalone macOS build',
+    '        run: gh workflow run macos-build.yml -f tag=v1 -f release_run_id=123',
+    '',
+  ].join('\n');
+
+  it('passes an Electron repo with decoupled attach-only macOS build wiring', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      '.github/workflows/macos-build.yml': macWorkflow(),
+      '.github/workflows/release.yml': releaseWorkflow,
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails Electron repos missing the standalone macOS build workflow', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /macos-build\.yml: Electron apps must carry/);
+  });
+
+  it('fails macOS workflows that create a release instead of attaching', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      '.github/workflows/macos-build.yml': macWorkflow('          gh release create "${{ inputs.tag }}" mac.dmg'),
+      '.github/workflows/release.yml': releaseWorkflow,
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /attach-only violated/);
+  });
+
   it('fails gate calls naming an unknown profile', () => {
     const root = makeRepo({
       ...STANDARD,

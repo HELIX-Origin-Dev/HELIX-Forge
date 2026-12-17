@@ -90,7 +90,7 @@ describe('gate plans', () => {
 });
 
 describe('resolve-matrix', () => {
-  it('electron resolves to windows + ubuntu (macOS source-build only)', () => {
+  it('electron resolves to windows + ubuntu (macOS decoupled post-publish)', () => {
     const { status, out } = run(RESOLVE, ['--profile', 'electron']);
     assert.equal(status, 0, out);
     const matrix = JSON.parse(out);
