@@ -8,6 +8,19 @@ The version source is the repository-root `VERSION` file.
 
 ## [Unreleased]
 
+### Added
+
+- **Org scan (scheduled sweep + reusable runner):** `scripts/org-scan.mjs` + `scripts/org-projects.json` + `.github/workflows/org-scan.yml` run the global suite over every org project on a weekly schedule (and per-repo on push via the reusable workflow), folding in CodeQL, Dependabot, and secret-scanning alerts plus recent run health. Actionable findings open/update one durable per-project issue in the scanned project (label `org-scan`) with a Mermaid flow diagram, grouped findings, and reproduction steps; a passing rescan comments and closes it. `--dry-run` prints bodies without touching GitHub. This supersedes the scattered default security scans with one unified, explained report per project.
+- **Workflow YAML gate hardening:** canonical short display names per workflow filename and mandatory non-blank `run-name:` (trigger + ref) for non-reusable workflows, enforced in global-suite check 3.
+
+### Changed
+
+- **Dependabot PRs retired org-wide:** Dependabot version-update configs and the auto-merge workflow are removed (the global suite now fails if they reappear); dependency/security alerts surface through org-scan issues for manual handling instead of automated dependency PRs.
+
+### Fixed
+
+- **UTF-8 BOM is now a gate failure** for non-ASCII PowerShell files (was advisory): Windows PowerShell 5.1 ANSI-decodes BOM-less files and misparses literals (caught live by the trio CI legs).
+
 ## [0.1.0] - 2026-12-17
 
 ### Changed

@@ -12,7 +12,7 @@
 # own clone only. Org secrets reach jobs only via `secrets: inherit`
 # for the checkout PAT pattern below.
 name: Test Matrix
-# No run-name: reusable (workflow_call) — the caller's run title applies.
+run-name: "Test Matrix · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   workflow_call:

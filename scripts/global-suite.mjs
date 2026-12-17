@@ -12,7 +12,11 @@
  *      VERSION must equal package.json's version when both exist.
  *      Dependencies without a lockfile fail (npm ci must be possible).
  *   3. Workflow YAML: no tab indentation; parses when a YAML parser is
- *      available (the lab's own `yaml` devDependency).
+ *      available (the lab's own `yaml` devDependency); canonical short
+ *      display `name:` per filename and a non-blank `run-name:` carrying
+ *      trigger + ref (reusable workflow_call-only files exempt);
+ *      retired Dependabot configs/auto-merge workflows fail (org-scan
+ *      issues replace Dependabot PRs org-wide).
  *   4. Secret scan: private keys, known token shapes, and assigned
  *      secret values in tracked text files. Matches are reported by
  *      file/line/pattern only — never the matched value.
@@ -38,7 +42,7 @@
  *      text files warn (repo convention is LF).
  *   9. PowerShell static checks (when .ps1/.psm1 files are present):
  *      AST parse + no PS7-only operators, every src/*.psm1 imports,
- *      non-ASCII without a UTF-8 BOM warns (PS 5.1 misreads it). Runs
+ *      non-ASCII without a UTF-8 BOM fails (PS 5.1 misreads it). Runs
  *      via scripts/ps-check.ps1 under pwsh/powershell when available.
  *
  * Usage:
@@ -171,6 +175,27 @@ try {
   warn('workflows', 'yaml parser unavailable — workflow parse check skipped (tab check still applied)');
 }
 const workflowsDir = path.join(root, '.github', 'workflows');
+// Canonical workflow display names (helix-standards rules: short titles,
+// one per well-known filename; unknown filenames just need a non-empty name).
+const CANONICAL_WORKFLOW_NAMES = {
+  'ci.yml': 'CI',
+  'release.yml': 'Release',
+  'pages.yml': 'Pages',
+  'announce-to-hub.yml': 'Announce',
+  'announce-releases.yml': 'Announce',
+  'rewrite-announcements.yml': 'Announce Rewrite',
+  'prune-discussions.yml': 'Prune Discussions',
+  'seed-discussion-intros.yml': 'Seed Discussion Intros',
+  'update-status.yml': 'Update Status',
+  'weekly-docs-refresh.yml': 'Weekly Docs Refresh',
+  'test-matrix.yml': 'Test Matrix',
+  'codeql.yml': 'CodeQL',
+  'stale.yml': 'Stale',
+  'triage.yml': 'Triage',
+  'labeler.yml': 'Labeler',
+  'label-sync.yml': 'Label Sync',
+  'cleanup-runs.yml': 'Cleanup Runs',
+};
 if (fs.existsSync(workflowsDir)) {
   for (const file of fs.readdirSync(workflowsDir).sort()) {
     if (!/\.(yml|yaml)$/.test(file)) continue;
@@ -178,12 +203,42 @@ if (fs.existsSync(workflowsDir)) {
     const text = readText(rel);
     if (text.includes('\t')) fail('workflows', `${rel}: tab indentation is illegal in YAML`);
     if (parseYaml) {
+      let doc = null;
       try {
-        parseYaml(text);
+        doc = parseYaml(text);
       } catch (err) {
         fail('workflows', `${rel}: YAML parse error: ${err.message.split('\n')[0]}`);
       }
+      if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
+        const triggers = doc.on ?? doc[true] ?? {};
+        const triggerKeys = Array.isArray(triggers)
+          ? triggers.map(String)
+          : (triggers && typeof triggers === 'object' ? Object.keys(triggers) : [String(triggers)]);
+        const reusableOnly = triggerKeys.length === 1 && triggerKeys[0] === 'workflow_call';
+        const wfName = typeof doc.name === 'string' ? doc.name.trim() : '';
+        if (!wfName) {
+          fail('workflows', `${rel}: missing workflow display name (canonical short name required)`);
+        } else if (CANONICAL_WORKFLOW_NAMES[file] && wfName !== CANONICAL_WORKFLOW_NAMES[file]) {
+          fail('workflows', `${rel}: display name '${wfName}' is not canonical '${CANONICAL_WORKFLOW_NAMES[file]}'`);
+        }
+        if (!reusableOnly && !file.startsWith('_')) {
+          const rn = typeof doc['run-name'] === 'string' ? doc['run-name'] : '';
+          if (!rn.trim()) {
+            fail('workflows', `${rel}: missing run-name (run titles must show trigger + ref, never blank)`);
+          } else if (!rn.includes('github.event_name') || !rn.includes('github.ref_name')) {
+            fail('workflows', `${rel}: run-name must include github.event_name and github.ref_name`);
+          }
+        }
+      }
     }
+  }
+}
+
+// Dependabot PRs are retired org-wide: org-scan surfaces Dependabot and
+// security alerts in per-project issues for manual handling instead.
+for (const rel of ['.github/dependabot.yml', '.github/dependabot.npm.yml', '.github/workflows/dependabot-auto-merge.yml']) {
+  if (exists(rel)) {
+    fail('workflows', `${rel}: retired — remove it; org-scan issues replace Dependabot PRs/auto-merge`);
   }
 }
 
@@ -495,7 +550,7 @@ if (parseYaml && fs.existsSync(workflowsDir)) {
     psRels.push(rel);
   }
   if (psRels.length > 0) {
-    // BOM advisory (PS 5.1 reads BOM-less files as ANSI).
+    // BOM gate (PS 5.1 reads BOM-less files as ANSI and misparses literals).
     for (const rel of psRels) {
       try {
         const bytes = fs.readFileSync(path.join(root, rel));
@@ -505,7 +560,7 @@ if (parseYaml && fs.existsSync(workflowsDir)) {
           if (bytes[i] > 127) { hasNonAscii = true; break; }
         }
         if (hasNonAscii && !hasBom) {
-          warn('powershell', `${rel}: non-ASCII without UTF-8 BOM (PS 5.1 misreads it; save with BOM or keep ASCII)`);
+          fail('powershell', `${rel}: non-ASCII without UTF-8 BOM (PS 5.1 misreads it; save with BOM or keep ASCII)`);
         }
       } catch {
         // unreadable file — other checks will surface real problems

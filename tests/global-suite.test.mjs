@@ -41,7 +41,7 @@ describe('global suite', () => {
       'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
       'package-lock.json': '{}\n',
       VERSION: '1.2.3\n',
-      '.github/workflows/ci.yml': 'name: ci\non: [push]\n',
+      '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\non: [push]\n',
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 0, out);
@@ -74,7 +74,7 @@ describe('global suite', () => {
   it('fails on tab indentation in workflow YAML', () => {
     const root = makeRepo({
       ...STANDARD,
-      '.github/workflows/ci.yml': 'name: ci\njobs:\n\tbad: true\n',
+      '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\njobs:\n\tbad: true\n',
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
@@ -105,7 +105,7 @@ describe('global suite', () => {
   it('fails stale tests/run.mjs lane references in workflows', () => {
     const root = makeRepo({
       ...STANDARD,
-      '.github/workflows/ci.yml': 'name: ci\njobs:\n  t:\n    steps:\n      - run: node tests/run.mjs --lane=unit\n',
+      '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\njobs:\n  t:\n    steps:\n      - run: node tests/run.mjs --lane=unit\n',
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
@@ -116,7 +116,7 @@ describe('global suite', () => {
     const root = makeRepo({
       ...STANDARD,
       '.github/workflows/ci.yml':
-        'name: ci\n# the retired vitest suites are not migrated; tests/run.mjs is gone\njobs:\n  t:\n    steps:\n      - run: node scripts/check/lint.mjs\n',
+        'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\n# the retired vitest suites are not migrated; tests/run.mjs is gone\njobs:\n  t:\n    steps:\n      - run: node scripts/check/lint.mjs\n',
       'scripts/check/lint.mjs': '// lint lane; never shell: true here\n',
       'scripts/check/typecheck.mjs': 'export {}\n',
     });
@@ -173,7 +173,8 @@ describe('global suite', () => {
     const root = makeRepo({
       ...STANDARD,
       '.github/workflows/ci.yml': [
-        'name: ci',
+        'name: CI',
+        'run-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"',
         'jobs:',
         '  cross-platform:',
         '    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main',
@@ -231,16 +232,16 @@ describe('global suite', () => {
     }
   );
 
-  it('warns on non-ASCII PowerShell without a UTF-8 BOM (no shell needed)', () => {
+  it('fails on non-ASCII PowerShell without a UTF-8 BOM (no shell needed)', () => {
     const root = makeRepo({
       ...STANDARD,
       'src/glyphs.ps1': '# caf' + String.fromCharCode(0xe9) + ' arrow ' + String.fromCharCode(0x2192) + '\n',
     });
     const { status, out } = runSuite(root, ['--json']);
     const parsed = JSON.parse(out);
-    assert.equal(status, 0, out);
+    assert.equal(status, 1, out);
     assert.ok(
-      parsed.warnings.some((w) => w.area === 'powershell' && /BOM/.test(w.message)),
+      parsed.failures.some((f) => f.area === 'powershell' && /BOM/.test(f.message)),
       out
     );
   });
@@ -341,7 +342,7 @@ describe('global suite', () => {
       'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
       'package-lock.json': '{}\n',
       VERSION: '1.2.3\n',
-      '.github/workflows/ci.yml': 'name: ci\non: [push]\n',
+      '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\non: [push]\n',
       'scripts/gate.mjs': gateSrc,
     });
     const { status, out } = runSuite(root);
@@ -356,7 +357,7 @@ describe('global suite', () => {
       'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
       'package-lock.json': '{}\n',
       VERSION: '1.2.3\n',
-      '.github/workflows/ci.yml': 'name: ci\non: [push]\n',
+      '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\non: [push]\n',
       'scripts/gate.mjs': gateSrc + '\n// altered copy\n',
     });
     const { status, out } = runSuite(root);

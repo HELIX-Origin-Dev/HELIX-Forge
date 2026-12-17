@@ -1,0 +1,83 @@
+name: Org Scan
+run-name: "Org Scan · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Org-wide scheduled sweep + per-repo reusable runner (org standard,
+# user directive 2026-12-17). Scheduled here in the lab over every
+# project in scripts/org-projects.json; any repo's CI can also call it
+# on every push (reusable):
+#
+#   jobs:
+#     org-scan:
+#       permissions:
+#         contents: read
+#         issues: write
+#       uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/org-scan.yml@main
+#       with:
+#         repo_dir: <this repo's directory name under the org root>
+#       secrets: inherit   # PAT_TOKEN for cross-repo issue writes
+#
+# Findings open/update one durable per-project issue (label `org-scan`)
+# in the scanned project with a Mermaid flow diagram; a passing rescan
+# comments and closes it. Dry runs print bodies without touching GitHub.
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      repo_dir:
+        description: 'Single project directory to scan (blank = all org projects)'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Print issue bodies without creating/updating issues'
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      repo_dir:
+        description: 'Single project directory to scan (blank = all org projects)'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Print issue bodies without creating/updating issues'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  org-scan:
+    name: Org Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout lab
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+
+      - name: Install lab dependencies
+        run: npm ci
+
+      - name: Run org scan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        run: |
+          $scanArgs = @('scripts/org-scan.mjs', '--prepare', '--repos-root', (Join-Path $env:RUNNER_TEMP 'org-repos'))
+          if ('${{ inputs.repo_dir }}') { $scanArgs += @('--repo', '${{ inputs.repo_dir }}') }
+          if ('${{ inputs.dry_run }}' -eq 'true') { $scanArgs += '--dry-run' }
+          & node @scanArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
