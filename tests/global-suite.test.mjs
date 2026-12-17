@@ -198,7 +198,7 @@ describe('global suite', () => {
     '    runs-on: ubuntu-latest',
     '    steps:',
     '      - name: Append macOS notes section',
-    '        run: echo "## 🍎 macOS builds" >> notes.md',
+    '        run: echo "<!-- slot:macos --> ## 🍎 macOS builds" >> notes.md',
     '      - name: Attach to triggering release',
     '        run: |',
     '          gh release view "${{ inputs.tag }}"',
