@@ -195,6 +195,7 @@ const CANONICAL_WORKFLOW_NAMES = {
   'labeler.yml': 'Labeler',
   'label-sync.yml': 'Label Sync',
   'cleanup-runs.yml': 'Cleanup Runs',
+  'macos-build.yml': 'macOS Build',
 };
 if (fs.existsSync(workflowsDir)) {
   for (const file of fs.readdirSync(workflowsDir).sort()) {
