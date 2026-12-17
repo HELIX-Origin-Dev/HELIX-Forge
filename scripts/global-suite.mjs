@@ -550,10 +550,10 @@ if (allDeps.electron) {
         fail('workflows', packRel + ': must check the target release for existing assets (pattern ' + pat + ') and skip present legs');
       }
     }
-    for (const slot of ['windows', 'linux', 'macos']) {
+    for (const slot of ['windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) {
       const marker = '<!-- slot:' + slot + ' -->';
-      if (!text.includes(marker) && !text.includes('fill_slot ' + slot)) {
-        fail('workflows', packRel + ': must fill its comment-marked notes slot (' + marker + ')');
+      if (!text.includes(marker) && !text.includes('fill_arch ' + slot)) {
+        fail('workflows', packRel + ': must fill its comment-marked per-arch notes slot (' + marker + ')');
       }
     }
     for (const heading of ['## 🪟 Windows builds', '## 🐧 Linux builds', '## 🍎 macOS builds']) {
@@ -568,7 +568,7 @@ if (allDeps.electron) {
     if (!/gh\s+release\s+create\b/.test(relText)) {
       fail('workflows', relRel + ': Electron release workflow must create the release (notes-only)');
     }
-    for (const marker of ['<!-- slot:windows -->', '<!-- slot:linux -->', '<!-- slot:macos -->']) {
+    for (const marker of ['<!-- slot:windows-x64 -->', '<!-- slot:windows-arm64 -->', '<!-- slot:linux-x64 -->', '<!-- slot:linux-arm64 -->', '<!-- slot:macos-x64 -->', '<!-- slot:macos-arm64 -->']) {
       if (!relText.includes(marker)) {
         fail('workflows', relRel + ': must pre-append the ' + marker + ' packaging slot to the main notes');
       }

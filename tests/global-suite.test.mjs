@@ -35,6 +35,13 @@ const STANDARD = {
 };
 
 describe('global suite', () => {
+  it('lab ships the canonical release-failure issue template with placeholders', () => {
+    const tplPath = path.join(LAB, 'templates', 'release-failure-issue.md');
+    assert.ok(fs.existsSync(tplPath), 'templates/release-failure-issue.md missing');
+    const tpl = fs.readFileSync(tplPath, 'utf8');
+    for (const ph of ['{{TAG}}', '{{RUN_URL}}', '{{FAILED_LINES}}']) assert.ok(tpl.includes(ph), 'missing placeholder ' + ph);
+  });
+
   it('passes a coherent Node repo', () => {
     const root = makeRepo({
       ...STANDARD,
@@ -195,7 +202,7 @@ describe('global suite', () => {
     '  attach:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - run: echo "<!-- slot:windows --> <!-- slot:linux --> <!-- slot:macos -->" >> notes.md',
+    '      - run: echo "<!-- slot:windows-x64 --> <!-- slot:windows-arm64 --> <!-- slot:linux-x64 --> <!-- slot:linux-arm64 --> <!-- slot:macos-x64 --> <!-- slot:macos-arm64 -->" >> notes.md',
     '      - run: echo "## 🪟 Windows builds ## 🐧 Linux builds ## 🍎 macOS builds" >> notes.md',
     '      - run: |',
     '          gh release view "${{ inputs.tag }}"',
@@ -211,7 +218,7 @@ describe('global suite', () => {
     '  publish:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - run: echo "<!-- slot:windows --> <!-- slot:linux --> <!-- slot:macos -->" >> notes.md',
+    '      - run: echo "<!-- slot:windows-x64 --> <!-- slot:windows-arm64 --> <!-- slot:linux-x64 --> <!-- slot:linux-arm64 --> <!-- slot:macos-x64 --> <!-- slot:macos-arm64 -->" >> notes.md',
     '      - run: gh release create "$TAG" --latest --notes-file notes.md',
     extra,
     '',

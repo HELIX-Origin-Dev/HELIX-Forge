@@ -28,6 +28,8 @@ The version source is the repository-root `VERSION` file.
 
 - **Prepackaged macOS builds dropped** — the `electron-package` profile no longer runs a macOS leg (macOS hosted runners repeatedly failed to come online). Electron releases ship Windows + Linux artifacts; macOS is source-build only, built by users on their own machines. The `electron` validation profile likewise runs Windows + Linux only (its lanes are platform-independent; mac legs only produced stuck acquisition-timeout runs).
 - **Node LTS everywhere** — workflows use `node-version: lts/*` (never an unsupported/Current-only pin); `actions/cache` v4→v6 and `actions/upload-artifact` v4→v7 (v4 majors target the deprecated Node 20 runner runtime).
+- **Test suite never packages or consumes macOS runners:** the `electron-package` profile and test-matrix packaging steps (cert prep, artifact upload, CI packaging-smoke job) are retired, and `resolve-matrix` single/custom mode no longer defaults to `macos-latest` (explicit `macos-*` legs are dropped with a warning in every mode). Quality lanes only — validation profiles, global suite, and CodeQL via each repo's own workflow; assets are built by each app's standalone `packaging-build.yml`.
+- **Global suite 7b (packaging boundary):** Electron repos must carry the standalone `packaging-build.yml` (daily schedule, manual dispatch, per-platform stagger slot-fill matrix, attach-only) and a notes-only release workflow with pre-appended slots; release workflows that search CI packaging artifacts fail the gate.
 - **`electron` profile is validation-only** — packaging steps moved to `electron-package`; run-time `onlyIfFile`/`whenEnv` evaluation lets producer/consumer step pairs (package → installer) run in one gate execution.
 
 ### Added
