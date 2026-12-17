@@ -121,3 +121,25 @@ jobs:
           gh release create $tag `
             --title "HELIX Test Lab $tag" `
             --notes-file $notesPath
+
+      - name: Open issue on release failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        shell: pwsh
+        run: |
+          # Genuine failure path: by the time a rescheduled runner
+          # actually runs, the release may already be published. Never
+          # delete/withhold it — open a tracking issue so the fix can
+          # land in the next release (or a re-run attaches late assets).
+          $tag = '${{ github.ref_name }}'
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $body = @(
+            "Release workflow failed for $tag.",
+            '',
+            'A release leg ran and failed. The published release is left intact (not deleted) — by the time a rescheduled runner runs, the release is already live. Please fix the failure so the next release, or a re-run of this tag to attach late assets, can succeed.',
+            '',
+            "Evidence: workflow run $runUrl"
+          ) -join [Environment]::NewLine
+          Set-Content -LiteralPath '.release-failure.md' -Value $body -Encoding UTF8
+          gh issue create --title "[release] Release failed for $tag" --body-file .release-failure.md
