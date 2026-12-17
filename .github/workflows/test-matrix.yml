@@ -11,7 +11,8 @@
 # these jobs: lanes that need live account access run from the user's
 # own clone only. Org secrets reach jobs only via `secrets: inherit`
 # for the checkout PAT pattern below.
-name: test-matrix
+name: Test Matrix
+# No run-name: reusable (workflow_call) — the caller's run title applies.
 
 on:
   workflow_call:

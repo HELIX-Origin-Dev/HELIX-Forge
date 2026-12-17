@@ -1,4 +1,5 @@
 name: Release
+run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 # No-asset release setup (org standard for repos whose releases carry no
 # built artifacts): pushing a SemVer tag publishes a GitHub Release whose
