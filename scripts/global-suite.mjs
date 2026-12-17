@@ -37,8 +37,8 @@
  *      the decoupled standalone macOS build workflow (7b):
  *      `macos-build.yml` attach-only to the triggering release (never
  *      creates a release), on a daily schedule checking the latest
- *      release and skipping when DMGs exist, with built-in notes render
- *      and manual workflow_dispatch.
+ *      release and skipping when DMGs exist, filling its pre-appended
+ *      bottom notes slot + manual workflow_dispatch.
  *   8. Reusable-gate call sanity: workflows calling the lab
  *      `test-matrix.yml` must name a profile that exists in
  *      profiles.json.
@@ -546,8 +546,8 @@ if (allDeps.electron) {
     if (!macText.includes('-macos-arm64') || !macText.includes('-macos-x64')) {
       fail('workflows', `${macRel}: must check the target release for existing macOS DMGs and skip when both are present`);
     }
-    if (!macText.includes('Render release notes from CHANGELOG')) {
-      fail('workflows', `${macRel}: must carry the built-in release-notes render (org template from tagged CHANGELOG) for notes updates`);
+    if (!macText.includes('## 🍎 macOS builds')) {
+      fail('workflows', `${macRel}: must fill its pre-appended macOS slot at the bottom of the notes (slot-fill model; main notes are asset-free)`);
     }
   }
 }
