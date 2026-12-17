@@ -7,6 +7,10 @@
 # the same gate script against a local checkout, so CI and local runs
 # cannot drift.
 #
+# Quality testing ONLY: this workflow never packages and never consumes
+# packaging runners — assets are built by each app's standalone
+# packaging-build.yml. CodeQL runs via each repo's own codeql.yml.
+#
 # App credentials (e.g. nh-reader's NH_API_KEY) are NEVER passed into
 # these jobs: lanes that need live account access run from the user's
 # own clone only. Org secrets reach jobs only via `secrets: inherit`
@@ -27,7 +31,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from profiles.json (electron | electron-package | node | powershell | none)'
+        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
         required: false
         type: string
         default: 'electron'
@@ -51,11 +55,6 @@ on:
         required: false
         type: string
         default: 'main'
-      upload_artifacts:
-        description: 'Upload packaged distributables from the gate (electron-package profile)'
-        required: false
-        type: boolean
-        default: false
   workflow_dispatch:
     inputs:
       repository:
@@ -68,7 +67,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from profiles.json (electron | electron-package | node | powershell | none)'
+        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
         required: false
         type: string
         default: 'electron'
@@ -92,11 +91,6 @@ on:
         required: false
         type: string
         default: 'main'
-      upload_artifacts:
-        description: 'Upload packaged distributables from the gate (electron-package profile)'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -181,48 +175,13 @@ jobs:
       # target's install-electron step skips the ~110 MB download on
       # cache hits (keyed by the target lockfile, which pins the version).
       - name: Cache Electron binary download
-        if: ${{ inputs.profile == 'electron' || inputs.profile == 'electron-package' }}
+        if: ${{ inputs.profile == 'electron' }}
         uses: actions/cache@v6
         with:
           path: .electron-cache
           key: ${{ runner.os }}-electron-${{ hashFiles('target/package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-electron-
-
-      # Windows installer signing (org secret, same cert as releases so
-      # SmartScreen reputation accumulates). Only the on-demand
-      # electron-package profile builds installers in CI; release
-      # workflows prepare their own cert at tag time. No secret ->
-      # installer step skips via whenEnv and the artifact is unsigned.
-      - name: Prepare Windows code signing certificate
-        if: ${{ inputs.profile == 'electron-package' && runner.os == 'Windows' }}
-        shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          WINDOWS_CODESIGN_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CODESIGN_CERT_THUMBPRINT }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
-            Write-Warning "WINDOWS_CERTIFICATE secret is not set; Windows installer will be built unsigned."
-            exit 0
-          }
-          $cleanB64 = $env:WINDOWS_CERTIFICATE -replace '\s+', ''
-          $pfxPath = Join-Path $env:RUNNER_TEMP 'helix-origin-codesign.pfx'
-          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($cleanB64))
-          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERT_THUMBPRINT)) {
-            $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $env:WINDOWS_CERTIFICATE_PASSWORD)
-            try {
-              $expected = ($env:WINDOWS_CODESIGN_CERT_THUMBPRINT -replace '\s+', '').ToUpperInvariant()
-              if ($cert.Thumbprint.ToUpperInvariant() -ne $expected) {
-                throw "Decoded PFX certificate thumbprint does not match WINDOWS_CODESIGN_CERT_THUMBPRINT."
-              }
-            } finally {
-              $cert.Dispose()
-            }
-          }
-          "HELIX_CODESIGN_PFX=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "HELIX_CODESIGN_PASSWORD=$($env:WINDOWS_CERTIFICATE_PASSWORD)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "Windows code signing certificate prepared."
 
       - name: "Run gate (profile: ${{ inputs.profile }})"
         shell: bash
@@ -246,16 +205,3 @@ jobs:
             node lab/scripts/gate.mjs $args
           fi
 
-      - name: Upload packaged artifact
-        if: ${{ inputs.upload_artifacts }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: packaged-${{ matrix.os }}
-          path: |
-            target/build/release/**
-            target/build/app/*.dmg
-            target/build/app/*.deb
-            target/build/app/*.tar.gz
-            target/build/app/*.AppImage
-            target/build/installer/release/*.exe
-          if-no-files-found: ignore

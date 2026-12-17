@@ -20,6 +20,7 @@ The version source is the repository-root `VERSION` file.
 ### Fixed
 
 - **UTF-8 BOM is now a gate failure** for non-ASCII PowerShell files (was advisory): Windows PowerShell 5.1 ANSI-decodes BOM-less files and misparses literals (caught live by the trio CI legs).
+- **Test suite no longer consumes macOS runners or packages (root-cause fix for Mac pool scarcity):** `resolve-matrix` single/custom mode no longer defaults to `macos-latest`, and any explicit `macos-*` leg is dropped with a warning in every mode; the `electron-package` profile and the test-matrix packaging steps (cert prep, artifact upload, lab CI packaging-smoke job) are retired. Quality testing (validation profiles, global suite; CodeQL via each repo's own workflow) is all the lab does — assets are built only by each app's standalone `packaging-build.yml` (daily-check matrix legs with per-pool stagger slots), which is what makes those slots effective.
 
 ## [0.1.0] - 2026-12-17
 

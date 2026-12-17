@@ -14,9 +14,8 @@
 #
 # Triggers are path-scoped to gate-relevant files: portal/docs-only
 # pushes deploy via pages.yml and must not pay a gate bill.
-# Packaging integration (electron-package against a real app) is
-# dispatch-only (`run_package_smoke` input), matching the org model
-# that packaging never runs on push triggers.
+# The test suite never packages: packaging proof lives in each app's
+# standalone packaging-build.yml (dispatch it manually there).
 name: CI
 run-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"
 
@@ -39,12 +38,6 @@ on:
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
-    inputs:
-      run_package_smoke:
-        description: 'Also run the electron-package integration leg (build+package nh-reader; slow, macOS queue applies)'
-        type: boolean
-        default: false
-        required: false
 
 permissions:
   contents: read
@@ -63,7 +56,6 @@ jobs:
   # Integration: the electron validation profile against both
   # Electron apps' current main, gated by this change's runner.
   integrate-electron-nh:
-    if: ${{ !inputs.run_package_smoke }}
     uses: ./.github/workflows/test-matrix.yml
     with:
       repository: HELIX-Origin-Dev/nh-reader
@@ -73,7 +65,6 @@ jobs:
     secrets: inherit
 
   integrate-electron-r34v:
-    if: ${{ !inputs.run_package_smoke }}
     uses: ./.github/workflows/test-matrix.yml
     with:
       repository: HELIX-Origin-Dev/r34v-player
@@ -84,7 +75,6 @@ jobs:
 
   # Integration: the powershell profile against a real PS tree.
   integrate-powershell:
-    if: ${{ !inputs.run_package_smoke }}
     uses: ./.github/workflows/test-matrix.yml
     with:
       repository: HELIX-Origin-Dev/windows-utility-manager
@@ -93,15 +83,3 @@ jobs:
       lab_ref: ${{ github.sha }}
     secrets: inherit
 
-  # Packaging smoke (manual dispatch only): the electron-package
-  # profile against nh-reader — full gate + build/package/signed
-  # installer. Slow; never on push/PR triggers.
-  integrate-package:
-    if: ${{ inputs.run_package_smoke }}
-    uses: ./.github/workflows/test-matrix.yml
-    with:
-      repository: HELIX-Origin-Dev/nh-reader
-      ref: main
-      profile: electron-package
-      lab_ref: ${{ github.sha }}
-    secrets: inherit

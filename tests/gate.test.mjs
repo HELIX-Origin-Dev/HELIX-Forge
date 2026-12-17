@@ -32,14 +32,11 @@ describe('gate plans', () => {
     assert.deepEqual(ids, ['install', 'electron', 'global', 'typecheck', 'lint']);
   });
 
-  it('electron-package profile carries the full gate plus packaging', () => {
-    const p = plan(['--profile', 'electron-package']);
-    assert.deepEqual(
-      p.steps.map((s) => s.id),
-      ['install', 'electron', 'global', 'typecheck', 'lint', 'build', 'package', 'nsis', 'installer', 'verify-signing']
-    );
+  it('electron-package is not a test profile (packaging lives in packaging-build.yml)', () => {
+    const { status, out } = run(GATE, ['--list', '--root', LAB, '--profile', 'electron-package']);
+    assert.notEqual(status, 0);
+    assert.match(out, /unknown profile/);
   });
-
   it('powershell profile resolves the shell placeholder', () => {
     const p = plan(['--profile', 'powershell', '--shell', 'powershell']);
     const suite = p.steps.find((s) => s.id === 'suite');
@@ -56,32 +53,22 @@ describe('gate plans', () => {
   });
 
   it('evaluates onlyIfFile at run time, not plan time', () => {
-    // Regression: the installer step's onlyIfFile (build/app/payload)
-    // is produced by the earlier package step in the same run, so a
-    // plan-time check always skipped it in CI.
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-gate-'));
-    fs.mkdirSync(path.join(root, 'build', 'app', 'payload'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'build', 'app', 'payload', 'placeholder.txt'), 'x');
-    fs.mkdirSync(path.join(root, 'scripts', 'build'), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, 'scripts', 'build', 'installer.mjs'),
-      "import fs from 'node:fs'; fs.writeFileSync('installer-ran.txt', 'ran');\n"
-    );
-    // The installer step is also whenEnv-gated (HELIX_CODESIGN_PFX);
-    // satisfy it explicitly so the onlyIfFile run-time check is what
-    // decides whether the step runs.
-    const res = spawnSync(
-      process.execPath,
-      [GATE, '--profile', 'electron-package', '--root', root, '--os', 'windows-latest', '--only', 'installer'],
-      { encoding: 'utf8', env: { ...process.env, HELIX_CODESIGN_PFX: 'test-dummy' } }
-    );
-    const status = res.status;
-    const out = `${res.stdout ?? ''}${res.stderr ?? ''}`;
-    assert.equal(status, 0, out);
-    assert.match(out, /installer: pass/);
-    assert.ok(fs.existsSync(path.join(root, 'installer-ran.txt')), 'installer step should have run');
+    // The electron install step is onlyIfFile-gated on package-lock.json;
+    // the gate must evaluate that at run time (present -> runs, absent -> skips).
+    const mk = (withLock) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-gate-'));
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0' }));
+      if (withLock) fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'demo', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'demo', version: '1.0.0' } } }));
+      return root;
+    };
+    const runOnly = (root) => spawnSync(process.execPath, [GATE, '--profile', 'electron', '--root', root, '--os', 'windows-latest', '--only', 'install'], { encoding: 'utf8' });
+    const withLock = runOnly(mk(true));
+    assert.equal(withLock.status, 0, `${withLock.stdout ?? ''}${withLock.stderr ?? ''}`);
+    assert.match(`${withLock.stdout ?? ''}${withLock.stderr ?? ''}`, /install: pass/);
+    const withoutLock = runOnly(mk(false));
+    assert.equal(withoutLock.status, 0, `${withoutLock.stdout ?? ''}${withoutLock.stderr ?? ''}`);
+    assert.match(`${withoutLock.stdout ?? ''}${withoutLock.stderr ?? ''}`, /\[install\] SKIPPED \(missing package-lock\.json\)/);
   });
-
   it('unknown profile is an error', () => {
     const { status, out } = run(GATE, ['--list', '--root', LAB, '--profile', 'nope']);
     assert.notEqual(status, 0);
@@ -116,11 +103,10 @@ describe('resolve-matrix', () => {
     assert.match(out, /never consumes macOS runners/);
   });
 
-  it('electron-package resolves without any macOS leg', () => {
+  it('electron-package is unknown to resolve-matrix (test suite never packages)', () => {
     const { status, out } = run(RESOLVE, ['--profile', 'electron-package']);
-    assert.equal(status, 0, out);
-    const oses = JSON.parse(out).include.map((e) => e.os);
-    assert.ok(oses.every((os) => !os.startsWith('macos')), oses.join(','));
+    assert.notEqual(status, 0);
+    assert.match(out, /unknown profile/);
   });
 
   it('powershell resolves to windows × both shells', () => {
