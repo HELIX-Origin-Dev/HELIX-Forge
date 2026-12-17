@@ -192,11 +192,6 @@ describe('global suite', () => {
     '    runs-on: ubuntu-latest',
     '    steps:',
     '      - run: grep -q -- \'-macos-arm64.dmg$\' a.txt && grep -q -- \'-macos-x64.dmg$\' a.txt && grep -q -- \'-arm64\\.exe$\' a.txt && grep -q -- \'setup\\.exe$\' a.txt && grep -q -- \'_amd64\\.deb$\' a.txt && grep -q -- \'x86_64\\.AppImage$\' a.txt',
-    '  queue-macos-arm64:',
-    '    runs-on: ubuntu-latest',
-    '    env: { WAIT_REPOS: "HELIX-Origin-Dev/lz-launcher", PLAT: "macos", ARCH: "arm64", POOL_LABEL: "macos-15" }',
-    '    steps:',
-    '      - run: sleep 30',
     '  build:',
     '    runs-on: ${{ matrix.os }}',
     '    steps:',
@@ -223,15 +218,6 @@ describe('global suite', () => {
     '    steps:',
     '      - run: echo "<!-- slot:windows-x64 --> <!-- slot:windows-arm64 --> <!-- slot:linux-x64 --> <!-- slot:linux-arm64 --> <!-- slot:macos-x64 --> <!-- slot:macos-arm64 -->" >> notes.md',
     '      - run: gh release create "$TAG" --latest --notes-file notes.md',
-    '  queue-windows-x64:',
-    '    runs-on: ubuntu-latest',
-    '    steps: [{ run: echo q }]',
-    '  queue-linux-x64:',
-    '    runs-on: ubuntu-latest',
-    '    steps: [{ run: echo q }]',
-    '  queue-macos-x64:',
-    '    runs-on: ubuntu-latest',
-    '    steps: [{ run: echo q }]',
     '  build-windows:',
     '    runs-on: windows-latest',
     '    steps: [{ run: echo b }]',
@@ -306,6 +292,19 @@ describe('global suite', () => {
     assert.equal(status, 1, out);
     assert.match(out, /must not search CI packaging artifacts/);
   });
+  it('fails Electron repos still carrying smart-queue priority gates', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      '.github/workflows/release-scan.yml': scanWorkflow('          WAIT_REPOS: "HELIX-Origin-Dev/lz-launcher"'),
+      '.github/workflows/release.yml': releaseWorkflow(),
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /queue gates\/priority order retired/);
+  });
+
   it('fails per-repo cleanup-runs workflows (lab owns the org sweep)', () => {
     const root = makeRepo({
       ...STANDARD,

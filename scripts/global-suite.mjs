@@ -529,15 +529,17 @@ if (allDeps.electron && fs.existsSync(path.join(root, 'src'))) {
 // then its per-platform packaging jobs attach assets as each platform
 // finishes. release-scan.yml is the schedule-only daily backup: it checks
 // the latest release, builds only missing assets, attaches + fills slots.
-// Smart-queue gates (WAIT_REPOS, detection-first) isolate impaired pools;
-// the test suite itself never packages or consumes macOS runners.
+// No queue gates or priority order: platforms build and attach in
+// parallel (attach jobs need only their own platform's builds), and
+// the daily scan recovers capacity misses; the test suite itself
+// never packages or consumes macOS runners.
 if (allDeps.electron) {
   const scanRel = '.github/workflows/release-scan.yml';
   if (exists('.github/workflows/packaging-build.yml')) {
     fail('workflows', '.github/workflows/packaging-build.yml: superseded — packaging lives in release.yml jobs with release-scan.yml as the daily backup');
   }
   if (!exists(scanRel)) {
-    fail('workflows', scanRel + ': Electron apps must carry the daily release-scan backup workflow (schedule-only, check latest release, attach missing assets)');
+    fail('workflows', scanRel + ': Electron apps must carry the hourly release-scan backup workflow (schedule-only, check latest release, attach missing assets)');
   } else {
     const text = readText(scanRel);
     const code = text.split('\n').filter((line) => !isCommentLine(line));
@@ -553,8 +555,11 @@ if (allDeps.electron) {
     if (text.includes('workflow_dispatch:')) {
       fail('workflows', scanRel + ': schedule-only backup — manual trigger belongs to release.yml, remove workflow_dispatch');
     }
-    if (!text.includes('WAIT_REPOS')) {
-      fail('workflows', scanRel + ': must smart-queue per runner type (WAIT_REPOS detection gates, unique org-wide in app priority order)');
+    if (text.includes('WAIT_REPOS') || /^\s*queue-(windows|linux|macos)-/m.test(text)) {
+      fail('workflows', scanRel + ': queue gates/priority order retired — platforms build and attach in parallel and the daily scan recovers capacity misses; remove WAIT_REPOS gate jobs');
+    }
+    if (text.includes('build-linux, attach-windows') || text.includes('build-macos, attach-linux')) {
+      fail('workflows', scanRel + ': attaches must not chain across platforms (attach-as-built: each platform attaches when its own builds finish)');
     }
     for (const pat of ['-macos-arm64', '-macos-x64', '-arm64\\.exe', 'setup\\.exe', '_amd64\\.deb', 'x86_64\\.AppImage']) {
       if (!text.includes(pat)) {
@@ -584,10 +589,16 @@ if (allDeps.electron) {
         fail('workflows', relRel + ': must pre-append the ' + marker + ' packaging slot to the main notes');
       }
     }
-    for (const jobName of ['build-windows:', 'build-linux:', 'build-macos:', 'attach-windows:', 'attach-linux:', 'attach-macos:', 'queue-windows-x64:', 'queue-linux-x64:', 'queue-macos-x64:', 'report:']) {
+    for (const jobName of ['build-windows:', 'build-linux:', 'build-macos:', 'attach-windows:', 'attach-linux:', 'attach-macos:', 'report:']) {
       if (!relText.includes(jobName)) {
         fail('workflows', relRel + ': must carry in-workflow packaging jobs after publish (missing ' + jobName + ')');
       }
+    }
+    if (relText.includes('WAIT_REPOS') || /^\s*queue-(windows|linux|macos)-/m.test(relText)) {
+      fail('workflows', relRel + ': queue gates/priority order retired — platforms build and attach in parallel and the daily scan recovers capacity misses; remove WAIT_REPOS gate jobs');
+    }
+    if (relText.includes('build-linux, attach-windows') || relText.includes('build-macos, attach-linux')) {
+      fail('workflows', relRel + ': attaches must not chain across platforms (attach-as-built: each platform attaches when its own builds finish)');
     }
     for (const banned of ['gh workflow run ci.yml', 'electron-package', 'Download CI packaging artifacts']) {
       if (relText.includes(banned)) {
