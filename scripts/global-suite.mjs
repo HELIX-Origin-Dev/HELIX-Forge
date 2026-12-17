@@ -36,8 +36,9 @@
  *      `sandbox: false`) anywhere in src/. Electron apps must also carry
  *      the decoupled standalone macOS build workflow (7b):
  *      `macos-build.yml` attach-only to the triggering release (never
- *      creates a release), dispatched by release.yml after publish
- *      with the rendered-notes artifact + run id passed through.
+ *      creates a release), on a daily schedule checking the latest
+ *      release and skipping when DMGs exist, with built-in notes render
+ *      and manual workflow_dispatch.
  *   8. Reusable-gate call sanity: workflows calling the lab
  *      `test-matrix.yml` must name a profile that exists in
  *      profiles.json.
@@ -536,18 +537,17 @@ if (allDeps.electron) {
     if (!macText.includes('OFFSET_MINUTES') || !/sleep\s+\$\(\(/.test(macText)) {
       fail('workflows', `${macRel}: must schedule into a non-overlapping macOS slot (OFFSET_MINUTES stagger gate, unique per app, >=25m apart)`);
     }
-  }
-  const relRel = '.github/workflows/release.yml';
-  if (exists(relRel)) {
-    const relText = readText(relRel);
-    if (!relText.includes('gh workflow run macos-build.yml')) {
-      fail('workflows', `${relRel}: must dispatch the standalone macos-build.yml after publish (decoupled macOS build)`);
+    if (!macText.includes('schedule:') || !macText.includes('cron:')) {
+      fail('workflows', `${macRel}: must run on a daily schedule (check latest release, skip when DMGs exist)`);
     }
-    if (!relText.includes('release_run_id')) {
-      fail('workflows', `${relRel}: must pass release_run_id to macos-build.yml (passed rendered-notes template)`);
+    if (!macText.includes('workflow_dispatch')) {
+      fail('workflows', `${macRel}: must offer manual workflow_dispatch (tag optional = latest release)`);
     }
-    if (!/name:\s*release-notes\b/.test(relText)) {
-      fail('workflows', `${relRel}: must upload the rendered notes as the release-notes artifact for the macOS workflow`);
+    if (!macText.includes('-macos-arm64') || !macText.includes('-macos-x64')) {
+      fail('workflows', `${macRel}: must check the target release for existing macOS DMGs and skip when both are present`);
+    }
+    if (!macText.includes('Render release notes from CHANGELOG')) {
+      fail('workflows', `${macRel}: must carry the built-in release-notes render (org template from tagged CHANGELOG) for notes updates`);
     }
   }
 }
