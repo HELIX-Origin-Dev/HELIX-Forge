@@ -181,15 +181,12 @@ describe('global suite', () => {
     version: '1.0.0',
     devDependencies: { electron: '^40.0.0' },
   });
-  const packagingWorkflow = (extraCode = '') => [
-    'name: Packaging Build',
-    'run-name: "Packaging Build · ${{ github.event_name }} · ${{ github.ref_name }}"',
+  const scanWorkflow = (extraCode = '') => [
+    'name: Release Scan',
+    'run-name: "Release Scan · ${{ github.event_name }} · ${{ github.ref_name }}"',
     'on:',
     '  schedule:',
     "    - cron: '17 5 * * *'",
-    '  workflow_dispatch:',
-    '    inputs:',
-    '      tag: { description: t, required: false, default: \'\', type: string }',
     'jobs:',
     '  check:',
     '    runs-on: ubuntu-latest',
@@ -207,11 +204,12 @@ describe('global suite', () => {
     '  attach:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - run: echo "<!-- slot:windows-x64 --> <!-- slot:windows-arm64 --> <!-- slot:linux-x64 --> <!-- slot:linux-arm64 --> <!-- slot:macos-x64 --> <!-- slot:macos-arm64 -->" >> notes.md',
+    '      - run: echo slot >> notes.md',
+    '      - run: fill_arch windows-x64 windows-arm64 linux-x64 linux-arm64 macos-x64 macos-arm64 >> notes.md',
     '      - run: echo "## 🪟 Windows builds ## 🐧 Linux builds ## 🍎 macOS builds" >> notes.md',
     '      - run: |',
-    '          gh release view "${{ inputs.tag }}"',
-    '          gh release upload "${{ inputs.tag }}" asset --clobber',
+    '          gh release view "$TAG"',
+    '          gh release upload "$TAG" asset --clobber',
     extraCode,
     '',
   ].join('\n');
@@ -225,23 +223,53 @@ describe('global suite', () => {
     '    steps:',
     '      - run: echo "<!-- slot:windows-x64 --> <!-- slot:windows-arm64 --> <!-- slot:linux-x64 --> <!-- slot:linux-arm64 --> <!-- slot:macos-x64 --> <!-- slot:macos-arm64 -->" >> notes.md',
     '      - run: gh release create "$TAG" --latest --notes-file notes.md',
+    '  queue-windows-x64:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo q }]',
+    '  queue-linux-x64:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo q }]',
+    '  queue-macos-x64:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo q }]',
+    '  build-windows:',
+    '    runs-on: windows-latest',
+    '    steps: [{ run: echo b }]',
+    '  build-linux:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo b }]',
+    '  build-macos:',
+    '    runs-on: macos-15',
+    '    steps: [{ run: echo b }]',
+    '  attach-windows:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo a }]',
+    '  attach-linux:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo a }]',
+    '  attach-macos:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo a }]',
+    '  report:',
+    '    runs-on: ubuntu-latest',
+    '    steps: [{ run: echo r }]',
     extra,
     '',
   ].join('\n');
 
-  it('passes an Electron repo with standalone packaging workflow + notes-only release', () => {
+  it('passes an Electron repo with combined release workflow + release scan', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/packaging-build.yml': packagingWorkflow(),
+      '.github/workflows/release-scan.yml': scanWorkflow(),
       '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 0, out);
   });
 
-  it('fails Electron repos missing the standalone packaging workflow', () => {
+  it('fails Electron repos missing the release scan backup workflow', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
@@ -250,15 +278,15 @@ describe('global suite', () => {
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
-    assert.match(out, /packaging-build\.yml: Electron apps must carry/);
+    assert.match(out, /release-scan\.yml: Electron apps must carry/);
   });
 
-  it('fails packaging workflows that create a release instead of attaching', () => {
+  it('fails scan workflows that create a release instead of attaching', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/packaging-build.yml': packagingWorkflow('          gh release create "${{ inputs.tag }}" a.exe'),
+      '.github/workflows/release-scan.yml': scanWorkflow('          gh release create "$TAG" a.exe'),
       '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
@@ -271,12 +299,12 @@ describe('global suite', () => {
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/packaging-build.yml': packagingWorkflow(),
-      '.github/workflows/release.yml': releaseWorkflow('      - run: gh run download 123 -D artifacts'),
+      '.github/workflows/release-scan.yml': scanWorkflow(),
+      '.github/workflows/release.yml': releaseWorkflow('      - run: gh workflow run ci.yml --ref $TAG'),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
-    assert.match(out, /must not package\/search CI artifacts/);
+    assert.match(out, /must not search CI packaging artifacts/);
   });
   it('fails gate calls naming an unknown profile', () => {
     const root = makeRepo({

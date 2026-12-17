@@ -34,14 +34,13 @@
  *      and no weakened webPreferences (`nodeIntegration: true`,
  *      `contextIsolation: false`, `webSecurity: false`,
  *      `sandbox: false`) anywhere in src/. Electron apps must also carry
- *      the decoupled standalone macOS build workflow (7b):
- *      `macos-build.yml` attach-only to the triggering release (never
- *      creates a release), on a daily schedule checking the latest
- *      single standalone packaging workflow (packaging-build.yml:
- *      per-platform matrix legs, daily check + skip-if-present,
- *      attach-only, comment-marked slot fill, manual dispatch); the
- *      release workflow is notes-only and
- *      must not package or search CI artifacts.
+ *      the combined release workflow + daily release scan (7b): the
+ *      release workflow publishes first (notes-only create + preset
+ *      slots), then its per-platform packaging jobs attach assets as
+ *      each platform finishes; `release-scan.yml` is the schedule-only
+ *      daily backup (daily check + skip-if-present, attach-only,
+ *      comment-marked slot fill). The publish step must never package
+ *      or search CI artifacts.
  *   8. Reusable-gate call sanity: workflows calling the lab
  *      `test-matrix.yml` must name a profile that exists in
  *      profiles.json.
@@ -203,7 +202,7 @@ const CANONICAL_WORKFLOW_NAMES = {
   'labeler.yml': 'Labeler',
   'label-sync.yml': 'Label Sync',
   'cleanup-runs.yml': 'Cleanup Runs',
-  'packaging-build.yml': 'Packaging Build',
+  'release-scan.yml': 'Release Scan',
 };
 if (fs.existsSync(workflowsDir)) {
   for (const file of fs.readdirSync(workflowsDir).sort()) {
@@ -514,51 +513,52 @@ if (allDeps.electron && fs.existsSync(path.join(root, 'src'))) {
   }
 }
 
-// ── 7b. Standalone packaging workflow + notes-only release (Electron apps)
-// Release workflow creates the release + notes (asset-free, with
-// pre-appended comment-marked slots). Assets are handled by ONE standalone
-// packaging workflow per app (packaging-build.yml): daily schedule +
-// manual dispatch, check latest release and skip present assets,
-// per-platform matrix legs with smart-queue gates (unique per runner type
-// org-wide, app priority order), fail-fast off, one serialized attach
-// filling each platform's own slot (strict marker protocol, abort-
-// untouched, no fallbacks), genuine failures open per-platform issues.
+// ── 7b. Combined release workflow + daily release scan (Electron apps)
+// Release workflow publishes first (notes-only create + preset slots),
+// then its per-platform packaging jobs attach assets as each platform
+// finishes. release-scan.yml is the schedule-only daily backup: it checks
+// the latest release, builds only missing assets, attaches + fills slots.
+// Smart-queue gates (WAIT_REPOS, detection-first) isolate impaired pools;
+// the test suite itself never packages or consumes macOS runners.
 if (allDeps.electron) {
-  const packRel = '.github/workflows/packaging-build.yml';
-  if (!exists(packRel)) {
-    fail('workflows', packRel + ': Electron apps must carry the standalone packaging workflow (daily check, attach-only, slot-fill matrix)');
+  const scanRel = '.github/workflows/release-scan.yml';
+  if (exists('.github/workflows/packaging-build.yml')) {
+    fail('workflows', '.github/workflows/packaging-build.yml: superseded — packaging lives in release.yml jobs with release-scan.yml as the daily backup');
+  }
+  if (!exists(scanRel)) {
+    fail('workflows', scanRel + ': Electron apps must carry the daily release-scan backup workflow (schedule-only, check latest release, attach missing assets)');
   } else {
-    const text = readText(packRel);
+    const text = readText(scanRel);
     const code = text.split('\n').filter((line) => !isCommentLine(line));
     if (code.some((line) => /(^|\s)gh\s+release\s+create\b/.test(line))) {
-      fail('workflows', packRel + ': attach-only violated — packaging workflow must never create a release (attach to the checked release via gh release upload)');
+      fail('workflows', scanRel + ': attach-only violated — scan workflow must never create a release');
     }
     if (!code.some((line) => /gh\s+release\s+upload\b/.test(line))) {
-      fail('workflows', packRel + ': must attach built assets to the checked release via gh release upload');
+      fail('workflows', scanRel + ': must attach built assets to the checked release via gh release upload');
     }
     if (!text.includes('schedule:') || !text.includes('cron:')) {
-      fail('workflows', packRel + ': must run on a daily schedule (check latest release, skip when assets exist)');
+      fail('workflows', scanRel + ': must run on a daily schedule (check latest release, skip present assets)');
     }
-    if (!text.includes('workflow_dispatch')) {
-      fail('workflows', packRel + ': must offer manual workflow_dispatch (tag optional = latest release)');
+    if (text.includes('workflow_dispatch:')) {
+      fail('workflows', scanRel + ': schedule-only backup — manual trigger belongs to release.yml, remove workflow_dispatch');
     }
     if (!text.includes('WAIT_REPOS')) {
-      fail('workflows', packRel + ': must smart-queue per runner type (WAIT_REPOS detection gates, unique org-wide in app priority order)');
+      fail('workflows', scanRel + ': must smart-queue per runner type (WAIT_REPOS detection gates, unique org-wide in app priority order)');
     }
     for (const pat of ['-macos-arm64', '-macos-x64', '-arm64\\.exe', 'setup\\.exe', '_amd64\\.deb', 'x86_64\\.AppImage']) {
       if (!text.includes(pat)) {
-        fail('workflows', packRel + ': must check the target release for existing assets (pattern ' + pat + ') and skip present legs');
+        fail('workflows', scanRel + ': must check the target release for existing assets (pattern ' + pat + ') and skip present legs');
       }
     }
     for (const slot of ['windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) {
       const marker = '<!-- slot:' + slot + ' -->';
-      if (!text.includes(marker) && !text.includes('fill_arch ' + slot)) {
-        fail('workflows', packRel + ': must fill its comment-marked per-arch notes slot (' + marker + ')');
+      if (!text.includes(marker) && !(text.includes('fill_arch') && text.includes(slot))) {
+        fail('workflows', scanRel + ': must fill its comment-marked per-arch notes slot (' + marker + ')');
       }
     }
     for (const heading of ['## 🪟 Windows builds', '## 🐧 Linux builds', '## 🍎 macOS builds']) {
       if (!text.includes(heading)) {
-        fail('workflows', packRel + ': must fill its notes slot section (' + heading + ')');
+        fail('workflows', scanRel + ': must fill its notes slot section (' + heading + ')');
       }
     }
   }
@@ -566,16 +566,21 @@ if (allDeps.electron) {
   if (exists(relRel)) {
     const relText = readText(relRel);
     if (!/gh\s+release\s+create\b/.test(relText)) {
-      fail('workflows', relRel + ': Electron release workflow must create the release (notes-only)');
+      fail('workflows', relRel + ': Electron release workflow must create the release (notes-only publish first)');
     }
     for (const marker of ['<!-- slot:windows-x64 -->', '<!-- slot:windows-arm64 -->', '<!-- slot:linux-x64 -->', '<!-- slot:linux-arm64 -->', '<!-- slot:macos-x64 -->', '<!-- slot:macos-arm64 -->']) {
       if (!relText.includes(marker)) {
         fail('workflows', relRel + ': must pre-append the ' + marker + ' packaging slot to the main notes');
       }
     }
-    for (const banned of ['gh run download', 'gh workflow run ci.yml', 'electron-package', 'Download CI packaging artifacts']) {
+    for (const jobName of ['build-windows:', 'build-linux:', 'build-macos:', 'attach-windows:', 'attach-linux:', 'attach-macos:', 'queue-windows-x64:', 'queue-linux-x64:', 'queue-macos-x64:', 'report:']) {
+      if (!relText.includes(jobName)) {
+        fail('workflows', relRel + ': must carry in-workflow packaging jobs after publish (missing ' + jobName + ')');
+      }
+    }
+    for (const banned of ['gh workflow run ci.yml', 'electron-package', 'Download CI packaging artifacts']) {
       if (relText.includes(banned)) {
-        fail('workflows', relRel + ': release workflow must not package/search CI artifacts (standalone packaging workflow owns assets; found: ' + banned + ')');
+        fail('workflows', relRel + ': release workflow must not search CI packaging artifacts (its own packaging jobs + release-scan backup own assets; found: ' + banned + ')');
       }
     }
   }
