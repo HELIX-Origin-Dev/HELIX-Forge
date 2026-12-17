@@ -16,6 +16,7 @@ The version source is the repository-root `VERSION` file.
 
 ### Changed
 
+- **Release-failure issue template reformatted:** `templates/release-failure-issue.md` is now a detailed human-readable report (emoji headings, at-a-glance table, Mermaid flow diagram, failed-legs list, impact, next-steps codeblock) instead of three plain paragraphs; wording updated for the hourly scan and manual `release.yml` dispatch. Apps fetch this template at run time, so the new format applies org-wide without per-app changes.
 - **Dependabot PRs retired org-wide:** Dependabot version-update configs and the auto-merge workflow are removed (the global suite now fails if they reappear); dependency/security alerts surface through org-scan issues for manual handling instead of automated dependency PRs.
 
 ### Fixed
