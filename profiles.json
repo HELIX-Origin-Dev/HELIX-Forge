@@ -38,11 +38,13 @@
       ]
     },
     "electron-package": {
-      "description": "Full gate + packaging for Electron apps, dispatched with a tag ref by the app's release workflow (or on demand via manual test-matrix dispatch) — never on a branch push. Runs the complete validation set, then builds and packages the host payload and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App release workflows pass their tag to ci.yml as the dispatch ref, wait for that run, and reuse its artifacts by SHA (falling back to their own build only when no dispatched run produced them), so packaging happens exactly once, at release scope, triggered by the release workflow alone. macOS is deliberately absent: prepackaged macOS builds were dropped (macOS runners proved unreliable) — macOS is source-build only, built by users on their own machines (the electron validation profile likewise runs Windows + Linux only).",
-      "defaultOs": ["windows-latest", "ubuntu-latest"],
+      "description": "Full gate + packaging for Electron apps, dispatched with a tag ref by the app's release workflow (or on demand via manual test-matrix dispatch) — never on a branch push. Runs the complete validation set, then builds and packages the host payload and, on Windows, compiles the signed Setup installer; pair with upload_artifacts to collect the distributables. App release workflows pass their tag to ci.yml as the dispatch ref, wait for that run, and reuse its artifacts by SHA (falling back to their own build only when no dispatched run produced them), so packaging happens exactly once, at release scope, triggered by the release workflow alone. macOS is deliberately absent: prepackaged macOS builds were dropped (macOS runners proved unreliable) — macOS is source-build only, built by users on their own machines (the electron validation profile likewise runs Windows + Linux only). All-arch packaging standard: x64 and arm64 legs on both OSes (validation stays x64-only in the electron profile).",
+      "defaultOs": ["windows-latest", "ubuntu-latest", "windows-11-arm", "ubuntu-24.04-arm"],
       "matrix": [
         { "os": "windows-latest" },
-        { "os": "ubuntu-latest" }
+        { "os": "ubuntu-latest" },
+        { "os": "windows-11-arm" },
+        { "os": "ubuntu-24.04-arm" }
       ],
       "steps": [
         {
@@ -85,13 +87,13 @@
           "id": "nsis",
           "name": "Install NSIS + osslsigncode (Windows installer engine)",
           "command": "choco install nsis osslsigncode -y --no-progress",
-          "onlyOs": ["windows-latest"]
+          "onlyOs": ["windows-latest", "windows-11-arm"]
         },
         {
           "id": "installer",
           "name": "Build Windows Setup installer",
           "command": "node scripts/build/installer.mjs --sign",
-          "onlyOs": ["windows-latest"],
+          "onlyOs": ["windows-latest", "windows-11-arm"],
           "onlyIfFile": "build/app/payload",
           "whenEnv": "HELIX_CODESIGN_PFX"
         },
@@ -99,7 +101,7 @@
           "id": "verify-signing",
           "name": "Verify Windows installer signature",
           "command": "pwsh -NoProfile -Command \"Get-ChildItem build/installer/release/*.exe | ForEach-Object { osslsigncode verify -in $_.FullName }\"",
-          "onlyOs": ["windows-latest"],
+          "onlyOs": ["windows-latest", "windows-11-arm"],
           "whenEnv": "HELIX_CODESIGN_PFX"
         }
       ]
