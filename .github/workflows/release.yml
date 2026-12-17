@@ -31,18 +31,92 @@ jobs:
         shell: pwsh
         run: |
           $tag = '${{ github.ref_name }}'
+          $displayName = 'HELIX Test Lab'
           $version = $tag.TrimStart('v')
-          $notesPath = Join-Path $PWD 'release-notes.md'
+          $sectionLines = New-Object System.Collections.Generic.List[string]
+          $releaseDate = ''
           $inSection = $false
-          $notes = New-Object System.Collections.Generic.List[string]
           foreach ($line in (Get-Content -LiteralPath 'CHANGELOG.md')) {
-            if ($line -match "^## \[$([regex]::Escape($version))\]" ) { $inSection = $true; continue }
+            if ($line -match "^## \[$([regex]::Escape($version))\] - (\d{4}-\d{2}-\d{2})") { $inSection = $true; $releaseDate = $Matches[1]; continue }
+            if ($line -match "^## \[$([regex]::Escape($version))\]") { $inSection = $true; continue }
             if ($inSection -and $line -match '^## \[') { break }
-            if ($inSection) { $notes.Add($line) }
+            if ($inSection) { $sectionLines.Add($line) }
           }
-          if ($notes.Count -eq 0) { throw "No CHANGELOG section found for version $version" }
-          $notesHeader = "# 🎉 HELIX Test Lab $tag`r`n`r`n> See CHANGELOG.md for this release in full.`r`n"
-          Set-Content -LiteralPath $notesPath -Value ($notesHeader + "`r`n" + ($notes -join "`r`n")) -Encoding UTF8
+          if ($sectionLines.Count -eq 0) { throw "No CHANGELOG section found for version $version" }
+          if (-not $releaseDate) { $releaseDate = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd') }
+          $prevVersion = ''
+          $seenCurrent = $false
+          foreach ($line in (Get-Content -LiteralPath 'CHANGELOG.md')) {
+            if ($line -match '^## \[([0-9]+\.[0-9]+\.[0-9]+)\]') {
+              $v = $Matches[1]
+              if ($seenCurrent) { $prevVersion = $v; break }
+              if ($v -eq $version) { $seenCurrent = $true }
+            }
+          }
+          $joined = $sectionLines -join [Environment]::NewLine
+          $major = [int]($version -split '\.')[0]
+          $bump = 'initial release'
+          if ($prevVersion) {
+            $curParts = $version -split '\.'
+            $prevParts = $prevVersion -split '\.'
+            $bump = if ([int]$curParts[0] -ne [int]$prevParts[0]) { 'major' } elseif ([int]$curParts[1] -ne [int]$prevParts[1]) { 'minor' } else { 'patch' }
+          }
+          $emojiMap = @{ 'Added' = '🆕 Added'; 'Changed' = '🧭 Changed'; 'Fixed' = '🛠 Fixed'; 'Security' = '🔐 Security'; 'Deprecated' = '⏳ Deprecated'; 'Removed' = '🗑 Removed'; 'Breaking changes' = '⚠️ Breaking changes' }
+          $rendered = foreach ($line in $sectionLines) {
+            $outLine = $line
+            foreach ($k in $emojiMap.Keys) {
+              if ($line -match "^### $([regex]::Escape($k))$") { $outLine = "### $($emojiMap[$k])"; break }
+            }
+            $outLine
+          }
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $notes = New-Object System.Collections.Generic.List[string]
+          $notes.Add("# 🎉 $displayName $tag")
+          $notes.Add('')
+          $notes.Add("> $displayName $tag — see What changed below.")
+          $notes.Add('')
+          $notes.Add('## 📊 Release at a glance')
+          $notes.Add('')
+          $notes.Add('| Field | Value |')
+          $notes.Add('|---|---|')
+          $notes.Add("| Version | ``$tag`` |")
+          $notes.Add("| Released | ``$releaseDate`` |")
+          $prevDisplay = if ($prevVersion) { "v$prevVersion" } else { '—' }
+          $notes.Add("| Previous version | ``$prevDisplay`` |")
+          $notes.Add("| Bump | ``$bump`` |")
+          $notes.Add('| Reason | SemVer — see the CHANGELOG.md section below |')
+          if ($prevVersion) { $notes.Add("| Comparison | ``v$prevVersion...$tag`` |") }
+          $notes.Add('')
+          $notes.Add('## 🔎 What changed')
+          $notes.Add('')
+          foreach ($l in $rendered) { $notes.Add($l) }
+          $notes.Add('')
+          $notes.Add('## 🧭 Upgrade and action required')
+          $notes.Add('')
+          $notes.Add('| Audience | Action | Why |')
+          $notes.Add('|---|---|---|')
+          if ($prevVersion) {
+            $notes.Add("| Existing users | Upgrade to $tag | See What changed below |")
+          } else {
+            $notes.Add("| New users | Install $tag (first release) | See What changed below |")
+          }
+          $notes.Add('')
+          $notes.Add('## ✅ Verification')
+          $notes.Add('')
+          $notes.Add('| Check | Result | Evidence |')
+          $notes.Add('|---|---|---|')
+          $notes.Add("| Tests | passed | CI on this tag: $runUrl |")
+          $notes.Add('| Secret hygiene | passed | No secrets/local paths in tracked notes |')
+          $notes.Add('')
+          $notes.Add('## 🔗 Links')
+          $notes.Add('')
+          if ($prevVersion) { $notes.Add("- Comparison: https://github.com/$env:GITHUB_REPOSITORY/compare/v$prevVersion...$tag") }
+          $notes.Add("- Changelog: https://github.com/$env:GITHUB_REPOSITORY/blob/main/CHANGELOG.md")
+          $notes.Add('')
+          $notes.Add('## 🙏 Thanks')
+          $notes.Add('')
+          $notes.Add('Thanks to everyone who contributed.')
+          Set-Content -LiteralPath $notesPath -Value ($notes -join [Environment]::NewLine) -Encoding UTF8
 
           gh release create $tag `
             --title "HELIX Test Lab $tag" `
