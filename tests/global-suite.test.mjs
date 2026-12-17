@@ -174,16 +174,15 @@ describe('global suite', () => {
     version: '1.0.0',
     devDependencies: { electron: '^40.0.0' },
   });
-  const macWorkflow = (extraCode = '') => [
-    'name: macOS Build',
-    'run-name: "macOS Build · ${{ github.event_name }} · ${{ github.ref_name }}"',
+  const runnerWorkflow = ({ display, marker, heading, patterns, extraCode = '' }) => [
+    'name: ' + display,
+    'run-name: "' + display + ' · ${{ github.event_name }} · ${{ github.ref_name }}"',
     'on:',
     '  schedule:',
     "    - cron: '17 5 * * *'",
     '  workflow_dispatch:',
     '    inputs:',
-    '      tag: { description: t, required: true, type: string }',
-    '      release_run_id: { description: r, required: false, default: \'\', type: string }',
+    '      tag: { description: t, required: false, default: \'\', type: string }',
     'jobs:',
     '  stagger:',
     '    runs-on: ubuntu-latest',
@@ -193,20 +192,28 @@ describe('global suite', () => {
     '  check:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    "      - run: grep -q -- '-macos-arm64.dmg$' assets.txt && grep -q -- '-macos-x64.dmg$' assets.txt",
-    '  attach-macos:',
+    '      - run: grep -q -- \'' + patterns[0] + '\' assets.txt && grep -q -- \'' + patterns[1] + '\' assets.txt',
+    '  attach:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - name: Append macOS notes section',
-    '        run: echo "<!-- slot:macos --> ## 🍎 macOS builds" >> notes.md',
-    '      - name: Attach to triggering release',
-    '        run: |',
+    '      - run: echo "' + marker + ' ' + heading + '" >> notes.md',
+    '      - run: |',
     '          gh release view "${{ inputs.tag }}"',
-    '          gh release upload "${{ inputs.tag }}" mac.dmg --clobber',
+    '          gh release upload "${{ inputs.tag }}" asset --clobber',
     extraCode,
     '',
   ].join('\n');
-  const releaseWorkflow = [
+  const RUNNERS = {
+    'macos-build.yml': () => runnerWorkflow({ display: 'macOS Build', marker: '<!-- slot:macos -->', heading: '## 🍎 macOS builds', patterns: ['-macos-arm64.dmg$', '-macos-x64.dmg$'] }),
+    'windows-build.yml': (extra) => runnerWorkflow({ display: 'Windows Build', marker: '<!-- slot:windows -->', heading: '## 🪟 Windows builds', patterns: ['-arm64\\.exe$', 'setup\\.exe$'], extraCode: extra }),
+    'linux-build.yml': () => runnerWorkflow({ display: 'Linux Build', marker: '<!-- slot:linux -->', heading: '## 🐧 Linux builds', patterns: ['_amd64\\.deb$', 'x86_64\\.AppImage$'] }),
+  };
+  const allRunners = (extraWin = '') => ({
+    '.github/workflows/macos-build.yml': RUNNERS['macos-build.yml'](),
+    '.github/workflows/windows-build.yml': RUNNERS['windows-build.yml'](extraWin),
+    '.github/workflows/linux-build.yml': RUNNERS['linux-build.yml'](),
+  });
+  const releaseWorkflow = (extra = '') => [
     'name: Release',
     'run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"',
     'on: [push]',
@@ -214,47 +221,63 @@ describe('global suite', () => {
     '  publish:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - name: Publish',
-    '        run: echo published',
+    '      - run: echo "<!-- slot:windows --> <!-- slot:linux --> <!-- slot:macos -->" >> notes.md',
+    '      - run: gh release create "$TAG" --latest --notes-file notes.md',
+    extra,
     '',
   ].join('\n');
 
-  it('passes an Electron repo with decoupled attach-only macOS build wiring', () => {
+  it('passes an Electron repo with standalone packaging runners + notes-only release', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/macos-build.yml': macWorkflow(),
-      '.github/workflows/release.yml': releaseWorkflow,
+      ...allRunners(),
+      '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 0, out);
   });
 
-  it('fails Electron repos missing the standalone macOS build workflow', () => {
+  it('fails Electron repos missing a standalone packaging runner', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
+      '.github/workflows/macos-build.yml': RUNNERS['macos-build.yml'](),
+      '.github/workflows/windows-build.yml': RUNNERS['windows-build.yml'](),
+      '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
-    assert.match(out, /macos-build\.yml: Electron apps must carry/);
+    assert.match(out, /linux-build\.yml: Electron apps must carry/);
   });
 
-  it('fails macOS workflows that create a release instead of attaching', () => {
+  it('fails packaging runners that create a release instead of attaching', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/macos-build.yml': macWorkflow('          gh release create "${{ inputs.tag }}" mac.dmg'),
-      '.github/workflows/release.yml': releaseWorkflow,
+      ...allRunners('          gh release create "${{ inputs.tag }}" setup.exe'),
+      '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
     assert.match(out, /attach-only violated/);
   });
 
+  it('fails release workflows that still search CI packaging artifacts', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      ...allRunners(),
+      '.github/workflows/release.yml': releaseWorkflow('      - run: gh run download 123 -D artifacts'),
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /must not package\/search CI artifacts/);
+  });
   it('fails gate calls naming an unknown profile', () => {
     const root = makeRepo({
       ...STANDARD,
