@@ -1,0 +1,48 @@
+name: Release
+
+# No-asset release setup (org standard for repos whose releases carry no
+# built artifacts): pushing a SemVer tag publishes a GitHub Release whose
+# body is the matching CHANGELOG.md section. The version source is the
+# repo-root VERSION file; cutreleases (HELIX App Manager) preflights
+# clean/pushed/changelog-match before tagging.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: GitHub Release (no assets)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Create GitHub Release from CHANGELOG
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $version = $tag.TrimStart('v')
+          $notesPath = Join-Path $PWD 'release-notes.md'
+          $inSection = $false
+          $notes = New-Object System.Collections.Generic.List[string]
+          foreach ($line in (Get-Content -LiteralPath 'CHANGELOG.md')) {
+            if ($line -match "^## \[$([regex]::Escape($version))\]" ) { $inSection = $true; continue }
+            if ($inSection -and $line -match '^## \[') { break }
+            if ($inSection) { $notes.Add($line) }
+          }
+          if ($notes.Count -eq 0) { throw "No CHANGELOG section found for version $version" }
+          $notesHeader = "# 🎉 HELIX Test Lab $tag`r`n`r`n> See CHANGELOG.md for this release in full.`r`n"
+          Set-Content -LiteralPath $notesPath -Value ($notesHeader + "`r`n" + ($notes -join "`r`n")) -Encoding UTF8
+
+          gh release create $tag `
+            --title "HELIX Test Lab $tag" `
+            --notes-file $notesPath
