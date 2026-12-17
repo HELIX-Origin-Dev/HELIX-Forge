@@ -18,6 +18,7 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'portal/**'
   workflow_dispatch:
     inputs:
       mode:
