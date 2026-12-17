@@ -37,9 +37,10 @@
  *      the decoupled standalone macOS build workflow (7b):
  *      `macos-build.yml` attach-only to the triggering release (never
  *      creates a release), on a daily schedule checking the latest
- *      per-platform standalone packaging runners (windows/linux/macos:
- *      daily check + skip-if-present, attach-only, comment-marked slot
- *      fill, manual dispatch); the release workflow is notes-only and
+ *      single standalone packaging workflow (packaging-build.yml:
+ *      per-platform matrix legs, daily check + skip-if-present,
+ *      attach-only, comment-marked slot fill, manual dispatch); the
+ *      release workflow is notes-only and
  *      must not package or search CI artifacts.
  *   8. Reusable-gate call sanity: workflows calling the lab
  *      `test-matrix.yml` must name a profile that exists in
@@ -202,9 +203,7 @@ const CANONICAL_WORKFLOW_NAMES = {
   'labeler.yml': 'Labeler',
   'label-sync.yml': 'Label Sync',
   'cleanup-runs.yml': 'Cleanup Runs',
-  'macos-build.yml': 'macOS Build',
-  'windows-build.yml': 'Windows Build',
-  'linux-build.yml': 'Linux Build',
+  'packaging-build.yml': 'Packaging Build',
 };
 if (fs.existsSync(workflowsDir)) {
   for (const file of fs.readdirSync(workflowsDir).sort()) {
@@ -515,54 +514,52 @@ if (allDeps.electron && fs.existsSync(path.join(root, 'src'))) {
   }
 }
 
-// ── 7b. Standalone packaging runners + notes-only release (Electron apps)
+// ── 7b. Standalone packaging workflow + notes-only release (Electron apps)
 // Release workflow creates the release + notes (asset-free, with
-// pre-appended comment-marked slots). Assets are handled by standalone
-// per-platform packaging runners (windows/linux/macos .yml files), each:
-// daily schedule + manual dispatch, check latest release and skip when
-// its assets exist, stagger slot (unique per runner type org-wide, in
-// app priority order), attach-only (never creates a release), fills ONLY
-// its own notes slot (strict marker protocol, abort-untouched, no
-// fallbacks), and genuine leg failures (steps ran) open [release] issues.
+// pre-appended comment-marked slots). Assets are handled by ONE standalone
+// packaging workflow per app (packaging-build.yml): daily schedule +
+// manual dispatch, check latest release and skip present assets,
+// per-platform matrix legs with stagger offsets (unique per runner type
+// org-wide, app priority order), fail-fast off, one serialized attach
+// filling each platform's own slot (strict marker protocol, abort-
+// untouched, no fallbacks), genuine failures open per-platform issues.
 if (allDeps.electron) {
-  const PLATFORM_RUNNERS = [
-    { file: 'macos-build.yml', marker: '<!-- slot:macos -->', heading: '## 🍎 macOS builds', present: ['-macos-arm64', '-macos-x64'] },
-    { file: 'windows-build.yml', marker: '<!-- slot:windows -->', heading: '## 🪟 Windows builds', present: ['-arm64\\.exe', 'setup\\.exe'] },
-    { file: 'linux-build.yml', marker: '<!-- slot:linux -->', heading: '## 🐧 Linux builds', present: ['_amd64\\.deb', 'x86_64\\.AppImage'] },
-  ];
-  for (const runner of PLATFORM_RUNNERS) {
-    const rel = '.github/workflows/' + runner.file;
-    if (!exists(rel)) {
-      fail('workflows', rel + ': Electron apps must carry this standalone packaging runner (daily check, attach-only, slot-fill)');
-      continue;
-    }
-    const text = readText(rel);
+  const packRel = '.github/workflows/packaging-build.yml';
+  if (!exists(packRel)) {
+    fail('workflows', packRel + ': Electron apps must carry the standalone packaging workflow (daily check, attach-only, slot-fill matrix)');
+  } else {
+    const text = readText(packRel);
     const code = text.split('\n').filter((line) => !isCommentLine(line));
     if (code.some((line) => /(^|\s)gh\s+release\s+create\b/.test(line))) {
-      fail('workflows', rel + ': attach-only violated — packaging runners must never create a release (attach to the checked release via gh release upload)');
+      fail('workflows', packRel + ': attach-only violated — packaging workflow must never create a release (attach to the checked release via gh release upload)');
     }
     if (!code.some((line) => /gh\s+release\s+upload\b/.test(line))) {
-      fail('workflows', rel + ': must attach built assets to the checked release via gh release upload');
+      fail('workflows', packRel + ': must attach built assets to the checked release via gh release upload');
     }
     if (!text.includes('schedule:') || !text.includes('cron:')) {
-      fail('workflows', rel + ': must run on a daily schedule (check latest release, skip when assets exist)');
+      fail('workflows', packRel + ': must run on a daily schedule (check latest release, skip when assets exist)');
     }
     if (!text.includes('workflow_dispatch')) {
-      fail('workflows', rel + ': must offer manual workflow_dispatch (tag optional = latest release)');
+      fail('workflows', packRel + ': must offer manual workflow_dispatch (tag optional = latest release)');
     }
-    if (!text.includes('OFFSET_MINUTES') || !/sleep\s+\$\(\(/.test(text)) {
-      fail('workflows', rel + ': must schedule into a non-overlapping slot per runner type (OFFSET_MINUTES stagger gate, unique org-wide)');
+    if (!text.includes('matrix.offset') || !/sleep\s+\$\(\(/.test(text)) {
+      fail('workflows', packRel + ': must stagger matrix legs per runner type (matrix.offset sleep gate, unique org-wide in app priority order)');
     }
-    for (const pat of runner.present) {
+    for (const pat of ['-macos-arm64', '-macos-x64', '-arm64\\.exe', 'setup\\.exe', '_amd64\\.deb', 'x86_64\\.AppImage']) {
       if (!text.includes(pat)) {
-        fail('workflows', rel + ': must check the target release for existing assets (pattern ' + pat + ') and skip when present');
+        fail('workflows', packRel + ': must check the target release for existing assets (pattern ' + pat + ') and skip present legs');
       }
     }
-    if (!text.includes(runner.marker)) {
-      fail('workflows', rel + ': must fill its comment-marked notes slot (' + runner.marker + ' … ' + runner.marker.replace('<!-- slot:', '<!-- /slot:') + ')');
+    for (const slot of ['windows', 'linux', 'macos']) {
+      const marker = '<!-- slot:' + slot + ' -->';
+      if (!text.includes(marker) && !text.includes('fill_slot ' + slot)) {
+        fail('workflows', packRel + ': must fill its comment-marked notes slot (' + marker + ')');
+      }
     }
-    if (!text.includes(runner.heading)) {
-      fail('workflows', rel + ': must fill its notes slot section (' + runner.heading + ')');
+    for (const heading of ['## 🪟 Windows builds', '## 🐧 Linux builds', '## 🍎 macOS builds']) {
+      if (!text.includes(heading)) {
+        fail('workflows', packRel + ': must fill its notes slot section (' + heading + ')');
+      }
     }
   }
   const relRel = '.github/workflows/release.yml';
@@ -578,7 +575,7 @@ if (allDeps.electron) {
     }
     for (const banned of ['gh run download', 'gh workflow run ci.yml', 'electron-package', 'Download CI packaging artifacts']) {
       if (relText.includes(banned)) {
-        fail('workflows', relRel + ': release workflow must not package/search CI artifacts (standalone packaging runners own assets; found: ' + banned + ')');
+        fail('workflows', relRel + ': release workflow must not package/search CI artifacts (standalone packaging workflow owns assets; found: ' + banned + ')');
       }
     }
   }

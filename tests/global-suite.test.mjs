@@ -174,9 +174,9 @@ describe('global suite', () => {
     version: '1.0.0',
     devDependencies: { electron: '^40.0.0' },
   });
-  const runnerWorkflow = ({ display, marker, heading, patterns, extraCode = '' }) => [
-    'name: ' + display,
-    'run-name: "' + display + ' · ${{ github.event_name }} · ${{ github.ref_name }}"',
+  const packagingWorkflow = (extraCode = '') => [
+    'name: Packaging Build',
+    'run-name: "Packaging Build · ${{ github.event_name }} · ${{ github.ref_name }}"',
     'on:',
     '  schedule:',
     "    - cron: '17 5 * * *'",
@@ -184,35 +184,25 @@ describe('global suite', () => {
     '    inputs:',
     '      tag: { description: t, required: false, default: \'\', type: string }',
     'jobs:',
-    '  stagger:',
-    '    runs-on: ubuntu-latest',
-    '    env: { OFFSET_MINUTES: "25" }',
-    '    steps:',
-    '      - run: sleep $((OFFSET_MINUTES * 60))',
     '  check:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - run: grep -q -- \'' + patterns[0] + '\' assets.txt && grep -q -- \'' + patterns[1] + '\' assets.txt',
+    '      - run: grep -q -- \'-macos-arm64.dmg$\' a.txt && grep -q -- \'-macos-x64.dmg$\' a.txt && grep -q -- \'-arm64\\.exe$\' a.txt && grep -q -- \'setup\\.exe$\' a.txt && grep -q -- \'_amd64\\.deb$\' a.txt && grep -q -- \'x86_64\\.AppImage$\' a.txt',
+    '  build:',
+    '    runs-on: ${{ matrix.os }}',
+    '    steps:',
+    '      - run: sleep $(( matrix.offset * 60 ))',
     '  attach:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - run: echo "' + marker + ' ' + heading + '" >> notes.md',
+    '      - run: echo "<!-- slot:windows --> <!-- slot:linux --> <!-- slot:macos -->" >> notes.md',
+    '      - run: echo "## 🪟 Windows builds ## 🐧 Linux builds ## 🍎 macOS builds" >> notes.md',
     '      - run: |',
     '          gh release view "${{ inputs.tag }}"',
     '          gh release upload "${{ inputs.tag }}" asset --clobber',
     extraCode,
     '',
   ].join('\n');
-  const RUNNERS = {
-    'macos-build.yml': () => runnerWorkflow({ display: 'macOS Build', marker: '<!-- slot:macos -->', heading: '## 🍎 macOS builds', patterns: ['-macos-arm64.dmg$', '-macos-x64.dmg$'] }),
-    'windows-build.yml': (extra) => runnerWorkflow({ display: 'Windows Build', marker: '<!-- slot:windows -->', heading: '## 🪟 Windows builds', patterns: ['-arm64\\.exe$', 'setup\\.exe$'], extraCode: extra }),
-    'linux-build.yml': () => runnerWorkflow({ display: 'Linux Build', marker: '<!-- slot:linux -->', heading: '## 🐧 Linux builds', patterns: ['_amd64\\.deb$', 'x86_64\\.AppImage$'] }),
-  };
-  const allRunners = (extraWin = '') => ({
-    '.github/workflows/macos-build.yml': RUNNERS['macos-build.yml'](),
-    '.github/workflows/windows-build.yml': RUNNERS['windows-build.yml'](extraWin),
-    '.github/workflows/linux-build.yml': RUNNERS['linux-build.yml'](),
-  });
   const releaseWorkflow = (extra = '') => [
     'name: Release',
     'run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"',
@@ -227,38 +217,36 @@ describe('global suite', () => {
     '',
   ].join('\n');
 
-  it('passes an Electron repo with standalone packaging runners + notes-only release', () => {
+  it('passes an Electron repo with standalone packaging workflow + notes-only release', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      ...allRunners(),
+      '.github/workflows/packaging-build.yml': packagingWorkflow(),
       '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 0, out);
   });
 
-  it('fails Electron repos missing a standalone packaging runner', () => {
+  it('fails Electron repos missing the standalone packaging workflow', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/macos-build.yml': RUNNERS['macos-build.yml'](),
-      '.github/workflows/windows-build.yml': RUNNERS['windows-build.yml'](),
       '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
-    assert.match(out, /linux-build\.yml: Electron apps must carry/);
+    assert.match(out, /packaging-build\.yml: Electron apps must carry/);
   });
 
-  it('fails packaging runners that create a release instead of attaching', () => {
+  it('fails packaging workflows that create a release instead of attaching', () => {
     const root = makeRepo({
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      ...allRunners('          gh release create "${{ inputs.tag }}" setup.exe'),
+      '.github/workflows/packaging-build.yml': packagingWorkflow('          gh release create "${{ inputs.tag }}" a.exe'),
       '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
@@ -271,7 +259,7 @@ describe('global suite', () => {
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      ...allRunners(),
+      '.github/workflows/packaging-build.yml': packagingWorkflow(),
       '.github/workflows/release.yml': releaseWorkflow('      - run: gh run download 123 -D artifacts'),
     });
     const { status, out } = runSuite(root);
