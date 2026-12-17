@@ -12,6 +12,7 @@ The version source is the repository-root `VERSION` file.
 
 - **Org scan (scheduled sweep + reusable runner):** `scripts/org-scan.mjs` + `scripts/org-projects.json` + `.github/workflows/org-scan.yml` run the global suite over every org project on a weekly schedule (and per-repo on push via the reusable workflow), folding in CodeQL, Dependabot, and secret-scanning alerts plus recent run health. Actionable findings open/update one durable per-project issue in the scanned project (label `org-scan`) with a Mermaid flow diagram, grouped findings, and reproduction steps; a passing rescan comments and closes it. `--dry-run` prints bodies without touching GitHub. This supersedes the scattered default security scans with one unified, explained report per project.
 - **Workflow YAML gate hardening:** canonical short display names per workflow filename and mandatory non-blank `run-name:` (trigger + ref) for non-reusable workflows, enforced in global-suite check 3.
+- **Org cleanup sweep (lab-owned, daily):** `scripts/cleanup-runs.mjs` + `.github/workflows/cleanup-runs.yml` (daily 03:17 UTC + manual dispatch with dry-run) delete only superseded failed/cancelled runs across every org project (newest run per workflow+branch always preserved; repos with nothing to delete skipped; `--dry-run` preview). Per-repo `cleanup-runs.yml` workflows are retired org-wide; global-suite check 7c fails any non-lab repo that carries one.
 
 ### Changed
 
@@ -20,7 +21,7 @@ The version source is the repository-root `VERSION` file.
 ### Fixed
 
 - **UTF-8 BOM is now a gate failure** for non-ASCII PowerShell files (was advisory): Windows PowerShell 5.1 ANSI-decodes BOM-less files and misparses literals (caught live by the trio CI legs).
-- **Test suite no longer consumes macOS runners or packages (root-cause fix for Mac pool scarcity):** `resolve-matrix` single/custom mode no longer defaults to `macos-latest`, and any explicit `macos-*` leg is dropped with a warning in every mode; the `electron-package` profile and the test-matrix packaging steps (cert prep, artifact upload, lab CI packaging-smoke job) are retired. Quality testing (validation profiles, global suite; CodeQL via each repo's own workflow) is all the lab does — assets are built only by each app's standalone `packaging-build.yml` (daily-check matrix legs with per-pool stagger slots), which is what makes those slots effective.
+- **Test suite no longer consumes macOS runners or packages (root-cause fix for Mac pool scarcity):** `resolve-matrix` single/custom mode no longer defaults to `macos-latest`, and any explicit `macos-*` leg is dropped with a warning in every mode; the `electron-package` profile and the test-matrix packaging steps (cert prep, artifact upload, lab CI packaging-smoke job) are retired. Quality testing (validation profiles, global suite; CodeQL via each repo's own workflow) is all the lab does — assets are built only by each app's combined `release.yml` packaging jobs (publish first, per-platform attaches as completed, per-pool smart-queue gates) with the schedule-only daily `release-scan.yml` backup, which is what makes those gates effective. Global suite 7b now enforces that combined shape (and forbids the retired standalone packaging workflow and CI-artifact searching in release workflows).
 
 ## [0.1.0] - 2026-12-17
 

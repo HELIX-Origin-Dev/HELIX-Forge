@@ -477,6 +477,17 @@ for (const rel of walk(root)) {
   }
 }
 
+// ── 7c. Cleanup ownership ─────────────────────────────────────────────────
+// Org run cleanup is owned by the lab sweep (scripts/cleanup-runs.mjs,
+// daily, superseded-only). Per-repo cleanup-runs.yml workflows are
+// retired everywhere except the lab itself.
+if (exists('.github/workflows/cleanup-runs.yml') && pkg?.name !== 'helix-test-lab') {
+  fail(
+    'workflows',
+    '.github/workflows/cleanup-runs.yml: retired per-repo — org cleanup is owned by the helix-test-lab daily sweep (scripts/cleanup-runs.mjs); delete this workflow',
+  );
+}
+
 // ── 7. Electron platform discipline ───────────────────────────────────────
 // Branching on process.platform outside the platform layer breaks the
 // cross-OS rule; merely reporting the raw value (e.g. in an app-info IPC

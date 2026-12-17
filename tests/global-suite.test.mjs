@@ -306,6 +306,25 @@ describe('global suite', () => {
     assert.equal(status, 1, out);
     assert.match(out, /must not search CI packaging artifacts/);
   });
+  it('fails per-repo cleanup-runs workflows (lab owns the org sweep)', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/workflows/cleanup-runs.yml': [
+        'name: Cleanup Runs',
+        'run-name: "Cleanup Runs · ${{ github.event_name }} · ${{ github.ref_name }}"',
+        'on: [schedule]',
+        'jobs:',
+        '  cleanup:',
+        '    runs-on: ubuntu-latest',
+        '    steps: [{ run: echo x }]',
+        '',
+      ].join('\n'),
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /retired per-repo — org cleanup is owned by the helix-test-lab/);
+  });
+
   it('fails gate calls naming an unknown profile', () => {
     const root = makeRepo({
       ...STANDARD,
