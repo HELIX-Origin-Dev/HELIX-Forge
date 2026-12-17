@@ -100,6 +100,29 @@ describe('resolve-matrix', () => {
     );
   });
 
+  it('single (custom-command) mode never resolves macOS runners', () => {
+    const { status, out } = run(RESOLVE, ['--single']);
+    assert.equal(status, 0, out);
+    assert.deepEqual(
+      JSON.parse(out).include.map((e) => e.os),
+      ['windows-latest', 'ubuntu-latest']
+    );
+  });
+
+  it('explicit macOS os-json is dropped with a warning, never scheduled', () => {
+    const { status, out } = run(RESOLVE, ['--single', '--os-json', '["macos-latest","ubuntu-latest"]']);
+    assert.equal(status, 0, out);
+    assert.deepEqual(JSON.parse(out.split('\n')[0]).include.map((e) => e.os), ['ubuntu-latest']);
+    assert.match(out, /never consumes macOS runners/);
+  });
+
+  it('electron-package resolves without any macOS leg', () => {
+    const { status, out } = run(RESOLVE, ['--profile', 'electron-package']);
+    assert.equal(status, 0, out);
+    const oses = JSON.parse(out).include.map((e) => e.os);
+    assert.ok(oses.every((os) => !os.startsWith('macos')), oses.join(','));
+  });
+
   it('powershell resolves to windows × both shells', () => {
     const { status, out } = run(RESOLVE, ['--profile', 'powershell']);
     assert.equal(status, 0, out);
