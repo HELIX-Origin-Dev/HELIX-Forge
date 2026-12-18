@@ -2,6 +2,7 @@
   "projects": [
     { "dir": ".github", "slug": "HELIX-Origin-Dev/.github" },
     { "dir": "HELIX-Origin-Dev.github.io", "slug": "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io" },
+    { "dir": "dynamic-drive-compaction-manager", "slug": "HELIX-Origin-Dev/dynamic-drive-compaction-manager" },
     { "dir": "helix-standards", "slug": "HELIX-Origin-Dev/helix-standards" },
     { "dir": "helix-test-lab", "slug": "HELIX-Origin-Dev/helix-test-lab" },
     { "dir": "lz-launcher", "slug": "HELIX-Origin-Dev/lz-launcher" },
