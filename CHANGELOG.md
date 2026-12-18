@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version source is the repository-root `VERSION` file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-18
 
 ### Added
 
@@ -17,12 +17,14 @@ The version source is the repository-root `VERSION` file.
 ### Changed
 
 - **Release-failure issue template reformatted:** `templates/release-failure-issue.md` is now a detailed human-readable report (emoji headings, at-a-glance table, Mermaid flow diagram, failed-legs list, impact, next-steps codeblock) instead of three plain paragraphs; wording updated for the hourly scan and manual `release.yml` dispatch. Apps fetch this template at run time, so the new format applies org-wide without per-app changes.
+- **Defined as org-internal test infrastructure:** the lab now sets `"exclude": true` in `hub.json` (excluded from the org hub catalog by design) and is documented as HELIX Origin's own internal test infrastructure for the org's repos — primarily org-internal use.
 - **Dependabot PRs retired org-wide:** Dependabot version-update configs and the auto-merge workflow are removed (the global suite now fails if they reappear); dependency/security alerts surface through org-scan issues for manual handling instead of automated dependency PRs.
 
 ### Fixed
 
+- **Gate smoke accepts the generic `app.ps1` launcher:** powershell-smoke discovery looks for a single `Start-*.ps1` *or* the org-standard generic `app.ps1` entry (the trio CI legs failed after the entry rename until this fix landed).
 - **UTF-8 BOM is now a gate failure** for non-ASCII PowerShell files (was advisory): Windows PowerShell 5.1 ANSI-decodes BOM-less files and misparses literals (caught live by the trio CI legs).
-- **Test suite no longer consumes macOS runners or packages (root-cause fix for Mac pool scarcity):** `resolve-matrix` single/custom mode no longer defaults to `macos-latest`, and any explicit `macos-*` leg is dropped with a warning in every mode; the `electron-package` profile and the test-matrix packaging steps (cert prep, artifact upload, lab CI packaging-smoke job) are retired. Quality testing (validation profiles, global suite; CodeQL via each repo's own workflow) is all the lab does — assets are built only by each app's combined `release.yml` packaging jobs (publish first, per-platform attaches as completed, per-pool smart-queue gates) with the schedule-only hourly `release-scan.yml` backup, which is what makes those gates effective. Global suite 7b now enforces that combined shape (and forbids the retired standalone packaging workflow and CI-artifact searching in release workflows).
+- **Test suite no longer consumes macOS runners or packages (root-cause fix for Mac pool scarcity):** `resolve-matrix` single/custom mode no longer defaults to `macos-latest`, and any explicit `macos-*` leg is dropped with a warning in every mode; the `electron-package` profile and the test-matrix packaging steps (cert prep, artifact upload, lab CI packaging-smoke job) are retired. Quality testing (validation profiles, global suite; CodeQL via each repo's own workflow) is all the lab does — assets are built only by each app's combined `release.yml` packaging jobs (publish first, per-platform attaches as completed — no queue gates or cross-platform waiting) with the schedule-only hourly `release-scan.yml` backup. Global suite 7b now enforces that combined shape (and forbids the retired standalone packaging workflow and CI-artifact searching in release workflows).
 
 ## [0.1.0] - 2026-12-17
 
