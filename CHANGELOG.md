@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version source is the repository-root `VERSION` file.
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **Line-ending + LFS gate checks (global suite):** every repo must carry `.gitattributes` declaring `* text=auto eol=lf` (LF normalization, OS-independent) and tracking `*.exe` via Git LFS — missing or nonconforming `.gitattributes` now fails the standards gate instead of drifting silently.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
