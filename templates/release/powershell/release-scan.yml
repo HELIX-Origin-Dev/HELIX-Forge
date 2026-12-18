@@ -412,7 +412,5 @@ jobs:
           body = body.replace('{{FAILED_LINES}}', os.environ.get('GENUINE', ''))
           open('.release-failure.md', 'w', encoding='utf-8').write(body)
           PYEOF
-          gh issue create -R "${{ github.repository }}" \
-            --title "⚠️ [release] Packaging build failed for $TAG" \
-            --body-file .release-failure.md \
-            --label release
+          gh issue create -R "${{ github.repository }}" --title "[release] Packaging build failed for $TAG" --body-file .release-failure.md \
+            || echo "::warning::tracking issue creation failed"

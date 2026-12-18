@@ -184,7 +184,7 @@ jobs:
           $prevDisplay = if ($prevVersion) { "v$prevVersion" } else { '—' }
           $notes.Add("| Previous version | ``$prevDisplay`` |")
           $notes.Add("| Bump | ``$bump`` |")
-          $notes.Add('| Reason | SemVer — see the CHANGELOG.md section below |')
+          $notes.Add("| Reason | SemVer — see the CHANGELOG.md $version section |")
           if ($prevVersion) { $notes.Add("| Comparison | ``v$prevVersion...$tag`` |") }
           $notes.Add('')
           $notes.Add('## 🔎 What changed')
@@ -195,17 +195,14 @@ jobs:
           $notes.Add('')
           $notes.Add('| Audience | Action | Why |')
           $notes.Add('|---|---|---|')
-          if ($prevVersion) {
-            $notes.Add("| Existing users | Upgrade to $tag | See What changed below |")
-          } else {
-            $notes.Add("| New users | Install $tag (first release) | See What changed below |")
-          }
+          $notes.Add("| All users | Install $tag | See What changed below; each platform packaging runner fills its own slot at the bottom of these notes |")
           $notes.Add('')
           $notes.Add('## ✅ Verification')
           $notes.Add('')
           $notes.Add('| Check | Result | Evidence |')
           $notes.Add('|---|---|---|')
-          $notes.Add("| Tests | passed | CI on this tag: $runUrl |")
+          $notes.Add("| Release notes | passed | Rendered from the CHANGELOG.md $version section by this workflow |")
+          $notes.Add('| Platform assets | see slots below | Attached by the standalone packaging runners, each verifying its own build |')
           $notes.Add('| Secret hygiene | passed | No secrets/local paths in tracked notes |')
           $notes.Add('')
           $notes.Add('## 🔗 Links')
