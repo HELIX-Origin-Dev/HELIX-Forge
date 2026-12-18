@@ -433,7 +433,7 @@ if (exists('.github/hub.json')) {
   const HUB_KNOWN_KEYS = new Set([
     'exclude', 'display_name', 'category', 'fallback_description', 'featured',
     'docs_title', 'docs_url', 'icon', 'icon_light', 'preview_image',
-    'preview_image_light', 'platforms', 'topics',
+    'preview_image_light', 'platforms', 'topics', 'abbreviation',
   ]);
   let hubCfg = null;
   try {
