@@ -444,13 +444,13 @@ if (pkg?.scripts) {
 // ── 6c. Per-repo hub config (.github/hub.json) ────────────────────────────
 // The hub reads this file for display/exclusion/image sources. Validate
 // shape here so a typo'd repo file fails its own gate, not the hub build.
+let hubCfg = null;
 if (exists('.github/hub.json')) {
   const HUB_KNOWN_KEYS = new Set([
     'exclude', 'display_name', 'category', 'fallback_description', 'featured',
     'docs_title', 'docs_url', 'icon', 'icon_light', 'preview_image',
     'preview_image_light', 'platforms', 'topics', 'abbreviation',
   ]);
-  let hubCfg = null;
   try {
     hubCfg = JSON.parse(readText('.github/hub.json'));
   } catch (err) {
@@ -469,6 +469,23 @@ if (exists('.github/hub.json')) {
       if (!exists(v.replace(/^\.\//, ''))) {
         fail('hub', `.github/hub.json: ${key} source not found in repo: ${v}`);
       }
+    }
+  }
+}
+
+// ── 6d. Portal identity coherence ─────────────────────────────────────────
+// The portal site title / book title / header brand label are user-visible
+// identity strings: they must carry the hub.json display name, never the
+// repo slug (project references use display names, slugs are machine keys).
+if (hubCfg?.display_name && exists('portal/_config.yml')) {
+  const cfgText = readText('portal/_config.yml');
+  for (const key of ['title', 'book_title', 'brand_label']) {
+    const m = cfgText.match(new RegExp(`^\\s*${key}:\\s*"?([^"\\n]+)"?\\s*$`, 'm'));
+    if (m && !m[1].includes(hubCfg.display_name)) {
+      fail(
+        'hub',
+        `portal/_config.yml ${key} ${JSON.stringify(m[1].trim())} does not contain display_name ${JSON.stringify(hubCfg.display_name)} (slug-as-display violation)`
+      );
     }
   }
 }

@@ -10,6 +10,7 @@
     "HELIX",
     "Test Lab"
   ],
+  "titleOneLine": true,
   "tagline": "Cross-Platform Test Gate for Every HELIX Origin App",
   "socialLines": [
     "One workflow, three operating systems \u2014",
