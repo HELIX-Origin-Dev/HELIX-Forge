@@ -59,3 +59,20 @@ node ../helix-test-lab/scripts/gate.mjs --profile node --root .
 
 That rule lives in the org's `AGENTS.md`/`HANDOFF.md`; this repository
 is its enforcement point in CI.
+
+## Gate Flow
+
+```mermaid
+flowchart TD
+    Push["Push / PR / dispatch"] --> Matrix["test-matrix.yml<br/>(reusable, in lab)"]
+    Matrix --> Legs["OS legs: windows · ubuntu · macos"]
+    Legs --> Checkout["Checkout target + lab<br/>(sibling paths)"]
+    Checkout --> Global["Global suite<br/>(org standards)"]
+    Checkout --> Suite["Profile suite<br/>(electron / powershell / node)"]
+    Suite --> Smoke["Headless smoke command"]
+    Global --> Verdict{"All legs green?"}
+    Suite --> Verdict
+    Smoke --> Verdict
+    Verdict -- "yes" --> Pass["Gate PASS"]
+    Verdict -- "no" --> Fail["Gate FAIL (per-leg logs)"]
+```
