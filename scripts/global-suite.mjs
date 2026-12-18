@@ -140,6 +140,21 @@ for (const [label, candidates] of [
   }
 }
 
+// Line-ending + LFS configuration (org standard): .gitattributes must
+// normalize text to LF on every platform and route deliverable-grade
+// binaries through Git LFS — never as regular blobs.
+if (!exists('.gitattributes')) {
+  fail('standards', 'missing .gitattributes (LF normalization + Git LFS configuration)');
+} else {
+  const attrs = readText('.gitattributes');
+  if (!/^\*\s+text=auto\s+eol=lf\s*$/m.test(attrs)) {
+    fail('standards', '.gitattributes must declare "* text=auto eol=lf" (LF everywhere, OS-independent)');
+  }
+  if (!/^\*\.exe\s+filter=lfs\s+diff=lfs\s+merge=lfs\s+-text\s*$/m.test(attrs)) {
+    fail('standards', '.gitattributes must track *.exe via Git LFS (filter=lfs diff=lfs merge=lfs -text)');
+  }
+}
+
 // ── 2. Metadata coherence ─────────────────────────────────────────────────
 let pkg = null;
 if (exists('package.json')) {
