@@ -12,6 +12,11 @@ const run = (id, workflow_id, head_branch, status, conclusion, created_at) => ({
   name: `wf-${workflow_id}`,
 });
 
+// Fixed clock inside the fixtures' week so the age rule stays inert
+// unless a test opts into it explicitly.
+const NOW = Date.parse('2026-01-05T00:00:00Z');
+const OPTS = { now: NOW };
+
 describe('cleanup-runs selection', () => {
   it('deletes only superseded failure-class runs, preserving the newest per workflow+branch', () => {
     const runs = [
@@ -22,12 +27,12 @@ describe('cleanup-runs selection', () => {
     ];
     // 4 is the newest main run for wf 10 (kept despite failure);
     // 1 and 2 are superseded failures; 3 is success.
-    assert.deepEqual(selectTargets(runs).map((r) => r.id), [1, 2]);
+    assert.deepEqual(selectTargets(runs, 0, OPTS).map((r) => r.id), [1, 2]);
   });
 
   it('keeps a sole failed run (nothing supersedes it)', () => {
     const runs = [run(7, 10, 'main', 'completed', 'failure', '2026-01-01T00:00:00Z')];
-    assert.deepEqual(selectTargets(runs), []);
+    assert.deepEqual(selectTargets(runs, 0, OPTS), []);
   });
 
   it('groups by branch: a newer run on another branch does not supersede', () => {
@@ -35,7 +40,7 @@ describe('cleanup-runs selection', () => {
       run(1, 10, 'feature', 'completed', 'failure', '2026-01-01T00:00:00Z'),
       run(2, 10, 'main', 'completed', 'success', '2026-01-02T00:00:00Z'),
     ];
-    assert.deepEqual(selectTargets(runs), []);
+    assert.deepEqual(selectTargets(runs, 0, OPTS), []);
   });
 
   it('never targets in-progress, successful, or the current run', () => {
@@ -44,8 +49,8 @@ describe('cleanup-runs selection', () => {
       run(2, 10, 'main', 'in_progress', null, '2026-01-02T00:00:00Z'),
       run(3, 10, 'main', 'completed', 'cancelled', '2026-01-03T00:00:00Z'),
     ];
-    assert.deepEqual(selectTargets(runs, 1).map((r) => r.id), []);
-    assert.deepEqual(selectTargets(runs).map((r) => r.id), [1]);
+    assert.deepEqual(selectTargets(runs, 1, OPTS).map((r) => r.id), []);
+    assert.deepEqual(selectTargets(runs, 0, OPTS).map((r) => r.id), [1]);
   });
 
   it('targets startup_failure/action_required/timed_out when superseded', () => {
@@ -55,6 +60,28 @@ describe('cleanup-runs selection', () => {
       run(3, 10, 'main', 'completed', 'action_required', '2026-01-03T00:00:00Z'),
       run(4, 10, 'main', 'completed', 'success', '2026-01-04T00:00:00Z'),
     ];
-    assert.deepEqual(selectTargets(runs).map((r) => r.id), [1, 2, 3]);
+    assert.deepEqual(selectTargets(runs, 0, OPTS).map((r) => r.id), [1, 2, 3]);
+  });
+
+  it('targets newest-in-group runs of retired workflows', () => {
+    const runs = [
+      run(1, 10, 'main', 'completed', 'failure', '2026-01-04T00:00:00Z'),
+      run(2, 99, 'main', 'completed', 'cancelled', '2026-01-04T00:00:00Z'),
+      run(3, 99, 'main', 'completed', 'failure', '2026-01-03T00:00:00Z'),
+    ];
+    // wf 99 is retired (not in active list): both its runs go, even the
+    // newest; wf 10's sole failure stays (recent + active + newest).
+    assert.deepEqual(
+      selectTargets(runs, 0, { ...OPTS, activeWorkflowIds: [10] }).map((r) => r.id),
+      [2, 3]
+    );
+  });
+
+  it('targets newest-in-group runs older than the max age', () => {
+    const runs = [run(7, 10, 'main', 'completed', 'failure', '2026-01-01T00:00:00Z')];
+    const later = Date.parse('2026-01-20T00:00:00Z');
+    assert.deepEqual(selectTargets(runs, 0, { now: later }).map((r) => r.id), [7]);
+    // Same run inside the age window is still kept.
+    assert.deepEqual(selectTargets(runs, 0, OPTS), []);
   });
 });

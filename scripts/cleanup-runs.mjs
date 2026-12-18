@@ -6,11 +6,17 @@
  * Rules:
  *   - Only completed runs with a failure-class conclusion are eligible
  *     (failure, cancelled, timed_out, startup_failure, action_required).
- *   - A run is SUPERSEDED only when a newer run of the same workflow on
- *     the same branch exists. The newest run of every workflow+branch
- *     group is ALWAYS preserved (it is the current signal, even when it
- *     failed) — so a repo whose latest failure is still the newest run
- *     keeps it until a successor run replaces it.
+ *   - A run is SUPERSEDED when a newer run of the same workflow on the
+ *     same branch exists. The newest run of every workflow+branch group
+ *     is preserved as the current signal — UNTIL one of the two escape
+ *     hatches below applies (both exist because tag groups and deleted
+ *     workflows can never produce a successor run):
+ *   - RETIRED WORKFLOWS: runs whose workflow_id is no longer in the
+ *     repo's active workflow list are always eligible (no successor can
+ *     ever arrive).
+ *   - AGE: failure-class runs older than MAX_AGE_DAYS (7) are eligible
+ *     even when newest-in-group (a weeks-old newest failure is history,
+ *     not signal).
  *   - Repos with nothing to delete are skipped silently (one log line).
  *   - The currently executing sweep run is never deleted.
  *
@@ -33,14 +39,25 @@ export const TARGET_CONCLUSIONS = new Set([
   'action_required',
 ]);
 
+export const MAX_AGE_DAYS = 7;
+
 /**
  * Pure selection core (unit-tested): given a repo's workflow runs,
- * return the superseded failure-class runs eligible for deletion.
- * `runs` items need: id, status, conclusion, head_branch, workflow_id,
- * created_at. Group key is workflow_id + head_branch; the newest run
- * (max created_at, tie-broken by max id) of each group is preserved.
+ * return the failure-class runs eligible for deletion. `runs` items
+ * need: id, status, conclusion, head_branch, workflow_id, created_at.
+ * Group key is workflow_id + head_branch; the newest run (max
+ * created_at, tie-broken by max id) of each group is preserved UNLESS
+ * its workflow is retired (not in options.activeWorkflowIds) or it is
+ * older than options.maxAgeDays (default MAX_AGE_DAYS) relative to
+ * options.now (default Date.now()).
  */
-export function selectTargets(runs, currentRunId = 0) {
+export function selectTargets(runs, currentRunId = 0, options = {}) {
+  const now = options.now ?? Date.now();
+  const maxAgeDays = options.maxAgeDays ?? MAX_AGE_DAYS;
+  const activeWorkflowIds = options.activeWorkflowIds
+    ? new Set([...options.activeWorkflowIds].map(Number))
+    : null;
+  const ageCutoff = now - maxAgeDays * 24 * 60 * 60 * 1000;
   const latestByGroup = new Map();
   for (const run of runs) {
     const key = `${run.workflow_id ?? run.name}::${run.head_branch}`;
@@ -57,6 +74,11 @@ export function selectTargets(runs, currentRunId = 0) {
     if (Number(run.id) === Number(currentRunId)) return false;
     if (run.status !== 'completed') return false;
     if (!TARGET_CONCLUSIONS.has(run.conclusion)) return false;
+    if (activeWorkflowIds && run.workflow_id != null && !activeWorkflowIds.has(Number(run.workflow_id))) {
+      return true; // retired workflow: no successor can ever arrive
+    }
+    const created = Date.parse(run.created_at);
+    if (!Number.isNaN(created) && created < ageCutoff) return true; // aged out
     const key = `${run.workflow_id ?? run.name}::${run.head_branch}`;
     return latestByGroup.get(key)?.id !== run.id;
   });
@@ -70,6 +92,11 @@ function ghJson(args) {
 function listRuns(slug) {
   const pages = ghJson(['api', '--paginate', '--slurp', `repos/${slug}/actions/runs?per_page=100`]);
   return pages.flatMap((p) => p.workflow_runs || []);
+}
+
+function listActiveWorkflowIds(slug) {
+  const pages = ghJson(['api', '--paginate', '--slurp', `repos/${slug}/actions/workflows?per_page=100`]);
+  return pages.flatMap((p) => p.workflows || []).map((w) => w.id);
 }
 
 function deleteRun(slug, id) {
@@ -102,7 +129,13 @@ export function main(argv = process.argv.slice(2), env = process.env) {
       console.error(`[ERROR] ${slug}: could not list runs (${err.message})`);
       continue;
     }
-    const targets = selectTargets(runs, currentRunId);
+    let activeWorkflowIds = null;
+    try {
+      activeWorkflowIds = listActiveWorkflowIds(slug);
+    } catch (err) {
+      console.error(`[WARN] ${slug}: could not list active workflows (${err.message}) — retired-workflow rule skipped`);
+    }
+    const targets = selectTargets(runs, currentRunId, { activeWorkflowIds });
     if (targets.length === 0) {
       console.log(`${slug}: scanned ${runs.length} run(s) — nothing superseded to delete, skipped`);
       continue;
