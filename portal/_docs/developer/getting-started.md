@@ -16,7 +16,7 @@ GitHub → **helix-test-lab** → *Actions* → **test-matrix** → *Run workflo
 |---|---|---|
 | `repository` | `HELIX-Origin-Dev/nh-reader` | Any HELIX repo |
 | `ref` | `main`, a branch, tag or SHA | Defaults to `main` |
-| `test_command` | *(leave default)* | See [workflows](/developer/workflows/) |
+| `test_command` | *(leave default)* | See [workflows](/developer/architecture/) |
 
 That is the "run the full platform matrix on this branch **now**" button —
 use it before releases, after platform-sensitive changes, or any time a
@@ -49,7 +49,7 @@ validation on pushes) and `electron-package` (same apps, dispatched
 with the release tag by their release workflows to build/package),
 `node` (xplat-lab, helix-test-lab), `powershell` (the windows-*
 tools), `none` (placeholders with no code yet).
-See [workflows](/developer/workflows/).
+See [workflows](/developer/architecture/).
 
 ## What the gate runs
 
@@ -58,11 +58,11 @@ from `profiles.json`, executed by `scripts/gate.mjs` — dependency
 install, the global suite (org standards), typecheck, lint, the test
 suite, build, packaging, and artifact verification, as applicable to
 the profile. The same command runs locally against a clone (see
-[local gate](/developer/local-gate/)), so there is exactly one definition of
+[local gate](/developer/testing-and-ci/)), so there is exactly one definition of
 "tests pass".
 
 One-off commands can override via the `test_command` input — see
-[workflows](/developer/workflows/).
+[workflows](/developer/architecture/).
 
 ## Prerequisites
 
@@ -75,7 +75,7 @@ One-off commands can override via the `test_command` input — see
 ## Relationship to the local gate
 
 CI never *replaces* the local loop — it completes it. Locally, the gate
-runs against your clone on the host OS (see [local gate](/developer/local-gate/));
+runs against your clone on the host OS (see [local gate](/developer/testing-and-ci/));
 CI runs the whole tri-platform matrix where results are visible to
 everyone. One gate definition, two executors. Lanes that need live
 account credentials run only from your clone — they are never given

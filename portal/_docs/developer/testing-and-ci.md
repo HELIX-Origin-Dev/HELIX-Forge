@@ -1,7 +1,7 @@
 ---
-title: "The Local Gate"
+title: "Testing & CI"
 description: "Running the same gate locally against a clone — Windows + Linux locally, all three OSes in CI."
-slug: "developer/local-gate"
+slug: "developer/testing-and-ci"
 category: "Developer"
 weight: 4
 ---

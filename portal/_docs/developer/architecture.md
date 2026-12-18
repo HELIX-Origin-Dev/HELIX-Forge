@@ -1,7 +1,7 @@
 ---
-title: "Workflow Anatomy"
+title: "Architecture"
 description: "How test-matrix.yml works: inputs, gate profiles, tokens, and extending the gate."
-slug: "developer/workflows"
+slug: "developer/architecture"
 category: "Developer"
 weight: 2
 ---

@@ -40,4 +40,4 @@ through its own release workflow. The lab only proves quality lanes.
 ## Next Steps
 
 - Run the gate locally: see [Running the Gate](/user/running-the-gate/).
-- Developer detail (definitions, secrets model): [The Local Gate](/developer/local-gate/).
+- Developer detail (definitions, secrets model): [The Local Gate](/developer/testing-and-ci/).
