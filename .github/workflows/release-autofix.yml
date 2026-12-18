@@ -1,0 +1,139 @@
+name: Release Autofix
+run-name: "Release Autofix · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Triggered automatically when a release-failure tracking issue is opened.
+# Enforces a bounded safe attempt limit (default 3), runs every required
+# verification check before opening a PR, watches required PR CI checks (auto-
+# rejecting and closing the PR if anything breaks), and NEVER auto-merges
+# (maintainer approval is always required).
+
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: 'Target repository (owner/name)'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag that failed (e.g. v0.7.0)'
+        required: true
+        type: string
+      run_id:
+        description: 'Failed workflow run ID'
+        required: true
+        type: string
+      issue_number:
+        description: 'Tracking failure issue number'
+        required: true
+        type: string
+      scope:
+        description: 'Failure scope (packaging | all)'
+        required: false
+        type: string
+        default: 'packaging'
+      max_attempts:
+        description: 'Maximum safe autofix attempts allowed per release tag'
+        required: false
+        type: number
+        default: 3
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: 'Target repository (owner/name)'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag that failed (e.g. v0.7.0)'
+        required: true
+        type: string
+      run_id:
+        description: 'Failed workflow run ID'
+        required: true
+        type: string
+      issue_number:
+        description: 'Tracking failure issue number'
+        required: true
+        type: string
+      scope:
+        description: 'Failure scope (packaging | all)'
+        required: false
+        type: string
+        default: 'packaging'
+      max_attempts:
+        description: 'Maximum safe autofix attempts allowed per release tag'
+        required: false
+        type: number
+        default: 3
+
+permissions: {}
+
+concurrency:
+  group: release-autofix-${{ inputs.repository }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  autofix:
+    name: Attempt safe release fix PR
+    if: github.repository_owner == 'HELIX-Origin-Dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository }}
+          ref: main
+          path: target
+          fetch-depth: 0
+          persist-credentials: true
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Checkout lab (autofix runner & templates)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: main
+          path: lab
+          persist-credentials: false
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Install target dependencies (when package-lock.json exists)
+        working-directory: target
+        env:
+          npm_config_cache: ${{ github.workspace }}/.npm-cache
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          fi
+
+      - name: Run bounded autofix & verification gate
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          AUTOFIX_REPO: ${{ inputs.repository }}
+          AUTOFIX_RUN_ID: ${{ inputs.run_id }}
+          AUTOFIX_TAG: ${{ inputs.tag }}
+          AUTOFIX_ISSUE: ${{ inputs.issue_number }}
+          AUTOFIX_SCOPE: ${{ inputs.scope }}
+          AUTOFIX_MAX_ATTEMPTS: ${{ inputs.max_attempts }}
+          HELIX_AUTOFIX_DISABLED: ${{ vars.HELIX_AUTOFIX_DISABLED || 'false' }}
+        run: |
+          node lab/scripts/release-autofix.mjs \
+            --repo-dir target \
+            --repo "$AUTOFIX_REPO" \
+            --run-id "$AUTOFIX_RUN_ID" \
+            --tag "$AUTOFIX_TAG" \
+            --issue "$AUTOFIX_ISSUE" \
+            --scope "$AUTOFIX_SCOPE" \
+            --max-attempts "$AUTOFIX_MAX_ATTEMPTS" \
+            --template lab/templates/release-autofix-pr.md \
+            --watch-pr

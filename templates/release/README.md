@@ -17,9 +17,24 @@ Shared by all types:
 - `release-notes-template.md` per type — the org notes format spec
   (emoji headings, at-a-glance table, What changed, single generic
   upgrade row, Verification, Links, Thanks; asset-free main body).
-- `../release-failure-issue.md` — the genuine-failure issue format
-  every type's report job uses (one issue per run; capacity/startup
-  skips never open issues).
+- `../release-failure-issue.md` + `../../scripts/render-release-failure-issue.mjs` —
+  the genuine-failure issue format every type's report job uses (one
+  issue per run; capacity/startup skips never open issues), automatically
+  fetching and attaching sanitized error-log snippets from failed jobs
+  under `## 📋 Error logs`.
+- `../release-autofix-pr.md` + `../../.github/workflows/release-autofix.yml`
+  (`../../scripts/release-autofix.mjs`) — triggered automatically when a
+  release-failure issue is opened with defense-in-depth multi-gate
+  hardening: pre-flight gates (kill-switch `autofix-disabled` /
+  `HELIX_AUTOFIX_DISABLED`, 15-minute cooldown, single active PR per tag,
+  bounded max attempts default `3`), strictly evidence-gated fixes,
+  protected-path denylist + `package.json` dependency/script immutability,
+  security-threat & memory/resource-leak diff scanning with `<= 5` files /
+  `<= 120` lines blast-radius caps, full local verification gate before
+  staging only exact allowlisted files, opening as a **Draft PR** until all
+  required CI & CodeQL checks pass (auto-rejecting/closing & deleting the
+  branch if checks fail), and permanently keeping auto-merge disabled so
+  a maintainer must manually review and merge.
 - Runner-failed-start gate everywhere: zero-step legs are capacity
   skips (manual-build slot notes / scan retry), legs that ran and
   failed are genuine and block/report — never silently dropped.

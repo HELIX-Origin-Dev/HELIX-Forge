@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version source is the repository-root `VERSION` file.
 
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- **Release failure-issue error logs:** added `scripts/render-release-failure-issue.mjs` and updated `templates/release-failure-issue.md` (`## 📋 Error logs` + updated `## ✅ Next steps`), synced across `templates/release/`.
+- **Hardened multi-gate autofix PR support:** added `scripts/release-autofix.mjs`, `.github/workflows/release-autofix.yml`, and `templates/release-autofix-pr.md` enforcing kill-switch (`autofix-disabled` / `HELIX_AUTOFIX_DISABLED`), 15-minute cooldown, single open PR per tag, bounded attempt cap (`3`), evidence-gated deterministic rules, protected-path & `package.json` dependency/script immutability, security-threat & memory/resource-leak diff checks, `<= 5` files / `<= 120` lines blast-radius caps, full verification gate + exact allowlisted staging, Draft PRs promoted only after required CI checks register & pass (auto-rejecting and closing on failure), and permanently disabled auto-merge.
+- **Cross-project benchmark runner & unit tests:** added `scripts/bench.mjs` (`npm run bench`) and unit tests under `tests/{bench,release-autofix,release-failure-issue}.test.mjs`, plus `portal/_docs/user/running-the-gate.md` documentation.
+
+### Fixed
+
+- **Org hub identity gate:** `scripts/global-suite.mjs` section `6d` now skips satellite portal checks when `.github/hub.json` sets `"exclude": true`.
+- **Portal table wrapping:** updated shared `portal/_sass/content.scss` and `portal/scripts/build-pages.mjs` (`ASSET_VERSION = '20261218a'`) for responsive table scrolling and clean column wrapping.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

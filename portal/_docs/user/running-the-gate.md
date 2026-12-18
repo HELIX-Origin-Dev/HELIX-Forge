@@ -20,6 +20,25 @@ node ../helix-test-lab/scripts/gate.mjs --profile node --root .
 - `--only <ids>` runs a subset of steps.
 - `--shell <name>` selects the PowerShell flavor for the powershell profile (`powershell` for 5.1, `pwsh` for 7+).
 
+## Benchmarks
+
+Run cross-project benchmark and behavioral checks against any local repo checkout:
+
+```bash
+node ../helix-test-lab/scripts/bench.mjs --root . [--only <ids>] [--list] [--json]
+```
+
+This discovers applicable benches (`portal-build`, `typecheck`, `lint`, `feed-backfill`, `installer-split`, `powershell-bench`) without mutating the repository or user profile.
+
+## Release Failure Autofix Gates
+
+When a genuine release failure opens a `[release] ...` issue, the lab's reusable `release-autofix.yml` runs behind fail-closed multi-layer gates:
+
+- **Pre-flight gates:** kill-switch (`autofix-disabled` issue label or `HELIX_AUTOFIX_DISABLED=true`), 15-minute cooldown between attempts, single open PR per release tag, and bounded attempt limit (default `3`).
+- **Blast-radius & immutability guards:** protected paths (`.github/workflows/`, lockfiles, certs/secrets, `preload`, `platform/`) and `package.json` dependency/script keys are immutable; diffs are capped at `5` files / `120` lines and staged via exact allowlisted paths only.
+- **Security & memory-leak diff checks:** added diff lines reject code-execution/XSS/TLS/secret hazards, unpaired `setInterval`/event/IPC listeners/`createObjectURL` leaks, linter/type suppressions, and weakened or skipped tests.
+- **Draft-until-CI-green & no auto-merge:** PRs open as **Draft** after all local checks pass, stay Draft unless all required PR CI checks pass (auto-closing and deleting the branch on failure), and never enable auto-merge — maintainer review and merge approval are always required.
+
 ## In CI
 
 Every project repo carries a thin `ci.yml` that calls the lab's

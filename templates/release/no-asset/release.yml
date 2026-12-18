@@ -32,6 +32,9 @@ on:
 
 permissions:
   contents: write
+  actions: read
+  issues: write
+  pull-requests: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -144,6 +147,9 @@ jobs:
     name: Report genuine publish failures (one issue per run)
     needs: [publish]
     if: always()
+    outputs:
+      issue_number: ${{ steps.issue.outputs.issue_number }}
+      tag: ${{ steps.issue.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout lab issue template (canonical format in helix-test-lab)
@@ -155,6 +161,7 @@ jobs:
           path: lab-templates
           token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Open one issue on genuine publish failure
+        id: issue
         if: always()
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
@@ -164,14 +171,15 @@ jobs:
           set -uo pipefail
           # Runner-failed-start probe: a leg with zero steps never ran
           # (capacity/startup skip) — no issue; re-run to publish.
-          jobs_json=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100")
-          genuine=$(printf '%s' "$jobs_json" | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)
-          names=[j['name'] for j in d['jobs'] if j.get('conclusion')=='failure' and len(j.get('steps') or [])>0]
-          print('\n'.join('- ' + n + ' (failure)' for n in names))
-          ")
-          if [ -z "$genuine" ]; then
+          node lab-templates/scripts/render-release-failure-issue.mjs \
+            --repo "${{ github.repository }}" \
+            --run-id "${{ github.run_id }}" \
+            --tag "$TAG" \
+            --run-url "$RUN_URL" \
+            --template lab-templates/templates/release-failure-issue.md \
+            --out .release-failure.md \
+            --scope all
+          if [ ! -s .release-failure.md ]; then
             echo "No genuine leg failures (capacity/startup skips only) — no issue opened."
             exit 0
           fi
@@ -180,13 +188,29 @@ jobs:
             echo "An open failure issue for $TAG already exists — not duplicating."
             exit 0
           fi
-          GENUINE="$genuine" python3 - <<'PYEOF'
-          import os
-          tag = os.environ['TAG']
-          tpl = open('lab-templates/templates/release-failure-issue.md', encoding='utf-8').read()
-          body = tpl.replace('{{TAG}}', tag).replace('{{RUN_URL}}', os.environ['RUN_URL'])
-          body = body.replace('{{FAILED_LINES}}', os.environ.get('GENUINE', ''))
-          open('.release-failure.md', 'w', encoding='utf-8').write(body)
-          PYEOF
-          gh issue create -R "${{ github.repository }}" --title "[release] Packaging build failed for $TAG" --body-file .release-failure.md \
-            || echo "::warning::tracking issue creation failed"
+          ISSUE_URL=$(gh issue create -R "${{ github.repository }}" --title "[release] Packaging build failed for $TAG" --body-file .release-failure.md 2>/dev/null || echo "")
+          if [ -n "$ISSUE_URL" ]; then
+            echo "issue_number=${ISSUE_URL##*/}" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::tracking issue creation failed"
+          fi
+
+  autofix:
+    name: Attempt safe release fix PR
+    needs: [report]
+    if: always() && needs.report.outputs.issue_number != ''
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+      pull-requests: write
+    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/release-autofix.yml@main
+    with:
+      repository: ${{ github.repository }}
+      tag: ${{ needs.report.outputs.tag }}
+      run_id: ${{ github.run_id }}
+      issue_number: ${{ needs.report.outputs.issue_number }}
+      scope: all
+      max_attempts: 3
+    secrets: inherit

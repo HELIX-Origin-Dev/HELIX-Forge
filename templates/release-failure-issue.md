@@ -26,6 +26,10 @@ flowchart TD
 
 {{FAILED_LINES}}
 
+## 📋 Error logs
+
+{{ERROR_LOGS}}
+
 ## 🧭 What this means
 
 - **The release is already live.** By the time a rescheduled runner runs, the release cannot be withheld or deleted by this run, so it stays intact.
@@ -34,7 +38,7 @@ flowchart TD
 
 ## ✅ Next steps
 
-1. Open the failed run and find the first failing step for each leg above.
+1. Review the **📋 Error logs** section above (or open the linked workflow run for the full step log) to pinpoint the cause for each failed leg.
 2. Fix the cause on `main`, then re-run the release workflow for this tag:
 
 ```bash

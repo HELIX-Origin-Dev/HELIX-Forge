@@ -1,6 +1,6 @@
 {
   "name": "helix-test-lab",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Cross-platform test gate for HELIX Origin — reusable CI matrix, gate profiles, and the global suite. No app code lives here.",
   "type": "module",
@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test tests/",
     "gate": "node scripts/gate.mjs",
-    "global": "node scripts/global-suite.mjs"
+    "global": "node scripts/global-suite.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "license": "MIT",
   "devDependencies": {

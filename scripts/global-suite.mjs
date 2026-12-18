@@ -218,6 +218,7 @@ const CANONICAL_WORKFLOW_NAMES = {
   'label-sync.yml': 'Label Sync',
   'cleanup-runs.yml': 'Cleanup Runs',
   'release-scan.yml': 'Release Scan',
+  'release-autofix.yml': 'Release Autofix',
 };
 if (fs.existsSync(workflowsDir)) {
   for (const file of fs.readdirSync(workflowsDir).sort()) {
@@ -477,7 +478,7 @@ if (exists('.github/hub.json')) {
 // The portal site title / book title / header brand label are user-visible
 // identity strings: they must carry the hub.json display name, never the
 // repo slug (project references use display names, slugs are machine keys).
-if (hubCfg?.display_name && exists('portal/_config.yml')) {
+if (hubCfg?.display_name && !hubCfg?.exclude && exists('portal/_config.yml')) {
   const cfgText = readText('portal/_config.yml');
   for (const key of ['title', 'book_title', 'brand_label']) {
     const m = cfgText.match(new RegExp(`^\\s*${key}:\\s*"?([^"\\n]+)"?\\s*$`, 'm'));
