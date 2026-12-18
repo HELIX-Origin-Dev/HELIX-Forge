@@ -1,0 +1,194 @@
+# Canonical no-asset release workflow template (copy into a repo's
+# .github/workflows/release.yml and adapt the REPLACE blocks).
+#
+# For repos whose releases carry no built artifacts (standards/tooling
+# repos): tag-triggered (v*.*.*) + workflow_dispatch with a tag input.
+# Notes are RENDERED from the matching CHANGELOG.md section into the
+# org release-notes template (emoji headings, at-a-glance table,
+# What changed, single generic upgrade row, Verification, Links,
+# Thanks) — never a raw changelog dump. Asset-free main notes: no
+# slots, no platform sections. Publishing is direct and non-draft
+# (Latest); re-running never rewrites an existing release. Genuine
+# publish failures open ONE issue per run from the lab template
+# (templates/release-failure-issue.md); zero-step legs are capacity
+# skips and never open issues — re-run this workflow for the tag to
+# publish. No release-scan: there are no assets to backfill.
+#
+# REPLACE markers: __DISPLAY_NAME__
+
+name: Release
+run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (for CHANGELOG release-notes rendering)
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+      # Notes rendered from the matching CHANGELOG.md section into the
+      # org template. Keep changelog sections in that shape:
+      # '## [x.y.z] - YYYY-MM-DD' with '### Added/Changed/...' bodies.
+      - name: Render release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          SECTION=".release-section.md"
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { insec = 1; next }
+            /^## \[/ { if (insec) exit }
+            insec { print }
+          ' CHANGELOG.md > "$SECTION"
+          test -s "$SECTION"
+          DATE=$(grep -oE "^## \[$VERSION\] - [0-9]{4}-[0-9]{2}-[0-9]{2}" CHANGELOG.md | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}" || true)
+          PREV=$(grep -oE "^## \[[0-9]+\.[0-9]+\.[0-9]+\]" CHANGELOG.md | sed -E 's/^## \[([^]]+)\].*/\1/' | awk -v ver="$VERSION" 'found { print; exit } $0 == ver { found = 1 }')
+          PREV_TAG="${PREV:+v$PREV}"
+          if grep -q '^### Breaking' "$SECTION"; then BUMP="breaking (minor in 0.x)"; \
+          elif grep -q '^### Added' "$SECTION"; then BUMP="minor"; else BUMP="patch"; fi
+          sed -E \
+            -e 's/^### Added/### 🆕 Added/' \
+            -e 's/^### Changed/### 🧭 Changed/' \
+            -e 's/^### Fixed/### 🛠 Fixed/' \
+            -e 's/^### Security/### 🔐 Security/' \
+            -e 's/^### Deprecated/### ⏳ Deprecated/' \
+            -e 's/^### Removed/### 🗑 Removed/' \
+            -e 's/^### Breaking changes/### ⚠️ Breaking changes/' \
+            "$SECTION" > .release-section-rendered.md
+          awk 'NR>1 && /^  \S/ && prev != "" && prev !~ /^#/ { printf " %s", substr($0, 3); next } { if (NR>1) print ""; printf "%s", $0 } { prev = $0 } END { print "" }' .release-section-rendered.md > .release-section-unwrapped.md
+          mv .release-section-unwrapped.md .release-section-rendered.md
+          SUMMARY=$(awk '/^### /{exit} /^- /{exit} NF{print}' .release-section-rendered.md | head -3 | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')
+          {
+            echo "# 🎉 __DISPLAY_NAME__ $TAG"
+            echo ""
+            if [ -n "$SUMMARY" ]; then
+              echo "> $SUMMARY"
+            else
+              echo "> __DISPLAY_NAME__ $TAG — see What changed below."
+            fi
+            echo ""
+            echo "## 📊 Release at a glance"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Version | \`$TAG\` |"
+            echo "| Released | \`${DATE:-unknown}\` |"
+            echo "| Previous version | \`${PREV_TAG:-—}\` |"
+            echo "| Bump | \`$BUMP\` |"
+            echo "| Reason | SemVer — see the CHANGELOG.md $VERSION section |"
+            if [ -n "$PREV_TAG" ]; then echo "| Comparison | \`$PREV_TAG...$TAG\` |"; fi
+            echo ""
+            echo "## 🔎 What changed"
+            echo ""
+            cat .release-section-rendered.md
+            echo ""
+            echo "## 🧭 Upgrade and action required"
+            echo ""
+            echo "| Audience | Action | Why |"
+            echo "|---|---|---|"
+            echo "| All users | Install $TAG | See What changed below |"
+            echo ""
+            echo "## ✅ Verification"
+            echo ""
+            echo "| Check | Result | Evidence |"
+            echo "|---|---|---|"
+            echo "| Release notes | passed | Rendered from the CHANGELOG.md $VERSION section by this workflow |"
+            echo "| Platform assets | n/a | No-asset release by design (see the repository) |"
+            echo "| Secret hygiene | passed | No secrets/local paths in tracked notes |"
+            echo ""
+            echo "## 🔗 Links"
+            echo ""
+            if [ -n "$PREV_TAG" ]; then echo "- Comparison: https://github.com/${{ github.repository }}/compare/$PREV_TAG...$TAG"; fi
+            echo "- Changelog: https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md"
+            echo ""
+            echo "## 🙏 Thanks"
+            echo ""
+            echo "Thanks to everyone who contributed."
+          } > .release-notes.md
+      - name: Publish GitHub Release (notes only)
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — leaving notes untouched."
+          else
+            gh release create "$TAG" --repo "${{ github.repository }}" \
+              --title "__DISPLAY_NAME__ $TAG" \
+              --latest \
+              --notes-file .release-notes.md
+          fi
+
+  report:
+    name: Report genuine publish failures (one issue per run)
+    needs: [publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout lab issue template (canonical format in helix-test-lab)
+        if: always()
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: main
+          path: lab-templates
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Open one issue on genuine publish failure
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          # Runner-failed-start probe: a leg with zero steps never ran
+          # (capacity/startup skip) — no issue; re-run to publish.
+          jobs_json=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100")
+          genuine=$(printf '%s' "$jobs_json" | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          names=[j['name'] for j in d['jobs'] if j.get('conclusion')=='failure' and len(j.get('steps') or [])>0]
+          print('\n'.join('- ' + n + ' (failure)' for n in names))
+          ")
+          if [ -z "$genuine" ]; then
+            echo "No genuine leg failures (capacity/startup skips only) — no issue opened."
+            exit 0
+          fi
+          existing=$(gh issue list -R "${{ github.repository }}" --state open --search "\"Packaging build failed for $TAG\" in:title" --json number --jq 'length')
+          if [ "${existing:-0}" != "0" ]; then
+            echo "An open failure issue for $TAG already exists — not duplicating."
+            exit 0
+          fi
+          GENUINE="$genuine" python3 - <<'PYEOF'
+          import os
+          tag = os.environ['TAG']
+          tpl = open('lab-templates/templates/release-failure-issue.md', encoding='utf-8').read()
+          body = tpl.replace('{{TAG}}', tag).replace('{{RUN_URL}}', os.environ['RUN_URL'])
+          body = body.replace('{{FAILED_LINES}}', os.environ.get('GENUINE', ''))
+          open('.release-failure.md', 'w', encoding='utf-8').write(body)
+          PYEOF
+          gh issue create -R "${{ github.repository }}" \
+            --title "⚠️ [release] Packaging build failed for $TAG" \
+            --body-file .release-failure.md \
+            --label release

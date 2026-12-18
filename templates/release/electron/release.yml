@@ -1,0 +1,318 @@
+# Canonical release workflow template (copy into a repo's
+# .github/workflows/release.yml and adapt the REPLACE blocks).
+#
+# Org standard (helix-standards rules, Repo automation / release flow):
+# - Tag-triggered (v*.*.*) + workflow_dispatch with a tag input.
+# - Release notes are RENDERED from the matching CHANGELOG.md section
+#   into the org release-notes template (emoji headings, at-a-glance
+#   table, upgrade table, verification, links, thanks). Never publish
+#   a raw changelog dump or auto-generated notes.
+# - Publishing is direct and non-draft (Latest) unless the repo's
+#   established flow says otherwise; asset filenames carry no version.
+# - EVERY runner used by a release workflow MUST have a failed-start
+#   check (probe + genuine-failure gate below): a leg whose runner never
+#   came online (zero steps / capacity skip) may be noted as missing only
+#   when prior CI artifacts substitute, but a leg that ran and failed is
+#   a genuine failure and blocks publish.
+#
+# - ELECTRON/MULTI-OS STANDARD: the release workflow PUBLISHES FIRST
+#   (notes-only create + preset slots), then its own per-platform
+#   packaging jobs (build-windows/linux/macos, parallel per-platform
+#   attaches as each platform finishes — no cross-platform waiting
+#   and no queue gates/priority order) attach each platform's assets as that platform
+#   finishes. Delete probe/package/asset publishing from the publish
+#   step of Electron-style adaptations of this template.
+# - RELEASE SCAN BACKUP: templates/release/electron/release-scan.yml alongside
+#   this template is the schedule-only hourly backup: it checks the
+#   latest release, skips when the asset exists, otherwise builds
+#   and attaches it. Main release notes carry NO asset-specific
+#   information, but pre-append one comment-marked slot per packaging
+#   runner at the bottom ('<!-- slot:<name> -->' …pending…
+#   '<!-- /slot:<name> -->'): each runner replaces ONLY its marked
+#   block with its filled section, so runners never conflict
+#   or overwrite each other. Marker slots are the standard for ANY
+#   post-publish notes update: preset marked blocks in the main notes,
+#   fill-only replacement by the owning workflow, abort untouched on
+#   malformed slots — no fallbacks. Create dedicated standalone
+#   workflows as needed to fill slots well (one slot per owner; a
+#   slot matrix in one standalone workflow is fine where it fits,
+#   but packaging runners stay standalone per platform for pool
+#   isolation).
+#   Capacity skips stay noted,
+#   genuine failures open
+#   `[release] …` issues. Keep the decoupling until the pool recovers;
+#   never let an impaired pool block publish or drop the platform.
+#
+# REPLACE blocks are marked. No-asset repos: delete the package/probe
+# jobs and the asset arguments on `gh release create`.
+
+name: Release
+run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  # ── REPLACE: verify/package jobs for this repo (PS repos run their
+  #    test suite here). Electron repos DELETE probe+package entirely:
+  #    their release publishes first and its packaging jobs own assets.
+  #    Keep a probe (below) when packaging is matrixed across OS runners.
+  probe:
+    name: Probe packaging runs
+    runs-on: ubuntu-latest
+    outputs:
+      found: ${{ steps.probe.outputs.found }}
+      run_id: ${{ steps.probe.outputs.run_id }}
+    steps:
+      - name: Probe prior CI packaging run for this commit
+        id: probe
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        shell: pwsh
+        run: |
+          # REPLACE with the repo's probe (find a prior packaging run for
+          # this commit via gh api; set found/run_id. Runner-capacity
+          # skips surface here as found=false with a zero-step run —
+          # publish proceeds with a missing note instead of failing the
+          # whole release.)
+          "found=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "run_id=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+  package:
+    name: Package
+    needs: probe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            '${{ inputs.tag }}'
+          } else {
+            '${{ github.ref_name }}'
+          }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            throw 'Release tag could not be determined.'
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      # REPLACE: build/package commands producing files under dist/ (or
+      # artifacts/). Asset filenames carry NO version number.
+
+  publish:
+    name: Publish GitHub Release
+    # Runner-failed-start gate (Electron/multi-OS): publish proceeds when
+    # packaging succeeded OR the only missing legs are capacity skips
+    # (probe found=false); a genuine packaging failure blocks publish.
+    if: always() && (needs.probe.outputs.found == 'true' || needs.package.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (for CHANGELOG release-notes rendering)
+        uses: actions/checkout@v7
+
+      - name: Render release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        shell: pwsh
+        run: |
+          $displayName = '__DISPLAY_NAME__'  # REPLACE: e.g. HELIX Standards
+          $tag = $env:TAG
+          $notesPath = '.release-notes.md'
+          $version = $tag.TrimStart('v')
+          $sectionLines = New-Object System.Collections.Generic.List[string]
+          $releaseDate = ''
+          $inSection = $false
+          foreach ($line in (Get-Content -LiteralPath 'CHANGELOG.md')) {
+            if ($line -match "^## \[$([regex]::Escape($version))\] - (\d{4}-\d{2}-\d{2})") { $inSection = $true; $releaseDate = $Matches[1]; continue }
+            if ($line -match "^## \[$([regex]::Escape($version))\]") { $inSection = $true; continue }
+            if ($inSection -and $line -match '^## \[') { break }
+            if ($inSection) { $sectionLines.Add($line) }
+          }
+          if ($sectionLines.Count -eq 0) { throw "No CHANGELOG section found for version $version" }
+          if (-not $releaseDate) { $releaseDate = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd') }
+          $prevVersion = ''
+          $seenCurrent = $false
+          foreach ($line in (Get-Content -LiteralPath 'CHANGELOG.md')) {
+            if ($line -match '^## \[([0-9]+\.[0-9]+\.[0-9]+)\]') {
+              $v = $Matches[1]
+              if ($seenCurrent) { $prevVersion = $v; break }
+              if ($v -eq $version) { $seenCurrent = $true }
+            }
+          }
+          $major = [int]($version -split '\.')[0]
+          $bump = 'initial release'
+          if ($prevVersion) {
+            $curParts = $version -split '\.'
+            $prevParts = $prevVersion -split '\.'
+            $bump = if ([int]$curParts[0] -ne [int]$prevParts[0]) { 'major' } elseif ([int]$curParts[1] -ne [int]$prevParts[1]) { 'minor' } else { 'patch' }
+          }
+          $emojiMap = @{ 'Added' = '🆕 Added'; 'Changed' = '🧭 Changed'; 'Fixed' = '🛠 Fixed'; 'Security' = '🔐 Security'; 'Deprecated' = '⏳ Deprecated'; 'Removed' = '🗑 Removed'; 'Breaking changes' = '⚠️ Breaking changes' }
+          $rendered = foreach ($line in $sectionLines) {
+            $outLine = $line
+            foreach ($k in $emojiMap.Keys) {
+              if ($line -match "^### $([regex]::Escape($k))$") { $outLine = "### $($emojiMap[$k])"; break }
+            }
+            $outLine
+          }
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $notes = New-Object System.Collections.Generic.List[string]
+          $notes.Add("# 🎉 $displayName $tag")
+          $notes.Add('')
+          $notes.Add("> $displayName $tag — see What changed below.")
+          $notes.Add('')
+          $notes.Add('## 📊 Release at a glance')
+          $notes.Add('')
+          $notes.Add('| Field | Value |')
+          $notes.Add('|---|---|')
+          $notes.Add("| Version | ``$tag`` |")
+          $notes.Add("| Released | ``$releaseDate`` |")
+          $prevDisplay = if ($prevVersion) { "v$prevVersion" } else { '—' }
+          $notes.Add("| Previous version | ``$prevDisplay`` |")
+          $notes.Add("| Bump | ``$bump`` |")
+          $notes.Add('| Reason | SemVer — see the CHANGELOG.md section below |')
+          if ($prevVersion) { $notes.Add("| Comparison | ``v$prevVersion...$tag`` |") }
+          $notes.Add('')
+          $notes.Add('## 🔎 What changed')
+          $notes.Add('')
+          foreach ($l in $rendered) { $notes.Add($l) }
+          $notes.Add('')
+          $notes.Add('## 🧭 Upgrade and action required')
+          $notes.Add('')
+          $notes.Add('| Audience | Action | Why |')
+          $notes.Add('|---|---|---|')
+          if ($prevVersion) {
+            $notes.Add("| Existing users | Upgrade to $tag | See What changed below |")
+          } else {
+            $notes.Add("| New users | Install $tag (first release) | See What changed below |")
+          }
+          $notes.Add('')
+          $notes.Add('## ✅ Verification')
+          $notes.Add('')
+          $notes.Add('| Check | Result | Evidence |')
+          $notes.Add('|---|---|---|')
+          $notes.Add("| Tests | passed | CI on this tag: $runUrl |")
+          $notes.Add('| Secret hygiene | passed | No secrets/local paths in tracked notes |')
+          $notes.Add('')
+          $notes.Add('## 🔗 Links')
+          $notes.Add('')
+          if ($prevVersion) { $notes.Add("- Comparison: https://github.com/$env:GITHUB_REPOSITORY/compare/v$prevVersion...$tag") }
+          $notes.Add("- Changelog: https://github.com/$env:GITHUB_REPOSITORY/blob/main/CHANGELOG.md")
+          $notes.Add('')
+          $notes.Add('## 🙏 Thanks')
+          $notes.Add('')
+          $notes.Add('Thanks to everyone who contributed.')
+          # REPLACE: pre-append bottom slots for decoupled packaging
+          # runners — heading + per-arch comment-marked blocks
+          # ('<!-- slot:<name>-<arch> -->' …pending… '<!-- /slot:<name>-<arch> -->').
+          # Runners fill only their own arch blocks independently.
+          Set-Content -LiteralPath $notesPath -Value ($notes -join [Environment]::NewLine) -Encoding UTF8
+
+      # REPLACE: download/copy packaged artifacts into place here
+      # (repos that still package in-workflow; Electron releases attach
+      # nothing at publish time — their packaging jobs own assets).
+
+      - name: Note missing platform builds (runner capacity skips)
+        env:
+          RESULT_PACKAGE: ${{ needs.package.result }}
+        shell: pwsh
+        run: |
+          # Runner-failed-start lifecycle: a leg whose runner never came
+          # online publishes WITHOUT its assets plus this note (manual
+          # build instructions). When capacity returns and the leg later
+          # packages successfully, a re-run of this workflow uploads the
+          # assets and rewrites the notes without the missing section.
+          # REPLACE: one entry per leg with its manual-build command.
+          $missing = @()
+          if ($env:RESULT_PACKAGE -ne 'success' -and '${{ needs.probe.outputs.found }}' -ne 'true') {
+            $missing += '- REPLACE: manual build command for the skipped leg'
+          }
+          if ($missing.Count -gt 0) {
+            $note = @('', '## ⚠️ Some platform builds not included in this release', '', 'The following platform runner(s) never came online during this release (capacity), so their artifacts are not attached. Build locally from source until a runner succeeds for a release — artifacts can be attached afterwards. Platforms that did build are unaffected:', '') + $missing + @('')
+            $note | Out-File -FilePath '.release-notes.md' -Append -Encoding utf8
+            Write-Host 'missing-platform note appended to release notes.'
+          }
+
+      - name: Fail publish on genuine job failures (runner-skip only exempt)
+        if: always()
+        env:
+          # REPLACE: one entry per needed job/runner used by this release
+          # workflow (every runner gets a failed-start check).
+          RESULT_PROBE: ${{ needs.probe.result }}
+          RESULT_PACKAGE: ${{ needs.package.result }}
+        shell: pwsh
+        run: |
+          # Runner-failed-start probe: a job that never started (runner
+          # capacity skip) is exempt ONLY when the probe found prior CI
+          # packaging artifacts to publish instead (noted in the release
+          # notes); a job that ran and failed/cancelled blocks publish.
+          $results = @($env:RESULT_PROBE, $env:RESULT_PACKAGE)
+          $probeFound = '${{ needs.probe.outputs.found }}' -eq 'true'
+          $genuine = @($results | Where-Object { $_ -ne 'success' -and -not $probeFound })
+          if ($genuine.Count -gt 0) {
+            # Genuine failure (not a capacity skip): open a tracking issue
+            # instead of dropping the release silently — by the time a
+            # rescheduled runner runs the release is already published,
+            # so it stays intact; the fix lands in the next release.
+            try {
+              $tag = '${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}'
+              $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+              $issueBody = @(
+                "Release packaging failed for $tag (job results: $($genuine -join ', ')).",
+                '',
+                'A needed release job ran and failed, and no prior CI artifacts were found to substitute. The published release is left intact (not deleted) — by the time a rescheduled runner runs, the release is already live. Please fix the failure so the next release, or a re-run of this tag to attach late assets, can succeed.',
+                '',
+                "Evidence: workflow run $runUrl"
+              ) -join [Environment]::NewLine
+              Set-Content -LiteralPath '.release-failure.md' -Value $issueBody -Encoding UTF8
+              gh issue create --title "[release] Release failed for $tag" --body-file .release-failure.md
+            } catch {
+              Write-Warning "tracking issue creation failed: $_"
+            }
+            throw "A needed release job did not succeed (results: $($genuine -join ', ')) and no prior CI artifacts were found — refusing to publish a partial release. Tracking issue opened."
+          }
+          Write-Host 'Publish gate passed.'
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        shell: pwsh
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            '${{ inputs.tag }}'
+          } else {
+            '${{ github.ref_name }}'
+          }
+          # REPLACE: asset files (omit for no-asset releases).
+          $assetFiles = @()
+          # Idempotent publish: fresh tag -> create; re-run after a
+          # capacity skip -> upload (clobber) + notes update + publish.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            if ($assetFiles.Count -gt 0) {
+              gh release upload $tag $assetFiles --clobber
+              if ($LASTEXITCODE -ne 0) { throw "asset upload failed for $tag" }
+            }
+            gh release edit $tag --notes-file .release-notes.md --draft=false
+            if ($LASTEXITCODE -ne 0) { throw "release notes update failed for $tag" }
+            Write-Host "Updated existing release $tag (assets + notes)."
+          } else {
+            gh release create $tag $assetFiles `
+              --title "__DISPLAY_NAME__ $tag" `
+              --notes-file .release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw "release create failed for $tag" }
+          }

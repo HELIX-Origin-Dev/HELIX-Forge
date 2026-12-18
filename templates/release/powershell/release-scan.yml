@@ -1,0 +1,418 @@
+# Canonical PowerShell release-scan workflow template (copy into a
+# repo's .github/workflows/release-scan.yml and adapt REPLACE blocks).
+#
+# Schedule-only hourly backup (org standard): checks the LATEST
+# published release; when its zip asset is missing (capacity skip,
+# cancelled run, partial attach), builds and attaches it — then fills
+# the windows slot exactly like release.yml's attach job. Skips
+# silently when the asset already exists. Genuine failures open one
+# issue per run from the lab template (capacity skips never do).
+#
+# REPLACE markers: __DISPLAY_NAME__, __SLUG__, __MANUAL_CMD__
+
+name: Release Scan
+run-name: "Release Scan · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: write
+  actions: read
+  issues: write
+
+concurrency:
+  group: release-scan-hourly
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check latest release for missing zip asset
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      need_package: ${{ steps.check.outputs.need_package }}
+    steps:
+      - name: Resolve target release and detect a missing zip asset
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          SLUG: '__SLUG__'
+        run: |
+          set -uo pipefail
+          TAG=$(gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "$TAG" ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "need_package=false" >> "$GITHUB_OUTPUT"
+            echo "No published release to scan — skipping."
+            exit 0
+          fi
+          WANT="${SLUG}-${TAG}-win.zip"
+          ASSETS=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if echo "$ASSETS" | grep -Fxq "$WANT"; then
+            echo "need_package=false" >> "$GITHUB_OUTPUT"
+            echo "Latest release $TAG already has $WANT — nothing to do."
+          else
+            echo "need_package=true" >> "$GITHUB_OUTPUT"
+            echo "Latest release $TAG is missing $WANT — scan will build and attach it."
+          fi
+
+  package:
+    name: Package
+    needs: check
+    if: needs.check.outputs.need_package == 'true'
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = '${{ needs.check.outputs.tag }}'
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            throw 'Release tag could not be determined.'
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Stage release payload (scripts + README.txt + LICENSE only; zero .md files)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $pkgName = "__SLUG__-$tag-win"
+          $stageDir = Join-Path $PWD "dist\$pkgName"
+          $zipPath  = Join-Path $PWD "dist\$pkgName.zip"
+          $sumPath  = Join-Path $PWD "dist\SHA256SUMS.txt"
+
+          if (Test-Path -LiteralPath (Join-Path $PWD 'dist')) {
+            Remove-Item -LiteralPath (Join-Path $PWD 'dist') -Recurse -Force
+          }
+          $null = New-Item -ItemType Directory -Path $stageDir -Force
+
+          # Copy root runtime entrypoints + packaged README.txt + LICENSE (strictly excluding .md & non-script items)
+          foreach ($f in @('app.ps1', 'app.cmd', 'README.txt', 'LICENSE', 'VERSION')) {
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+              throw "Required release file missing: $f"
+            }
+            Copy-Item -LiteralPath $f -Destination (Join-Path $stageDir $f) -Force
+          }
+
+          # Ship the modular config folder with the app (HELIX TUI standard).
+          if (Test-Path -LiteralPath (Join-Path $PWD 'config')) {
+            Copy-Item -LiteralPath (Join-Path $PWD 'config') -Destination $stageDir -Recurse -Force
+          }
+
+          # Copy only PowerShell script/module files from src/
+          $srcRoot = (Resolve-Path -LiteralPath 'src').Path
+          $scriptFiles = Get-ChildItem -LiteralPath $srcRoot -Recurse -File | Where-Object {
+            $_.Extension -in @('.ps1', '.psm1', '.psd1')
+          }
+          foreach ($sf in $scriptFiles) {
+            $rel = $sf.FullName.Substring($srcRoot.Length).TrimStart('\')
+            $dest = Join-Path (Join-Path $stageDir 'src') $rel
+            $destDir = Split-Path -Parent $dest
+            if (-not (Test-Path -LiteralPath $destDir)) {
+              $null = New-Item -ItemType Directory -Path $destDir -Force
+            }
+            Copy-Item -LiteralPath $sf.FullName -Destination $dest -Force
+          }
+
+          # Strict hygiene gate: fail if ANY .md file or unexpected artifact entered staging
+          $mdFiles = @(Get-ChildItem -LiteralPath $stageDir -Recurse -File -Filter '*.md')
+          if ($mdFiles.Count -gt 0) {
+            throw "Release staging hygiene failed: found $($mdFiles.Count) markdown file(s)."
+          }
+
+          Write-Host 'Staged release contents:' -ForegroundColor Cyan
+          Get-ChildItem -LiteralPath $stageDir -Recurse -File | ForEach-Object {
+            Write-Host ('  ' + $_.FullName.Substring($stageDir.Length).TrimStart('\'))
+          }
+
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
+          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $pkgName.zip" | Set-Content -LiteralPath $sumPath -Encoding ascii
+
+      - name: Upload packaged zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-pkg
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  attach:
+    name: Attach Windows assets and fill windows slot
+    needs: [check, package]
+    if: always() && needs.check.outputs.need_package == 'true' && needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packaged zip and verify target release (attach-only)
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+        run: |
+          set -uo pipefail
+          mkdir -p all-artifacts
+          gh run download "${{ github.run_id }}" -R "${{ github.repository }}" -D all-artifacts -p 'windows-pkg' \
+            || echo "::warning::no windows-pkg artifact (package leg may have capacity-cancelled)"
+          find all-artifacts -type f | sort || true
+          if ! gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "::error::release $TAG is not published — attach-only: refusing to create a packaging-only release."
+            exit 1
+          fi
+          gh release view "$TAG" -R "${{ github.repository }}" --json body --jq .body > current-notes.md
+          echo "target release $TAG verified (attach-only)."
+
+      - name: Attach Windows assets and recompute SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+        run: |
+          set -euo pipefail
+          FILES=$(find all-artifacts -name '*.zip' | sort)
+          echo "built files:"; echo "$FILES"
+          if [ -n "$FILES" ]; then
+            mkdir -p existing-assets
+            gh release download "$TAG" -R "${{ github.repository }}" -D existing-assets --clobber || true
+            rm -f existing-assets/SHA256SUMS.txt
+            find all-artifacts -name '*.zip' -exec cp -v {} existing-assets/ \;
+            (cd existing-assets && sha256sum ./* > ../SHA256SUMS.txt)
+            cat SHA256SUMS.txt
+            # shellcheck disable=SC2046
+            gh release upload "$TAG" $FILES SHA256SUMS.txt -R "${{ github.repository }}" --clobber
+          fi
+
+      - name: Fill windows notes slot and publish notes
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+          MANUAL_CMD: '__MANUAL_CMD__'
+        run: |
+          set -uo pipefail
+          ASSETS_AFTER=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets --jq '.assets[].name')
+          ATTACHED=$(echo "$ASSETS_AFTER" | grep -E -- '-win\.zip$' | sort | paste -sd ',' - || true)
+          SLOT_NAME="windows-x64" HEADING='## 🪟 Windows builds' ARCH_LABEL="x64" \
+          ATTACHED_CSV="$ATTACHED" MANUAL_CMD="$MANUAL_CMD" \
+          python3 - <<'PYEOF'
+          import os, re, sys
+          slot = os.environ['SLOT_NAME']
+          heading = os.environ['HEADING']
+          arch = os.environ['ARCH_LABEL']
+          attached = [a for a in os.environ.get('ATTACHED_CSV', '').split(',') if a]
+          manual = os.environ.get('MANUAL_CMD', '')
+          start_marker = f'<!-- slot:{slot} -->'
+          end_marker = f'<!-- /slot:{slot} -->'
+          lines = open('current-notes.md', encoding='utf-8').read().splitlines()
+          if attached:
+              gen = [f"**{arch}**: `{attached[0]}`"] if len(attached) == 1 else \
+                    [f'**{arch}**'] + [f'- `.zip`: `{f}`' for f in attached]
+          else:
+              gen = [f'**{arch}**: Build from source: `{manual}`']
+          def fail(msg):
+              print(f'::error::{msg} — aborting slot fill without editing notes')
+              sys.exit(1)
+          try:
+              h = lines.index(heading)
+          except ValueError:
+              fail(f'platform heading {heading!r} not found')
+          end = len(lines)
+          for j in range(h + 1, len(lines)):
+              if lines[j].startswith('## '):
+                  end = j
+                  break
+          def own_arch(line):
+              if line.startswith(f'**{arch}**:'):
+                  return True
+              if line.strip() == f'**{arch}**':
+                  return True
+              m = re.match(r'^- `(\.[^`]+)`: `([^`]+)`', line)
+              if m:
+                  return m.group(2).endswith('-win.zip')
+              m = re.match(r'^- `([^`]+)`', line)
+              return bool(m and m.group(1).endswith('-win.zip'))
+          out = lines[:h + 1]
+          i = h + 1
+          filled = False
+          while i < end:
+              line = lines[i]
+              if line.strip() == start_marker:
+                  if filled:
+                      fail(f'duplicate {slot} slot')
+                  out.extend(gen)
+                  filled = True
+                  i += 1
+                  while i < end and lines[i].strip() != end_marker:
+                      i += 1
+                  if i >= end:
+                      fail(f'unterminated {slot} slot (missing {end_marker})')
+                  i += 1
+                  continue
+              if (not filled) and own_arch(line):
+                  out.extend(gen)
+                  filled = True
+                  while i < end and own_arch(lines[i]):
+                      i += 1
+                  continue
+              out.append(line)
+              i += 1
+          if not filled:
+              fail(f'no {slot} slot found (expected {start_marker} block or filled arch lines)')
+          out.extend(lines[end:])
+          open('updated-notes.md', 'w', encoding='utf-8').write('\n'.join(out).rstrip() + '\n')
+          PYEOF
+          mv updated-notes.md current-notes.md
+          gh release edit "$TAG" -R "${{ github.repository }}" --notes-file current-notes.md
+          echo "release notes published (windows slot fill applied)."
+
+  report:
+    name: Report genuine packaging failures (one issue per run)
+    needs: [check, package, attach]
+    if: always() && needs.check.outputs.need_package == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout lab issue template (canonical format in helix-test-lab)
+        if: always()
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: main
+          path: lab-templates
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Final SHA256SUMS recompute and notes slot sweep (attach consistency)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG: ${{ needs.package.outputs.tag || needs.check.outputs.tag }}
+          MANUAL_CMD: '__MANUAL_CMD__'
+        run: |
+          set -uo pipefail
+          mkdir -p final-assets
+          gh release download "$TAG" -R "${{ github.repository }}" -D final-assets --clobber || true
+          rm -f final-assets/SHA256SUMS.txt
+          if ls final-assets/* >/dev/null 2>&1; then
+            (cd final-assets && sha256sum ./* > ../SHA256SUMS.txt)
+            gh release upload "$TAG" SHA256SUMS.txt -R "${{ github.repository }}" --clobber || echo "::warning::final SHA256SUMS upload failed"
+          fi
+          gh release view "$TAG" -R "${{ github.repository }}" --json body --jq .body > current-notes.md
+          ATTACHED=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets --jq '.assets[].name' | grep -E -- '-win\.zip$' | sort | paste -sd ',' - || true)
+          SLOT_NAME="windows-x64" HEADING='## 🪟 Windows builds' ARCH_LABEL="x64" \
+          ATTACHED_CSV="$ATTACHED" MANUAL_CMD="$MANUAL_CMD" \
+          python3 - <<'PYEOF' || echo "::warning::report slot sweep could not fill (slot left as-is)"
+          import os, re, sys
+          slot = os.environ['SLOT_NAME']
+          heading = os.environ['HEADING']
+          arch = os.environ['ARCH_LABEL']
+          attached = [a for a in os.environ.get('ATTACHED_CSV', '').split(',') if a]
+          manual = os.environ.get('MANUAL_CMD', '')
+          start_marker = f'<!-- slot:{slot} -->'
+          end_marker = f'<!-- /slot:{slot} -->'
+          lines = open('current-notes.md', encoding='utf-8').read().splitlines()
+          if attached:
+              gen = [f"**{arch}**: `{attached[0]}`"] if len(attached) == 1 else \
+                    [f'**{arch}**'] + [f'- `.zip`: `{f}`' for f in attached]
+          else:
+              gen = [f'**{arch}**: Build from source: `{manual}`']
+          def fail(msg):
+              print(f'::error::{msg} — aborting slot sweep without editing notes')
+              sys.exit(1)
+          try:
+              h = lines.index(heading)
+          except ValueError:
+              fail(f'platform heading {heading!r} not found')
+          end = len(lines)
+          for j in range(h + 1, len(lines)):
+              if lines[j].startswith('## '):
+                  end = j
+                  break
+          def own_arch(line):
+              if line.startswith(f'**{arch}**:'):
+                  return True
+              if line.strip() == f'**{arch}**':
+                  return True
+              m = re.match(r'^- `(\.[^`]+)`: `([^`]+)`', line)
+              if m:
+                  return m.group(2).endswith('-win.zip')
+              m = re.match(r'^- `([^`]+)`', line)
+              return bool(m and m.group(1).endswith('-win.zip'))
+          out = lines[:h + 1]
+          i = h + 1
+          filled = False
+          while i < end:
+              line = lines[i]
+              if line.strip() == start_marker:
+                  if filled:
+                      fail(f'duplicate {slot} slot')
+                  out.extend(gen)
+                  filled = True
+                  i += 1
+                  while i < end and lines[i].strip() != end_marker:
+                      i += 1
+                  if i >= end:
+                      fail(f'unterminated {slot} slot (missing {end_marker})')
+                  i += 1
+                  continue
+              if (not filled) and own_arch(line):
+                  out.extend(gen)
+                  filled = True
+                  while i < end and own_arch(lines[i]):
+                      i += 1
+                  continue
+              out.append(line)
+              i += 1
+          if not filled:
+              fail(f'no {slot} slot found (expected {start_marker} block or filled arch lines)')
+          out.extend(lines[end:])
+          open('updated-notes.md', 'w', encoding='utf-8').write('\n'.join(out).rstrip() + '\n')
+          PYEOF
+          if [ -f updated-notes.md ]; then
+            mv updated-notes.md current-notes.md
+            gh release edit "$TAG" -R "${{ github.repository }}" --notes-file current-notes.md \
+              || echo "::warning::report slot sweep notes publish failed"
+          fi
+      - name: Open one issue on genuine leg failures (per run, failed parts only)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG: ${{ needs.package.outputs.tag || needs.check.outputs.tag }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          jobs_json=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100")
+          genuine=$(printf '%s' "$jobs_json" | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          names=[j['name'] for j in d['jobs'] if j.get('conclusion')=='failure' and len(j.get('steps') or [])>0]
+          print('\n'.join('- ' + n + ' (failure)' for n in names))
+          ")
+          if [ -z "$genuine" ]; then
+            echo "No genuine leg failures (capacity/startup skips only) — no issue opened."
+            exit 0
+          fi
+          existing=$(gh issue list -R "${{ github.repository }}" --state open --search "\"Packaging build failed for $TAG\" in:title" --json number --jq 'length')
+          if [ "${existing:-0}" != "0" ]; then
+            echo "An open failure issue for $TAG already exists — not duplicating."
+            exit 0
+          fi
+          GENUINE="$genuine" python3 - <<'PYEOF'
+          import os
+          tag = os.environ['TAG']
+          tpl = open('lab-templates/templates/release-failure-issue.md', encoding='utf-8').read()
+          body = tpl.replace('{{TAG}}', tag).replace('{{RUN_URL}}', os.environ['RUN_URL'])
+          body = body.replace('{{FAILED_LINES}}', os.environ.get('GENUINE', ''))
+          open('.release-failure.md', 'w', encoding='utf-8').write(body)
+          PYEOF
+          gh issue create -R "${{ github.repository }}" \
+            --title "⚠️ [release] Packaging build failed for $TAG" \
+            --body-file .release-failure.md \
+            --label release
