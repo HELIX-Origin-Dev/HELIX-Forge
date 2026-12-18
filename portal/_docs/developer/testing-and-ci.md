@@ -1,6 +1,6 @@
 ---
 title: "Testing & CI"
-description: "Running the same gate locally against a clone — Windows + Linux locally, all three OSes in CI."
+description: "Running the same gate locally against a clone — Windows + Linux validation in CI and locally."
 slug: "developer/testing-and-ci"
 category: "Developer"
 weight: 4
@@ -11,12 +11,12 @@ executors:
 | Leg | Where | When |
 |---|---|---|
 | Host OS | the dev machine, against the local clone | every test run |
-| All three OSes | GitHub-hosted runners via `test-matrix.yml` | on push / dispatch |
+| Windows + Linux | GitHub-hosted runners via `test-matrix.yml` | on push / dispatch |
 
-Windows, Ubuntu and macOS legs all run in CI. The macOS leg is the one
-nothing local can replace (macOS may only be virtualized on Apple
-hardware); the Ubuntu leg is a real Linux kernel on a real filesystem,
-which is what filesystem-semantics bugs need.
+Windows and Ubuntu legs run in CI for quality validation. Hosted macOS
+runners are not consumed by the test gate (packaging runs in release
+workflows where applicable); the Ubuntu leg is a real Linux kernel on a
+real filesystem, which is what filesystem-semantics bugs need.
 
 The former local Linux VM leg (QEMU via xplat-lab) is **retired** from
 the gate: hosted Ubuntu runners provide the same Linux ground truth
@@ -40,11 +40,9 @@ node ../helix-test-lab/scripts/gate.mjs --profile node --root .
 
 - **Speed:** the local loop is seconds to minutes; a CI matrix
   round-trip is not. The local leg keeps the tight loop honest.
-- **Reality:** CI legs test against real kernels/filesystems on each
-  OS — path semantics, byte-level filename limits, XDG layout. A
+- **Reality:** CI legs test against real kernels/filesystems on Windows and
+  Linux — path semantics, byte-level filename limits, XDG layout. A
   green run on one OS is never enough.
-- **Licensing:** macOS may only be virtualized on Apple hardware, so
-  genuine macOS runs happen on GitHub's runners.
 - **Secrets stay local:** lanes that need live account credentials
   (e.g. nh-reader's CDP authenticated/pin suites) run only from the
   user's own clone against the local auth env file. They are never
@@ -54,8 +52,8 @@ node ../helix-test-lab/scripts/gate.mjs --profile node --root .
 
 > **Every test run includes the platform legs.** A single-OS green run
 > never closes a section or lands in the docs as "passing" — the
-> tri-platform matrix is the gate, and the local leg is its fast
-> preview, not a substitute.
+> cross-platform CI matrix (Windows and Linux) is the gate, and the local
+> leg is its fast preview, not a substitute.
 
 That rule lives in the org's `AGENTS.md`/`HANDOFF.md`; this repository
 is its enforcement point in CI.
@@ -65,7 +63,7 @@ is its enforcement point in CI.
 ```mermaid
 flowchart TD
     Push["Push / PR / dispatch"] --> Matrix["test-matrix.yml<br/>(reusable, in lab)"]
-    Matrix --> Legs["OS legs: windows · ubuntu · macos"]
+    Matrix --> Legs["OS legs: windows · ubuntu"]
     Legs --> Checkout["Checkout target + lab<br/>(sibling paths)"]
     Checkout --> Global["Global suite<br/>(org standards)"]
     Checkout --> Suite["Profile suite<br/>(electron / powershell / node)"]

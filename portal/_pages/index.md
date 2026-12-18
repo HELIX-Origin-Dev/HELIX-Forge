@@ -1,6 +1,6 @@
 ---
 title: "HELIX Test Lab Documentation"
-description: "Documentation for HELIX Test Lab — the org's reusable cross-platform test gate (Windows/macOS/Linux), gate profiles, global standards suite, and secrets model."
+description: "Documentation for HELIX Test Lab — the org's reusable cross-platform test gate (Windows and Linux), gate profiles, global standards suite, and secrets model."
 permalink: /
 layout: docs
 book: docs
@@ -8,7 +8,7 @@ modal: false
 hero:
   eyebrow: HELIX Origin • Documentation
   title: "HELIX Test Lab"
-  lead: "HELIX Test Lab is the org's reusable cross-platform test gate: one gate definition (profiles.json + the gate runner) executed identically in CI on Windows, macOS, and Linux and locally against any clone."
+  lead: "HELIX Test Lab is the org's reusable cross-platform test gate: one gate definition (profiles.json + the gate runner) executed identically in CI on Windows and Linux and locally against any clone."
   actions:
     - label: "Getting Started"
       url: /developer/getting-started/
@@ -25,6 +25,16 @@ hero:
   </picture>
 </p>
 
-**HELIX Test Lab** is HELIX Origin's own internal test infrastructure: the test gate every HELIX Origin repository runs through. It exists for the org's own repos and workflows and is primarily for org-internal use; the project is **excluded from the org hub catalog** by design, and this site is its own documentation surface. App repos carry no test logic of their own — each ships a thin `ci.yml` naming a gate profile, and the lab executes it on all three desktop operating systems plus a global org-standards suite (file conventions, secret scans, platform discipline, workflow validity).
+**HELIX Test Lab** is HELIX Origin's own internal test infrastructure: the test gate every HELIX Origin repository runs through. It exists for the org's own repos and workflows and is primarily for org-internal use; the project is **excluded from the org hub catalog** by design, and this site is its own documentation surface. App repos carry no test logic of their own — each ships a thin `ci.yml` naming a gate profile, and the lab executes quality validation on Windows and Linux alongside a global org-standards suite (file conventions, secret scans, platform discipline, workflow validity), without consuming macOS runners or packaging anything.
 
-Start with [Getting Started](/developer/getting-started/) to run the gate ad-hoc or wire it into a repo. [Workflow Anatomy](/developer/architecture/) covers the reusable `test-matrix` workflow, its inputs, and how to extend the gate; [Secrets](/developer/secrets/) documents the org-wide secrets model. The repository README is the quick reference.
+```mermaid
+flowchart LR
+    Repo["Target Repo ci.yml"] --> Matrix["test-matrix.yml"]
+    Matrix --> Resolve["resolve-matrix.mjs<br/>(Windows / Linux)"]
+    Resolve --> Gate["gate.mjs"]
+    Gate --> Global["global-suite.mjs<br/>(org standards)"]
+    Gate --> Steps["Profile Steps<br/>(typecheck · lint · test · smoke)"]
+```
+
+- **User docs:** [Getting Started](/user/getting-started/) · [Running the Gate](/user/running-the-gate/)
+- **Developer docs:** [Getting Started](/developer/getting-started/) · [Architecture](/developer/architecture/) · [Secrets](/developer/secrets/) · [Testing & CI](/developer/testing-and-ci/)

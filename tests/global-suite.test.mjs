@@ -306,6 +306,73 @@ describe('global suite', () => {
     assert.match(out, /queue gates\/priority order retired/);
   });
 
+  const capacitorAndroidPkg = JSON.stringify({
+    name: 'demo',
+    version: '1.0.0',
+    devDependencies: { electron: '^40.0.0', '@capacitor/android': '^9.0.0' },
+  });
+  const androidManifest = (extraAttr = '') => [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+    `    <application android:allowBackup="false" android:usesCleartextTraffic="false" ${extraAttr}>`,
+    '    </application>',
+    '</manifest>',
+    '',
+  ].join('\n');
+  const scanWorkflowAndroid = () => [
+    scanWorkflow(),
+    '  build-android:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - run: echo -android\\.apk$',
+    '  attach-android:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - run: echo "## 🤖 Android builds" android-apk',
+    '',
+  ].join('\n');
+  const releaseWorkflowAndroid = () => [
+    releaseWorkflow(),
+    '  build-android:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - run: echo "<!-- slot:android-apk --> ## 🤖 Android builds"',
+    '  attach-android:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - run: echo attach',
+    '',
+  ].join('\n');
+
+  it('passes an Electron + Capacitor Android repo with hardened manifest and APK workflow wiring', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': capacitorAndroidPkg,
+      'package-lock.json': '{}\n',
+      'scripts/build/android.mjs': 'console.log("ok");\n',
+      'android/app/src/main/AndroidManifest.xml': androidManifest(),
+      '.github/workflows/release-scan.yml': scanWorkflowAndroid(),
+      '.github/workflows/release.yml': releaseWorkflowAndroid(),
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails Capacitor Android repos enabling cleartext traffic or missing android build script', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': capacitorAndroidPkg,
+      'package-lock.json': '{}\n',
+      'android/app/src/main/AndroidManifest.xml': androidManifest('android:usesCleartextTraffic="true"'),
+      '.github/workflows/release-scan.yml': scanWorkflowAndroid(),
+      '.github/workflows/release.yml': releaseWorkflowAndroid(),
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /Capacitor Android projects must carry a build orchestrator script/);
+    assert.match(out, /cleartext traffic must stay disabled/);
+  });
+
   it('fails per-repo cleanup-runs workflows (lab owns the org sweep)', () => {
     const root = makeRepo({
       ...STANDARD,

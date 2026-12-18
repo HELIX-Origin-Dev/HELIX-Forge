@@ -5,7 +5,7 @@ slug: "developer/architecture"
 category: "Developer"
 weight: 2
 ---
-One reusable workflow, gate profiles, three operating systems.
+One reusable workflow, gate profiles, Windows and Linux (quality validation only — never packages or consumes macOS runners).
 
 ## Triggers
 
@@ -27,7 +27,6 @@ One reusable workflow, gate profiles, three operating systems.
 | `smoke_command` | `''` | Override for the powershell profile's smoke step |
 | `os_json` | `''` | Override the profile's OS legs, e.g. `["ubuntu-latest"]` |
 | `lab_ref` | `main` | Ref of this lab to check out for the gate runner |
-| `upload_artifacts` | `false` | Upload the gate's packaged distributables (`build/app/*.{dmg,deb,tar.gz,AppImage}`, `build/installer/release/*.exe`, `build/release/**`) — the `electron-package` profile's outputs, reused by release workflows by SHA |
 
 ## Profiles — the gate definition
 
@@ -38,15 +37,14 @@ logic of their own — their `ci.yml` names a profile.
 
 | Profile | Projects | Legs | Steps |
 |---|---|---|---|
-| `electron` | nh-reader, r34v-player (lz-launcher when its code lands) | windows + ubuntu + macos | install · Electron binary · global suite · typecheck · lint — validation only, for branch/PR pushes; never builds or packages |
-| `electron-package` | nh-reader, r34v-player | windows + ubuntu + macos | the full validation set · build · package · (Windows) NSIS + signed installer + signature verification — runs only when dispatched with a tag ref by the app's release workflow, or on manual `test-matrix` dispatch; pair with `upload_artifacts` |
-| `node` | xplat-lab, helix-test-lab itself | windows + ubuntu + macos | install · global suite · `npm test` |
-| `powershell` | windows-utility-manager, windows-cfa-manager, windows-mklink-tui | windows × (powershell 5.1, pwsh 7) | global suite · `tests/Run-Tests.ps1` · headless launcher smoke |
+| `electron` | NH Reader, R34V Player, LZ Launcher | windows + ubuntu | install · Electron binary · global suite · typecheck · lint — validation only, for branch/PR pushes; never builds or packages |
+| `node` | XPlat Lab, HELIX Test Lab | windows + ubuntu | install · global suite · `npm test` |
+| `powershell` | Windows Utility Manager, Windows CFA Manager, Windows MKLink TUI, Dynamic Drive Compaction Manager, HELIX Electron Build Manager | windows × (powershell 5.1, pwsh 7) | global suite · `tests/Run-Tests.ps1` · headless launcher smoke |
 | `none` | placeholder repos with no code yet | ubuntu | global suite (lenient) only |
 
 Step kinds: `cmd` (shell command in the target root), `global`
 (`scripts/global-suite.mjs`), `artifact` (packaged paths must exist),
-`powershell-smoke` (the repo's `Start-*.ps1 -List -Json`, or a caller
+`powershell-smoke` (`app.ps1 -List -Json`, or a caller
 `smoke_command`). Steps can be gated by OS/shell, by an env var's
 presence, or by a file's existence. Placeholders: `{root}`, `{lab}`,
 `{shell}`, `{os}`, `{hostPlatform}`, `{hostArch}`.

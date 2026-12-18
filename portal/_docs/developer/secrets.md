@@ -14,8 +14,8 @@ any repository.
 | Thing | Location | Tracked? |
 |---|---|---|
 | Secret **names** (documentation) | `helix-test-lab/.env.example` | yes |
-| Secret **values** | `D:\Projects\HELIX-Origin-Dev\.env` (org folder root) | **never** |
-| Key/certificate material | `D:\Projects\HELIX-Origin-Dev\certificates\certs\` | **never** |
+| Secret **values** | `<org-root>/.env` (untracked org folder root) | **never** |
+| Key/certificate material | `<org-root>/signing/certs/` (untracked org signing folder) | **never** |
 | Sync tool | `helix-test-lab/scripts/sync-org-secrets.mjs` | yes |
 
 The `.env` uses **path indirection** for file-backed material: keys like
@@ -34,6 +34,10 @@ purpose.
 | `WINDOWS_CERTIFICATE` | trimmed contents of file at `WINDOWS_CODESIGN_PFX_BASE64_PATH` (base64 PFX) |
 | `WINDOWS_CERTIFICATE_PASSWORD` | inline value (alias: `WINDOWS_CODESIGN_PFX_PASSWORD`) |
 | `WINDOWS_CODESIGN_CERT_THUMBPRINT` | inline value |
+| `ANDROID_KEYSTORE_BASE64` | inline base64 or file at `ANDROID_KEYSTORE_BASE64_PATH` (optional Android release keystore; APK builds unsigned when unset) |
+| `ANDROID_KEYSTORE_PASSWORD` | inline value (optional Android keystore storepass) |
+| `ANDROID_KEY_ALIAS` | inline value (optional Android signing key alias) |
+| `ANDROID_KEY_PASSWORD` | inline value (optional Android key password) |
 | `PAT_TOKEN` | inline value — cross-repo automation (non-public checkouts, dispatch) |
 | `CLOUDFLARE_TOKEN` | inline value — `*.helix-origin.club` DNS/CDN automation |
 

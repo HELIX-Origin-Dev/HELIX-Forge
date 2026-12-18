@@ -5,8 +5,8 @@ slug: "developer/getting-started"
 category: "Developer"
 weight: 1
 ---
-Two ways to run the gate. Both execute the same command on all three
-operating systems.
+Two ways to run the gate. Both execute the same validation command across
+the profile's target platforms (Windows and Linux).
 
 ## 1. Ad-hoc run against any repo (no setup)
 
@@ -16,7 +16,7 @@ GitHub → **helix-test-lab** → *Actions* → **test-matrix** → *Run workflo
 |---|---|---|
 | `repository` | `HELIX-Origin-Dev/nh-reader` | Any HELIX repo |
 | `ref` | `main`, a branch, tag or SHA | Defaults to `main` |
-| `test_command` | *(leave default)* | See [workflows](/developer/architecture/) |
+| `test_command` | *(leave default)* | See [Architecture](/developer/architecture/) |
 
 That is the "run the full platform matrix on this branch **now**" button —
 use it before releases, after platform-sensitive changes, or any time a
@@ -44,25 +44,24 @@ jobs:
     secrets: inherit
 ```
 
-Profiles by project: `electron` (nh-reader, r34v-player —
-validation on pushes) and `electron-package` (same apps, dispatched
-with the release tag by their release workflows to build/package),
-`node` (xplat-lab, helix-test-lab), `powershell` (the windows-*
-tools), `none` (placeholders with no code yet).
-See [workflows](/developer/architecture/).
+Profiles by project: `electron` (NH Reader, R34V Player, LZ Launcher —
+quality validation only; packaging happens in each app's own release
+workflows), `node` (XPlat Lab, HELIX Test Lab), `powershell` (the
+Windows TUI tools), `none` (placeholders with no code yet).
+See [Architecture](/developer/architecture/).
 
 ## What the gate runs
 
 Inside the target repository, on each matrix leg: the profile's steps
 from `profiles.json`, executed by `scripts/gate.mjs` — dependency
-install, the global suite (org standards), typecheck, lint, the test
-suite, build, packaging, and artifact verification, as applicable to
-the profile. The same command runs locally against a clone (see
-[local gate](/developer/testing-and-ci/)), so there is exactly one definition of
-"tests pass".
+install, the global suite (org standards), typecheck, lint, test
+suite, and headless smoke, as applicable to the profile. The same
+command runs locally against a clone (see
+[Testing & CI](/developer/testing-and-ci/)), so there is exactly one
+definition of "tests pass".
 
 One-off commands can override via the `test_command` input — see
-[workflows](/developer/architecture/).
+[Architecture](/developer/architecture/).
 
 ## Prerequisites
 
@@ -75,8 +74,8 @@ One-off commands can override via the `test_command` input — see
 ## Relationship to the local gate
 
 CI never *replaces* the local loop — it completes it. Locally, the gate
-runs against your clone on the host OS (see [local gate](/developer/testing-and-ci/));
-CI runs the whole tri-platform matrix where results are visible to
+runs against your clone on the host OS (see [Testing & CI](/developer/testing-and-ci/));
+CI runs the full Windows + Linux matrix where results are visible to
 everyone. One gate definition, two executors. Lanes that need live
 account credentials run only from your clone — they are never given
 hosted-runner secrets.

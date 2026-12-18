@@ -49,5 +49,5 @@ CRLF in YAML, non-ASCII script without BOM), not a product bug.
 ## The Standing Rule
 
 > **Every test run includes the platform legs.** A single-OS green run
-> never closes a section — the tri-platform matrix is the gate, and
-> the local leg is its fast preview, not a substitute.
+> never closes a section — the cross-platform CI matrix (Windows and Linux)
+> is the gate, and the local leg is its fast preview, not a substitute.

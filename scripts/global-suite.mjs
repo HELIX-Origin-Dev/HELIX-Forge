@@ -670,6 +670,45 @@ if (allDeps.electron) {
       }
     }
   }
+
+  // 7c. Standalone Capacitor Android validation (when @capacitor/android is configured)
+  const hasCapacitorAndroid = Boolean(allDeps['@capacitor/android']);
+  if (hasCapacitorAndroid) {
+    if (!exists('scripts/build/android.mjs')) {
+      fail('android', 'scripts/build/android.mjs: Capacitor Android projects must carry a build orchestrator script');
+    }
+    const manifestRel = 'android/app/src/main/AndroidManifest.xml';
+    if (!exists(manifestRel)) {
+      fail('android', manifestRel + ': Capacitor Android manifest is missing');
+    } else {
+      const mf = readText(manifestRel);
+      if (/android:usesCleartextTraffic\s*=\s*"true"/i.test(mf)) {
+        fail('security', manifestRel + ': cleartext traffic must stay disabled (android:usesCleartextTraffic="false")');
+      }
+      if (/android:allowBackup\s*=\s*"true"/i.test(mf)) {
+        fail('security', manifestRel + ': backup must stay disabled (android:allowBackup="false")');
+      }
+    }
+    if (exists(scanRel)) {
+      const scanText = readText(scanRel);
+      if (!scanText.includes('-android\\.apk$')) {
+        fail('workflows', scanRel + ': Capacitor Android apps must check for -android\\.apk$ assets');
+      }
+      for (const req of ['## 🤖 Android builds', 'android-apk', 'build-android:', 'attach-android:']) {
+        if (!scanText.includes(req)) {
+          fail('workflows', scanRel + ': missing Android backfill wiring (' + req + ')');
+        }
+      }
+    }
+    if (exists(relRel)) {
+      const relText = readText(relRel);
+      for (const req of ['<!-- slot:android-apk -->', '## 🤖 Android builds', 'build-android:', 'attach-android:']) {
+        if (!relText.includes(req)) {
+          fail('workflows', relRel + ': missing Android release wiring (' + req + ')');
+        }
+      }
+    }
+  }
 }
 // ── 8. Reusable-gate call sanity ──────────────────────────────────────────
 if (parseYaml && fs.existsSync(workflowsDir)) {
