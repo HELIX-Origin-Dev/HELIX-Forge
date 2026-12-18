@@ -2,34 +2,25 @@
 /**
  * Cross-project benchmark & behavioral stress harness for HELIX Origin repos.
  *
- * No app code lives in the lab: this runner inspects `--root <dir>`, discovers
- * applicable benchmarks (build/check timings, portal assembly + CSS checks,
- * split-installer cold/warm dry-run latency, PowerShell AST/import checks, and
- * domain micro-benchmarks), and reports metrics in human-readable or `--json`
- * form without mutating the target repo or user profile.
- *
  * Usage:
- *   node scripts/bench.mjs --root <dir> [--only a,b] [--list] [--json]
+ *   node tests/shared/modules/bench.mjs --root <dir> [--only a,b] [--list] [--json]
  */
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { hasFlag, parseArgVal, runTimed } from '../helpers/process.mjs';
+import { psCheckScriptPath } from '../utilities/paths.mjs';
+import { runInstallerSplitBench } from '../../electron/modules/installer.mjs';
+import { findPsLauncher } from '../../powershell/modules/smoke.mjs';
+import { resolvePowerShellExe } from '../../powershell/utilities/shell.mjs';
 
-const LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
-const argVal = (name, fallback = undefined) => {
-  const i = argv.indexOf(name);
-  return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
-};
-const has = (name) => argv.includes(name);
-
-const root = path.resolve(argVal('--root', process.cwd()));
-const only = argVal('--only', null)?.split(',').map((s) => s.trim()).filter(Boolean) ?? null;
-const listOnly = has('--list');
-const asJson = has('--json');
+const root = path.resolve(parseArgVal(argv, '--root', process.cwd()));
+const only = parseArgVal(argv, '--only', null)?.split(',').map((s) => s.trim()).filter(Boolean) ?? null;
+const listOnly = hasFlag(argv, '--list');
+const asJson = hasFlag(argv, '--json');
 
 if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
   console.error(`bench: target root is not a directory: ${root}`);
@@ -37,56 +28,6 @@ if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
 }
 
 const exists = (rel) => fs.existsSync(path.join(root, rel));
-
-function runTimed(cmd, args, options = {}) {
-  const start = performance.now();
-  const res = spawnSync(cmd, args, {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: options.timeout ?? 180_000,
-    maxBuffer: 16 * 1024 * 1024,
-    windowsHide: true,
-    env: options.env ?? process.env,
-  });
-  const ms = Math.round((performance.now() - start) * 100) / 100;
-  return { status: res.status ?? 1, stdout: res.stdout ?? '', stderr: res.stderr ?? '', ms, error: res.error };
-}
-
-function findInstallerExe() {
-  const relDir = path.join(root, 'build', 'installer', 'release');
-  if (!fs.existsSync(relDir)) return null;
-  const hit = fs.readdirSync(relDir).find((f) => /-setup(?:-arm64)?\.exe$/i.test(f));
-  return hit ? path.join(relDir, hit) : null;
-}
-
-function resolveMakensis() {
-  if (process.env.MAKENSIS && fs.existsSync(process.env.MAKENSIS)) {
-    return process.env.MAKENSIS;
-  }
-  const finder = process.platform === 'win32' ? 'where' : 'which';
-  const tool = process.platform === 'win32' ? 'makensis.exe' : 'makensis';
-  const onPath = spawnSync(finder, [tool], { encoding: 'utf8', windowsHide: true });
-  if (onPath.status === 0) {
-    const first = String(onPath.stdout ?? '')
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .find(Boolean);
-    if (first && fs.existsSync(first)) return first;
-  }
-  if (process.platform === 'win32') {
-    for (const dir of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)) {
-      const candidate = path.join(dir, 'NSIS', 'makensis.exe');
-      if (fs.existsSync(candidate)) return candidate;
-    }
-  }
-  return null;
-}
-
-function findPsLauncher() {
-  const entries = fs.readdirSync(root, { withFileTypes: true });
-  const hit = entries.find((e) => e.isFile() && (/^Start-.*\.ps1$/i.test(e.name) || e.name === 'app.ps1'));
-  return hit ? path.join(root, hit.name) : null;
-}
 
 function discoverBenches() {
   const benches = [];
@@ -98,7 +39,7 @@ function discoverBenches() {
       run: () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'helix-bench-portal-'));
         try {
-          const r = runTimed(process.execPath, [path.join(root, 'portal', 'scripts', 'build-pages.mjs'), tmp]);
+          const r = runTimed(process.execPath, [path.join(root, 'portal', 'scripts', 'build-pages.mjs'), tmp], { cwd: root });
           if (r.status !== 0) {
             return { ok: false, ms: r.ms, detail: (r.stderr || r.stdout).trim().slice(0, 240) };
           }
@@ -134,7 +75,7 @@ function discoverBenches() {
       id: 'typecheck',
       name: 'TypeScript check timing',
       run: () => {
-        const r = runTimed(process.execPath, [path.join(root, 'scripts', 'check', 'typecheck.mjs')]);
+        const r = runTimed(process.execPath, [path.join(root, 'scripts', 'check', 'typecheck.mjs')], { cwd: root });
         return {
           ok: r.status === 0,
           ms: r.ms,
@@ -149,7 +90,7 @@ function discoverBenches() {
       id: 'lint',
       name: 'ESLint check timing',
       run: () => {
-        const r = runTimed(process.execPath, [path.join(root, 'scripts', 'check', 'lint.mjs')]);
+        const r = runTimed(process.execPath, [path.join(root, 'scripts', 'check', 'lint.mjs')], { cwd: root });
         return {
           ok: r.status === 0,
           ms: r.ms,
@@ -191,7 +132,6 @@ function discoverBenches() {
             ...DEFAULT_FILTER_SETTINGS,
             excludedTags: [{ id: 999, type: 'tag', name: 'blocked' }],
           };
-          // 120 server pages × 25 items; 72% blocked so heavy backfill is exercised.
           const totalServerPages = 120;
           const serverPages = new Map();
           for (let p = 1; p <= totalServerPages; p++) {
@@ -275,72 +215,20 @@ function discoverBenches() {
     benches.push({
       id: 'installer-split',
       name: 'Split installer contract & cold/warm dry-run latency',
-      run: () => {
-        const makensisPath = resolveMakensis();
-        const dry = makensisPath
-          ? runTimed(process.execPath, [path.join(root, 'scripts', 'build', 'installer.mjs'), '--dry-run'], {
-              env: { ...process.env, MAKENSIS: makensisPath },
-            })
-          : { status: 0, ms: 0 };
-        const launcher = fs.readFileSync(path.join(root, 'src', 'installer', 'launcher', 'Launcher.cs'), 'utf8');
-        const mainCjs = fs.readFileSync(path.join(root, 'src', 'installer', 'main.cjs'), 'utf8');
-        const appJs = fs.readFileSync(path.join(root, 'src', 'installer', 'renderer', 'app.js'), 'utf8');
-        const contractOk =
-          launcher.includes('--extract-engine') &&
-          launcher.includes('runtime-') &&
-          mainCjs.includes('engine-status') &&
-          appJs.includes('updateWelcomePrep');
-
-        const exe = findInstallerExe();
-        if (!exe || process.platform !== 'win32') {
-          return {
-            ok: dry.status === 0 && contractOk,
-            ms: dry.ms,
-            metrics: { contractOk, installerBuilt: false },
-            detail: contractOk ? `dry-run OK (${dry.ms} ms); exe not built locally` : 'split-installer contract check failed',
-          };
-        }
-        const isoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'helix-bench-inst-'));
-        const isoLocal = path.join(isoRoot, 'local');
-        const isoRoaming = path.join(isoRoot, 'roaming');
-        fs.mkdirSync(isoLocal, { recursive: true });
-        fs.mkdirSync(isoRoaming, { recursive: true });
-        try {
-          const env = {
-            ...process.env,
-            LOCALAPPDATA: isoLocal,
-            APPDATA: isoRoaming,
-            HELIX_INSTALL_DRYRUN: '1',
-          };
-          const cold = runTimed(exe, ['/S'], { env, timeout: 420_000 });
-          const warm = runTimed(exe, ['/S'], { env, timeout: 120_000 });
-          const ok = dry.status === 0 && contractOk && cold.status === 0 && warm.status === 0;
-          const failInfo = ok
-            ? ''
-            : ` (dry=${dry.status}, contract=${contractOk}, cold=${cold.status}${cold.error ? `/${cold.error.code}` : ''}, warm=${warm.status}${warm.error ? `/${warm.error.code}` : ''})`;
-          return {
-            ok,
-            ms: Math.round((cold.ms + warm.ms) * 100) / 100,
-            metrics: { contractOk, coldMs: cold.ms, warmMs: warm.ms, speedupX: warm.ms > 0 ? Math.round((cold.ms / warm.ms) * 10) / 10 : null },
-            detail: `cold ${cold.ms} ms, warm ${warm.ms} ms${failInfo}`,
-          };
-        } finally {
-          fs.rmSync(isoRoot, { recursive: true, force: true });
-        }
-      },
+      run: () => runInstallerSplitBench(root),
     });
   }
 
-  const psLauncher = findPsLauncher();
+  const psLauncher = findPsLauncher(root);
   if (psLauncher) {
     benches.push({
       id: 'powershell-bench',
       name: 'PowerShell AST/import & headless launcher latency',
       run: () => {
-        const psHelper = path.join(LAB_ROOT, 'scripts', 'ps-check.ps1');
-        const exe = process.platform === 'win32' ? 'powershell' : 'pwsh';
-        const ast = runTimed(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psHelper, '-Root', root, '-Mode', 'Ast']);
-        const smoke = runTimed(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psLauncher, '-List', '-Json']);
+        const psHelper = psCheckScriptPath();
+        const exe = resolvePowerShellExe();
+        const ast = runTimed(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psHelper, '-Root', root, '-Mode', 'Ast'], { cwd: root });
+        const smoke = runTimed(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psLauncher, '-List', '-Json'], { cwd: root });
         const ok = ast.status === 0 && smoke.status === 0;
         return {
           ok,

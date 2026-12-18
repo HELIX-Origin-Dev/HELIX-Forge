@@ -1,51 +1,33 @@
 /**
- * Gate runner — executes a profile from `profiles.json` against a
+ * Gate runner — executes a profile from the modular framework profiles against a
  * target repository checkout. This is the single definition of
  * "tests pass" for the org: CI (test-matrix.yml) and local runs invoke
  * the same script with the same profile, so the legs cannot drift.
  *
- * Step kinds:
- *   cmd (default)     shell command, run in the target root
- *   global            scripts/global-suite.mjs against the target root
- *   artifact          every listed path must exist (packaged output)
- *   powershell-smoke  run the repo's single launcher (Start-*.ps1 or the generic app.ps1 entry) with -List -Json
- *
- * Placeholders in commands: {root} {lab} {shell} {os}; artifact paths
- * also support {hostPlatform} {hostArch} (matching the apps' packager
- * directory naming: win|mac|linux × x64|arm64).
- *
  * Usage:
- *   node scripts/gate.mjs --profile electron --root <dir> [--os <label>]
- *                         [--shell <name>] [--only a,b] [--list]
- *   node scripts/gate.mjs --custom-command "<cmd>" --root <dir> [--list]
- *
- * `--list` prints the resolved plan as JSON and executes nothing.
- * All non-skipped steps run even after a failure (full picture);
- * exit code is non-zero if any required step failed.
+ *   node tests/shared/core/gate.mjs --profile electron --root <dir> [--os <label>]
+ *                                    [--shell <name>] [--only a,b] [--list]
+ *   node tests/shared/core/gate.mjs --custom-command "<cmd>" --root <dir> [--list]
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { hasFlag, parseArgVal, runNodeScript } from '../helpers/process.mjs';
+import { LAB_ROOT, sharedDir } from '../utilities/paths.mjs';
+import { loadProfiles } from './profiles.mjs';
+import { resolvePowerShellSmokeCommand } from '../../powershell/modules/smoke.mjs';
 
-const LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
-const argVal = (name, fallback = undefined) => {
-  const i = argv.indexOf(name);
-  return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
-};
-const has = (name) => argv.includes(name);
-
-const profilesDoc = JSON.parse(fs.readFileSync(path.join(LAB_ROOT, 'profiles.json'), 'utf8'));
-const profileName = argVal('--profile', null);
-const customCommand = argVal('--custom-command', null);
-const root = path.resolve(argVal('--root', process.cwd()));
-const os = argVal('--os', null);
-const shellName = argVal('--shell', 'pwsh');
-const only = argVal('--only', null)?.split(',').map((s) => s.trim()).filter(Boolean) ?? null;
-const listOnly = has('--list');
-const noCdp = has('--no-cdp');
-const smokeCommand = argVal('--smoke-command', null);
+const profilesDoc = loadProfiles();
+const profileName = parseArgVal(argv, '--profile', null);
+const customCommand = parseArgVal(argv, '--custom-command', null);
+const root = path.resolve(parseArgVal(argv, '--root', process.cwd()));
+const os = parseArgVal(argv, '--os', null);
+const shellName = parseArgVal(argv, '--shell', 'pwsh');
+const only = parseArgVal(argv, '--only', null)?.split(',').map((s) => s.trim()).filter(Boolean) ?? null;
+const listOnly = hasFlag(argv, '--list');
+const noCdp = hasFlag(argv, '--no-cdp');
+const smokeCommand = parseArgVal(argv, '--smoke-command', null);
 
 if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
   console.error(`gate: target root is not a directory: ${root}`);
@@ -61,7 +43,7 @@ function ecosystemFor(profile) {
 function rawSteps() {
   if (customCommand) {
     return [
-      { id: 'global', name: 'Global suite (org standards)', kind: 'global' },
+      { id: 'audit', name: 'Repo audit (org standards)', kind: 'audit' },
       { id: 'custom', name: 'Custom gate command', command: customCommand },
     ];
   }
@@ -87,9 +69,6 @@ function skipReason(step) {
   if (step.gate === 'cdp' && noCdp) return 'cdp disabled (--no-cdp)';
   if (step.onlyOs && os && !step.onlyOs.includes(os)) return `not on ${os}`;
   if (step.onlyShells && !step.onlyShells.includes(shellName)) return `not for shell ${shellName}`;
-  // NOTE: onlyIfFile/whenEnv are evaluated at RUN time in the step loop
-  // below, not at plan time — producer/consumer step pairs (e.g.
-  // package -> installer) must see files earlier steps just created.
   return null;
 }
 
@@ -140,35 +119,16 @@ function runShell(command) {
   });
 }
 
-function runNodeScript(scriptAbs, extraArgs) {
-  return new Promise((resolve) => {
-    const child = spawn(
-      process.execPath,
-      [scriptAbs, ...extraArgs],
-      {
-        cwd: root,
-        stdio: 'inherit',
-        env: { ...process.env, TARGET_ROOT: root, LAB_ROOT },
-      }
-    );
-    child.on('error', (err) => {
-      console.error(`gate: failed to spawn node: ${err.message}`);
-      resolve(1);
-    });
-    child.on('close', (code) => resolve(code ?? 1));
-  });
-}
-
 const hostPlatform =
   process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
 const hostArch = process.arch === 'arm64' ? 'arm64' : 'x64';
 
 async function runStep(step) {
-  if (step.kind === 'global') {
+  if (step.kind === 'audit' || step.kind === 'global') {
     const eco = ecosystemFor(customCommand ? 'custom' : profileName);
     const extra = ['--root', root, '--ecosystem', eco];
     if (step.lenient) extra.push('--lenient');
-    return runNodeScript(path.join(LAB_ROOT, 'scripts', 'global-suite.mjs'), extra);
+    return runNodeScript(sharedDir('core', 'audit.mjs'), extra, root, { TARGET_ROOT: root, LAB_ROOT });
   }
   if (step.kind === 'artifact') {
     let code = 0;
@@ -187,20 +147,12 @@ async function runStep(step) {
     return code;
   }
   if (step.kind === 'powershell-smoke') {
-    if (smokeCommand) return runShell(fill(smokeCommand));
-    const rootFiles = fs.readdirSync(root);
-    const legacy = rootFiles.filter((f) => /^Start-.*\.ps1$/i.test(f)).sort();
-    const generic = rootFiles.filter((f) => /^app\.ps1$/i.test(f));
-    const launchers = [...legacy, ...generic];
-    if (launchers.length !== 1) {
-      console.error(
-        `  expected exactly one launcher (Start-*.ps1 or app.ps1), found ${launchers.length}: ${launchers.join(', ') || '(none)'}`
-      );
+    const resolvedSmoke = resolvePowerShellSmokeCommand(root, shellName, smokeCommand ? fill(smokeCommand) : null);
+    if (!resolvedSmoke.ok) {
+      console.error(`  ${resolvedSmoke.error}`);
       return 1;
     }
-    return runShell(
-      `${shellName} -NoProfile -ExecutionPolicy Bypass -File "${launchers[0]}" -List -Json`
-    );
+    return runShell(resolvedSmoke.command);
   }
   return runShell(step.command);
 }
@@ -215,7 +167,6 @@ for (const step of plan) {
     results.push({ id: step.id, status: 'skip' });
     continue;
   }
-  // Run-time conditions (files produced by earlier steps, env present now).
   const runtimeReason =
     step.onlyIfFile && !fs.existsSync(path.join(root, step.onlyIfFile))
       ? `missing ${step.onlyIfFile}`

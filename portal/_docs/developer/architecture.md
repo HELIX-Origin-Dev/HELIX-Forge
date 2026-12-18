@@ -22,7 +22,7 @@ One reusable workflow, gate profiles, Windows and Linux (quality validation only
 |---|---|---|
 | `repository` | *(required)* | Target repo, e.g. `HELIX-Origin-Dev/nh-reader` |
 | `ref` | `main` | Branch, tag or SHA to test |
-| `profile` | `electron` | Gate profile from `profiles.json` (below) |
+| `profile` | `electron` | Gate profile from `tests/{node,electron,powershell}/profiles/*.json` or `tests/shared/profiles/none.json` |
 | `test_command` | `''` | Compatibility override: one custom command instead of a profile |
 | `smoke_command` | `''` | Override for the powershell profile's smoke step |
 | `os_json` | `''` | Override the profile's OS legs, e.g. `["ubuntu-latest"]` |
@@ -30,36 +30,40 @@ One reusable workflow, gate profiles, Windows and Linux (quality validation only
 
 ## Profiles — the gate definition
 
-The gate itself lives in `profiles.json` next to `scripts/gate.mjs`.
+The gate itself lives in per-framework profile files under
+`tests/{node,electron,powershell}/profiles/*.json` and
+`tests/shared/profiles/none.json`, executed by `tests/shared/core/gate.mjs`
+(each framework also exposes its own runner entrypoint at
+`tests/{node,electron,powershell}/test.mjs` plus `tests/powershell/test.ps1`).
 A profile is the full, authoritative test definition for a project
 class: its matrix legs and its ordered steps. App repos carry no test
 logic of their own — their `ci.yml` names a profile.
 
 | Profile | Projects | Legs | Steps |
 |---|---|---|---|
-| `electron` | NH Reader, R34V Player, LZ Launcher | windows + ubuntu | install · Electron binary · global suite · typecheck · lint — validation only, for branch/PR pushes; never builds or packages |
+| `electron` | NH Reader, R34V Player, LZ Launcher | windows + ubuntu | install · Electron binary · global suite · typecheck · lint · build (`--no-package`) — validation only, for branch/PR pushes; never packages |
 | `node` | XPlat Lab, HELIX Test Lab | windows + ubuntu | install · global suite · `npm test` |
 | `powershell` | Windows Utility Manager, Windows CFA Manager, Windows MKLink TUI, Dynamic Drive Compaction Manager, HELIX Electron Build Manager | windows × (powershell 5.1, pwsh 7) | global suite · `tests/Run-Tests.ps1` · headless launcher smoke |
 | `none` | placeholder repos with no code yet | ubuntu | global suite (lenient) only |
 
-Step kinds: `cmd` (shell command in the target root), `global`
-(`scripts/global-suite.mjs`), `artifact` (packaged paths must exist),
-`powershell-smoke` (`app.ps1 -List -Json`, or a caller
+Step kinds: `cmd` (shell command in the target root), `audit`
+(`tests/shared/core/audit.mjs`), `artifact` (packaged paths must
+exist), `powershell-smoke` (`app.ps1 -List -Json`, or a caller
 `smoke_command`). Steps can be gated by OS/shell, by an env var's
 presence, or by a file's existence. Placeholders: `{root}`, `{lab}`,
 `{shell}`, `{os}`, `{hostPlatform}`, `{hostArch}`.
 
 The `setup` job resolves the profile into a matrix
-(`scripts/resolve-matrix.mjs`, `fail-fast: false` — differences
+(`tests/shared/core/matrix.mjs`, `fail-fast: false` — differences
 between platforms are exactly what the run is for). Each test job
 checks out the target and this lab side by side, installs the lab's
-own deps, and runs `node lab/scripts/gate.mjs --profile <p>`.
+own deps, and runs `node lab/tests/shared/core/gate.mjs --profile <p>`.
 
 Running the same gate locally against a clone is the same command:
 
 ```
-node ../helix-test-lab/scripts/gate.mjs --profile electron --root .
-node ../helix-test-lab/scripts/gate.mjs --profile electron --root . --list   # plan only
+node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root .
+node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root . --list   # plan only
 ```
 
 ## Tokens and checkout
@@ -84,9 +88,12 @@ pattern). The lab repository itself only ever holds `contents: read`.
 
 ## Extending
 
-- **New gate step**: add it to the profile in `profiles.json` (keep it
-  OS-neutral, or gate it by `os`/`shell`).
-- **New project class**: add a profile; callers stay one-liners.
+- **New gate step**: add it to the profile under
+  `tests/{framework}/profiles/<name>.json` (keep it OS-neutral, or gate it by
+  `os`/`shell`).
+- **New project class**: add a framework folder (`tests/<framework>/`) with
+  `test.<ext>` and `{config,core,helpers,modules,profiles,shared,utilities}/`,
+  keeping callers thin one-liners.
 - **One-off command**: use the `test_command` override instead of
   forking the workflow.
 - **Node version**: `lts/*` via `actions/setup-node` (never an

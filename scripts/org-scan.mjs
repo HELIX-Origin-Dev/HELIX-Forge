@@ -1,8 +1,8 @@
 /**
  * Org scan — scheduled global-suite sweep over every org project.
  *
- * For each project in scripts/org-projects.json: run the global suite
- * (scripts/global-suite.mjs --json) against its checkout, fold in the
+ * For each project in scripts/org-projects.json: run the repo audit
+ * (tests/shared/core/audit.mjs --json) against its checkout, fold in the
  * repo's GitHub security signals (CodeQL code-scanning alerts,
  * Dependabot alerts, secret-scanning alerts, recent workflow-run
  * failures) via the API, and when actionable findings exist, open (or
@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SUITE = path.join(LAB_ROOT, 'scripts', 'global-suite.mjs');
+const SUITE = path.join(LAB_ROOT, 'tests', 'shared', 'core', 'audit.mjs');
 const MARKER = '<!-- org-scan: helix-test-lab global suite -->';
 
 const args = process.argv.slice(2);
@@ -181,7 +181,7 @@ export function buildIssueBody(scan, isoDate) {
   out.push('## How to reproduce');
   out.push('');
   out.push('```bash');
-  out.push(`node scripts/global-suite.mjs --root <checkout of ${scan.entry.dir}>`);
+  out.push(`node tests/shared/core/audit.mjs --root <checkout of ${scan.entry.dir}>`);
   out.push('```');
   out.push('');
   out.push('## Remediation');

@@ -8,10 +8,13 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test tests/",
-    "gate": "node scripts/gate.mjs",
-    "global": "node scripts/global-suite.mjs",
-    "bench": "node scripts/bench.mjs"
+    "test": "node tests/node/test.mjs --self",
+    "test:node": "node tests/node/test.mjs",
+    "test:electron": "node tests/electron/test.mjs",
+    "test:powershell": "node tests/powershell/test.mjs",
+    "gate": "node tests/shared/core/gate.mjs",
+    "audit": "node tests/shared/core/audit.mjs",
+    "bench": "node tests/shared/modules/bench.mjs"
   },
   "license": "MIT",
   "devDependencies": {

@@ -6,16 +6,18 @@ category: "User"
 weight: 1
 ---
 
-The **HELIX Test Lab (HTL)** is the org's single test gate: one set of
-gate definitions (`profiles.json` + `scripts/gate.mjs`) executed the
-same way locally and in CI, so a green run means the same thing
-everywhere.
+The **HELIX Test Lab (HTL)** is the org's single test gate: per-framework
+profiles under `tests/{node,electron,powershell}/profiles/*.json` and
+`tests/shared/profiles/none.json` executed through
+`tests/shared/core/gate.mjs` (plus direct framework entrypoints under
+`tests/{node,electron,powershell}/test.mjs` and `test.ps1`) so a green
+run means the same thing everywhere.
 
 ## The Three Legs
 
 ```mermaid
 flowchart LR
-    Local["Local leg<br/>(your machine)"] --> Gate["gate.mjs<br/>(profile definitions)"]
+    Local["Local leg<br/>(your machine)"] --> Gate["tests/shared/core/gate.mjs<br/>(per-framework profiles)"]
     CI["CI legs<br/>(windows / ubuntu / macos runners)"] --> Gate
     Gate --> Suite["Project suites + smoke"]
     Gate --> Global["Org global suite<br/>(shared standards)"]

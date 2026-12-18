@@ -5,7 +5,7 @@ slug: "developer/testing-and-ci"
 category: "Developer"
 weight: 4
 ---
-One gate definition (`profiles.json` + `scripts/gate.mjs`), two
+One gate definition (per-framework profiles under `tests/{node,electron,powershell}/profiles/` + `tests/shared/profiles/none.json` alongside `tests/shared/core/gate.mjs`), two
 executors:
 
 | Leg | Where | When |
@@ -28,9 +28,15 @@ the Linux packaging layout end-to-end before the switch.
 Against any clone, with the lab checked out as a sibling:
 
 ```
-node ../helix-test-lab/scripts/gate.mjs --profile electron --root .
-node ../helix-test-lab/scripts/gate.mjs --profile powershell --root . --shell pwsh
-node ../helix-test-lab/scripts/gate.mjs --profile node --root .
+node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root .
+node ../helix-test-lab/tests/shared/core/gate.mjs --profile powershell --root . --shell pwsh
+node ../helix-test-lab/tests/shared/core/gate.mjs --profile node --root .
+
+# Direct framework runners:
+node ../helix-test-lab/tests/node/test.mjs --root .
+node ../helix-test-lab/tests/electron/test.mjs --root .
+node ../helix-test-lab/tests/powershell/test.mjs --root . --shell pwsh
+powershell -NoProfile -ExecutionPolicy Bypass -File ../helix-test-lab/tests/powershell/test.ps1 -Root .
 ```
 
 `--list` prints the resolved plan without executing anything.

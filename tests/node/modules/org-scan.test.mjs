@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildIssueBody, buildMermaid, summarizeAlerts } from '../scripts/org-scan.mjs';
+import { buildIssueBody, buildMermaid, summarizeAlerts } from '../../../scripts/org-scan.mjs';
 
 const fakeScan = {
   entry: { dir: 'demo-app', slug: 'HELIX-Origin-Dev/demo-app' },

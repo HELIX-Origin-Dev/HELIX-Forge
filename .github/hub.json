@@ -2,7 +2,7 @@
   "exclude": true,
   "display_name": "HELIX Test Lab",
   "abbreviation": "HTL",
-  "category": "Node Tools",
+  "category": "Developer Tools",
   "fallback_description": "HELIX Origin's own internal test infrastructure \u2014 the shared cross-platform test gate every org repo runs through (one gate definition executed identically on Windows, macOS, and Linux in CI and locally). Org-internal only: excluded from the org hub catalog by design.",
   "featured": false,
   "docs_title": "HELIX Test Lab Docs",

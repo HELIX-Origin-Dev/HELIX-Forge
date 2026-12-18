@@ -70,16 +70,17 @@ jobs:
     secrets: inherit
 ```
 
-The gate definition lives in `profiles.json` + `scripts/gate.mjs`:
-per-class profiles (`electron`, `electron-package`, `node`,
-`powershell`, `none`) own the full step list, and the same runner
-executes locally against a clone. For Electron apps the split is
-by trigger: branch/PR pushes run `electron` (validation only —
-install, global suite, typecheck, lint), while the release
-workflow dispatches `ci.yml` with the release tag as its ref,
-which runs `electron-package` (the full gate plus build, package,
-and the signed Windows installer) and uploads the artifacts the
-release publishes. App repos carry no test logic of their own.
+The gate definition lives in per-framework profiles under
+`tests/{node,electron,powershell}/profiles/*.json` and
+`tests/shared/profiles/none.json` alongside `tests/shared/core/gate.mjs`
+(each framework also exposes its own runner entrypoint at
+`tests/{node,electron,powershell}/test.mjs` plus `tests/powershell/test.ps1`):
+per-class profiles (`electron`, `node`, `powershell`, `none`) own the full
+step list, and the same runner executes locally against a clone. For Electron
+apps, branch/PR pushes run `electron` (validation only — install, global
+suite, typecheck, lint, build `--no-package`), while per-platform packaging
+lives in each app's publish-first release workflow. App repos carry no test
+logic of their own.
 
 ## Secrets
 

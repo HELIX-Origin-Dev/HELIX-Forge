@@ -22,9 +22,9 @@ import {
   sanitizeBranchSlug,
   validateDiffGuard,
   validateInputs,
-} from '../scripts/release-autofix.mjs';
+} from '../../../scripts/release-autofix.mjs';
 
-const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const PR_TEMPLATE = path.join(LAB, 'templates', 'release-autofix-pr.md');
 
 describe('release-autofix', () => {

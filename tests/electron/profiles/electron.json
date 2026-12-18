@@ -1,0 +1,43 @@
+{
+  "description": "Electron + Capacitor desktop/mobile apps (nh-reader, r34v-player, lz-launcher). Native-Node validation lanes only: install, global suite, typecheck, lint. This is the push/PR profile and deliberately does NOT build or package. Releases publish notes first in release.yml and build/attach per-platform assets (Windows, Linux, macOS, and Android APK when @capacitor/android is configured) via in-workflow jobs plus hourly release-scan.yml backfill. CDP boot/smoke lanes run on the dev host only.",
+  "defaultOs": [
+    "windows-latest",
+    "ubuntu-latest"
+  ],
+  "matrix": [
+    {
+      "os": "windows-latest"
+    },
+    {
+      "os": "ubuntu-latest"
+    }
+  ],
+  "steps": [
+    {
+      "id": "install",
+      "name": "Install dependencies",
+      "command": "npm ci",
+      "onlyIfFile": "package-lock.json"
+    },
+    {
+      "id": "electron",
+      "name": "Install Electron binary",
+      "command": "npx install-electron"
+    },
+    {
+      "id": "audit",
+      "name": "Repo audit (org standards)",
+      "kind": "audit"
+    },
+    {
+      "id": "typecheck",
+      "name": "Typecheck",
+      "command": "node scripts/check/typecheck.mjs"
+    },
+    {
+      "id": "lint",
+      "name": "Lint",
+      "command": "node scripts/check/lint.mjs"
+    }
+  ]
+}

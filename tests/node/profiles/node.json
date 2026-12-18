@@ -1,0 +1,33 @@
+{
+  "description": "Plain Node.js projects (xplat-lab, helix-test-lab itself). Windows + Linux legs only: the macOS leg was dropped alongside the electron profiles (hosted macOS runners proved unreliable; these lanes are platform-independent Node).",
+  "defaultOs": [
+    "windows-latest",
+    "ubuntu-latest"
+  ],
+  "matrix": [
+    {
+      "os": "windows-latest"
+    },
+    {
+      "os": "ubuntu-latest"
+    }
+  ],
+  "steps": [
+    {
+      "id": "install",
+      "name": "Install dependencies",
+      "command": "npm ci",
+      "onlyIfFile": "package-lock.json"
+    },
+    {
+      "id": "audit",
+      "name": "Repo audit (org standards)",
+      "kind": "audit"
+    },
+    {
+      "id": "test",
+      "name": "Test suite (npm test)",
+      "command": "npm test"
+    }
+  ]
+}

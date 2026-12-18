@@ -11,9 +11,9 @@ import {
   renderFailureIssue,
   sanitizeLogLine,
   selectGenuineFailedJobs,
-} from '../scripts/render-release-failure-issue.mjs';
+} from '../../../scripts/render-release-failure-issue.mjs';
 
-const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SCRIPT = path.join(LAB, 'scripts', 'render-release-failure-issue.mjs');
 const TEMPLATE = path.join(LAB, 'templates', 'release-failure-issue.md');
 

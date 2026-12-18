@@ -1,0 +1,6 @@
+{
+  "framework": "powershell",
+  "profile": "powershell",
+  "ecosystem": "powershell",
+  "shells": ["powershell", "pwsh"]
+}

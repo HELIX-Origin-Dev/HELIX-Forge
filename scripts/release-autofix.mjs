@@ -650,17 +650,17 @@ export function runRequiredChecks(repoDir, { labRoot = LAB_ROOT, customChecks = 
   const pkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')) : null;
   const allDeps = pkg ? { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) } : {};
 
-  // 1. Lab global suite (fail closed if missing)
-  const globalScript = path.join(labRoot, 'scripts', 'global-suite.mjs');
-  if (!fs.existsSync(globalScript)) {
-    checks.push({ name: 'Global suite', ok: false, ms: 0, note: 'missing global-suite.mjs' });
-    logChunks.push(`=== Global suite (FAIL, 0 ms) ===\nMissing required global suite script at ${globalScript}`);
+  // 1. Lab repo audit (fail closed if missing)
+  const auditScript = path.join(labRoot, 'tests', 'shared', 'core', 'audit.mjs');
+  if (!fs.existsSync(auditScript)) {
+    checks.push({ name: 'Repo audit', ok: false, ms: 0, note: 'missing audit.mjs' });
+    logChunks.push(`=== Repo audit (FAIL, 0 ms) ===\nMissing required audit script at ${auditScript}`);
     return { passed: false, checks, outputText: logChunks.join('\n').trim() };
   }
   {
     const eco = pkg ? 'node' : fs.readdirSync(repoDir).some((f) => f.endsWith('.ps1')) ? 'powershell' : 'none';
-    const r = runCmd(process.execPath, [globalScript, '--root', repoDir, '--ecosystem', eco], repoDir);
-    if (!pushCheckResult('Global suite', r)) {
+    const r = runCmd(process.execPath, [auditScript, '--root', repoDir, '--ecosystem', eco], repoDir);
+    if (!pushCheckResult('Repo audit', r)) {
       return { passed: false, checks, outputText: logChunks.join('\n').trim() };
     }
   }
@@ -740,7 +740,7 @@ export function runRequiredChecks(repoDir, { labRoot = LAB_ROOT, customChecks = 
   }
 
   // 10. Lab benchmark / stress verification (fail closed if --list breaks)
-  const benchScript = path.join(labRoot, 'scripts', 'bench.mjs');
+  const benchScript = path.join(labRoot, 'tests', 'shared', 'modules', 'bench.mjs');
   if (fs.existsSync(benchScript)) {
     const listRes = runCmd(process.execPath, [benchScript, '--root', repoDir, '--list'], repoDir);
     if (listRes.status !== 0) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { selectTargets } from '../scripts/cleanup-runs.mjs';
+import { selectTargets } from '../../../scripts/cleanup-runs.mjs';
 
 const run = (id, workflow_id, head_branch, status, conclusion, created_at) => ({
   id,

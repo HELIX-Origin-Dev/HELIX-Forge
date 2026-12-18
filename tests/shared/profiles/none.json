@@ -1,0 +1,19 @@
+{
+  "description": "Placeholder repos with no code yet (lz-launcher today). Global suite in lenient mode only, until a real profile applies.",
+  "defaultOs": [
+    "ubuntu-latest"
+  ],
+  "matrix": [
+    {
+      "os": "ubuntu-latest"
+    }
+  ],
+  "steps": [
+    {
+      "id": "audit",
+      "name": "Repo audit (lenient)",
+      "kind": "audit",
+      "lenient": true
+    }
+  ]
+}

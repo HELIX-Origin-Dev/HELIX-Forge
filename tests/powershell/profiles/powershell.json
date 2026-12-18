@@ -1,0 +1,33 @@
+{
+  "description": "PowerShell desktop tools (windows-utility-manager, windows-cfa-manager, windows-mklink-tui). Windows-only by design; both supported shells are exercised. Generic checks (AST parse, PS7-only operators, src/*.psm1 imports, BOM) live in the lab global suite; the suite step below runs each repo's own remaining repo-specific suites.",
+  "defaultOs": [
+    "windows-latest"
+  ],
+  "matrix": [
+    {
+      "os": "windows-latest",
+      "shell": "powershell"
+    },
+    {
+      "os": "windows-latest",
+      "shell": "pwsh"
+    }
+  ],
+  "steps": [
+    {
+      "id": "audit",
+      "name": "Repo audit (org standards)",
+      "kind": "audit"
+    },
+    {
+      "id": "suite",
+      "name": "PowerShell test suite",
+      "command": "{shell} -NoProfile -ExecutionPolicy Bypass -File tests/Run-Tests.ps1"
+    },
+    {
+      "id": "smoke",
+      "name": "Headless launcher smoke (-List -Json)",
+      "kind": "powershell-smoke"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "framework": "electron",
+  "profile": "electron",
+  "ecosystem": "node",
+  "dryRunEnv": "HELIX_INSTALL_DRYRUN"
+}

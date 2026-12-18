@@ -53,9 +53,11 @@ See [Architecture](/developer/architecture/).
 ## What the gate runs
 
 Inside the target repository, on each matrix leg: the profile's steps
-from `profiles.json`, executed by `scripts/gate.mjs` — dependency
-install, the global suite (org standards), typecheck, lint, test
-suite, and headless smoke, as applicable to the profile. The same
+from `tests/{node,electron,powershell}/profiles/*.json` or
+`tests/shared/profiles/none.json`, executed by `tests/shared/core/gate.mjs` —
+dependency install, the global suite (org standards), typecheck, lint, test
+suite (`tests/{node,electron,powershell}/test.mjs` / `test.ps1`), and
+headless smoke, as applicable to the profile. The same
 command runs locally against a clone (see
 [Testing & CI](/developer/testing-and-ci/)), so there is exactly one
 definition of "tests pass".

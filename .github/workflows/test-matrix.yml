@@ -2,10 +2,11 @@
 #
 # Called by every app repo (thin `uses:` trigger) or run ad-hoc here via
 # workflow_dispatch against any repo/ref. The gate definition lives in
-# profiles.json + scripts/gate.mjs in this repository: app repos carry
-# no test logic of their own, they name a profile. The local gate runs
-# the same gate script against a local checkout, so CI and local runs
-# cannot drift.
+# per-framework profiles under tests/{node,electron,powershell}/profiles/
+# and tests/shared/profiles/none.json alongside tests/shared/core/gate.mjs
+# in this repository: app repos carry no test logic of their own, they name
+# a profile. The local gate runs the same gate script against a local
+# checkout, so CI and local runs cannot drift.
 #
 # Quality testing ONLY: this workflow never packages and never consumes
 # packaging runners — assets are built by each app's standalone
@@ -31,7 +32,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
+        description: 'Gate profile from tests/{node,electron,powershell}/profiles/ or tests/shared/profiles/ (electron | node | powershell | none)'
         required: false
         type: string
         default: 'electron'
@@ -67,7 +68,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from profiles.json (electron | node | powershell | none)'
+        description: 'Gate profile from tests/{node,electron,powershell}/profiles/ or tests/shared/profiles/ (electron | node | powershell | none)'
         required: false
         type: string
         default: 'electron'
@@ -130,7 +131,7 @@ jobs:
           if [ -n "$GATE_OS_JSON" ]; then
             args="$args --os-json $GATE_OS_JSON"
           fi
-          matrix=$(node lab/scripts/resolve-matrix.mjs $args)
+          matrix=$(node lab/tests/shared/core/matrix.mjs $args)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   test:
@@ -198,10 +199,10 @@ jobs:
             args="$args --shell $MATRIX_SHELL"
           fi
           if [ -n "$GATE_TEST_COMMAND" ]; then
-            node lab/scripts/gate.mjs --custom-command "$GATE_TEST_COMMAND" --root "$GITHUB_WORKSPACE/target" --os "$MATRIX_OS"
+            node lab/tests/shared/core/gate.mjs --custom-command "$GATE_TEST_COMMAND" --root "$GITHUB_WORKSPACE/target" --os "$MATRIX_OS"
           elif [ -n "$GATE_SMOKE_COMMAND" ]; then
-            node lab/scripts/gate.mjs $args --smoke-command "$GATE_SMOKE_COMMAND"
+            node lab/tests/shared/core/gate.mjs $args --smoke-command "$GATE_SMOKE_COMMAND"
           else
-            node lab/scripts/gate.mjs $args
+            node lab/tests/shared/core/gate.mjs $args
           fi
 

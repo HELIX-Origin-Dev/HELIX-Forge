@@ -1,0 +1,5 @@
+{
+  "frameworks": ["node", "electron", "powershell"],
+  "defaultTimeoutMs": 180000,
+  "disallowMacOsRunners": true
+}

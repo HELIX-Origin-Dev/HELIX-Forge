@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 
-const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SUITE = path.join(LAB, 'scripts', 'global-suite.mjs');
+const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const SUITE = path.join(LAB, 'tests', 'shared', 'core', 'audit.mjs');
 
 function makeRepo(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-global-'));
@@ -35,7 +35,7 @@ const STANDARD = {
   '.gitattributes': '* text=auto eol=lf\n*.exe filter=lfs diff=lfs merge=lfs -text\n',
 };
 
-describe('global suite', () => {
+describe('repo audit', () => {
   it('lab ships the canonical release-failure issue template with placeholders', () => {
     const tplPath = path.join(LAB, 'templates', 'release-failure-issue.md');
     assert.ok(fs.existsSync(tplPath), 'templates/release-failure-issue.md missing');
@@ -529,20 +529,50 @@ describe('global suite', () => {
 
     const missing = makeRepo({
       ...STANDARD,
-      '.github/hub.json': JSON.stringify({ exclude: false, icon: '.github/branding/nope.png' }),
+      '.github/hub.json': JSON.stringify({ exclude: false, category: 'Developer Tools', icon: '.github/branding/nope.png' }),
     });
     const missingRun = runSuite(missing);
     assert.equal(missingRun.status, 1, missingRun.out);
     assert.match(missingRun.out, /hub\.json: icon source not found/);
+
+    const noCat = makeRepo({
+      ...STANDARD,
+      '.github/hub.json': JSON.stringify({ exclude: true, display_name: 'Demo' }),
+    });
+    const noCatRun = runSuite(noCat);
+    assert.equal(noCatRun.status, 1, noCatRun.out);
+    assert.match(noCatRun.out, /category.*is required and must be a non-empty string/);
+
+    const badTopic = makeRepo({
+      ...STANDARD,
+      '.github/hub.json': JSON.stringify({ exclude: false, category: 'Developer Tools', topics: ['helix-origin', 'helix-cat-node'] }),
+    });
+    const badTopicRun = runSuite(badTopic);
+    assert.equal(badTopicRun.status, 1, badTopicRun.out);
+    assert.match(badTopicRun.out, /retired category topic/);
+
+    const badHost = makeRepo({
+      ...STANDARD,
+      '.github/hub.json': JSON.stringify({ exclude: false, category: 'Developer Tools', host: 'example.com', path: 'no-slash' }),
+    });
+    const badHostRun = runSuite(badHost);
+    assert.equal(badHostRun.status, 1, badHostRun.out);
+    assert.match(badHostRun.out, /host.*must be a string ending in .*helix-origin\.club/);
+    assert.match(badHostRun.out, /path.*must be a string starting with .*\//);
   });
 
   it('passes a valid .github/hub.json with exclude and existing sources', () => {
     const root = makeRepo({
       ...STANDARD,
       '.github/hub.json': JSON.stringify({
+        $schema: 'https://health.helix-origin.club/hub.schema.json',
         exclude: true,
         display_name: 'Demo',
+        category: 'Developer Tools',
+        host: 'demo.helix-origin.club',
+        path: '/',
         icon: '.github/branding/icon.png',
+        topics: ['helix-origin', 'nodejs'],
       }),
       '.github/branding/icon.png': 'not-really-a-png',
     });
@@ -559,14 +589,14 @@ describe('global suite', () => {
     // CI gates the lab with lab/ and target/ as separate checkouts of
     // the same commit; the resolved-path exemption alone missed this
     // layout and failed every lab CI run on the runner's own spawns.
-    const gateSrc = fs.readFileSync(path.join(LAB, 'scripts', 'gate.mjs'), 'utf8');
+    const gateSrc = fs.readFileSync(path.join(LAB, 'tests', 'shared', 'core', 'gate.mjs'), 'utf8');
     const root = makeRepo({
       ...STANDARD,
       'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
       'package-lock.json': '{}\n',
       VERSION: '1.2.3\n',
       '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\non: [push]\n',
-      'scripts/gate.mjs': gateSrc,
+      'tests/shared/core/gate.mjs': gateSrc,
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 0, out);
@@ -574,14 +604,14 @@ describe('global suite', () => {
   });
 
   it('does not exempt a same-named script with altered content', () => {
-    const gateSrc = fs.readFileSync(path.join(LAB, 'scripts', 'gate.mjs'), 'utf8');
+    const gateSrc = fs.readFileSync(path.join(LAB, 'tests', 'shared', 'core', 'gate.mjs'), 'utf8');
     const root = makeRepo({
       ...STANDARD,
       'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
       'package-lock.json': '{}\n',
       VERSION: '1.2.3\n',
       '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\non: [push]\n',
-      'scripts/gate.mjs': gateSrc + '\n// altered copy\n',
+      'tests/shared/core/gate.mjs': gateSrc + '\n// altered copy\n',
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);

@@ -1,0 +1,6 @@
+{
+  "framework": "node",
+  "profile": "node",
+  "ecosystem": "node",
+  "unitModulesDir": "tests/node/modules"
+}

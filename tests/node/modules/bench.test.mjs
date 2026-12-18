@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 
-const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BENCH = path.join(LAB, 'scripts', 'bench.mjs');
+const LAB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const BENCH = path.join(LAB, 'tests', 'shared', 'modules', 'bench.mjs');
 
 describe('bench runner', () => {
   it('lists portal-build benchmark for the lab repository', () => {

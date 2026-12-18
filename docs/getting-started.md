@@ -39,20 +39,18 @@ jobs:
     secrets: inherit
 ```
 
-Profiles by project: `electron` (nh-reader, r34v-player —
-validation on pushes) and `electron-package` (same apps, dispatched
-with the release tag by their release workflows to build/package),
-`node` (xplat-lab, helix-test-lab), `powershell` (the windows-*
-tools), `none` (placeholders with no code yet).
-See [workflows](workflows.md).
+Profiles by project: `electron` (Electron desktop apps — validation on
+pushes), `node` (Node tooling), `powershell` (Windows PowerShell tools),
+and `none` (placeholders with no code yet). See [workflows](workflows.md).
 
 ## What the gate runs
 
 Inside the target repository, on each matrix leg: the profile's steps
-from `profiles.json`, executed by `scripts/gate.mjs` — dependency
-install, the global suite (org standards), typecheck, lint, the test
-suite, build, packaging, and artifact verification, as applicable to
-the profile. The same command runs locally against a clone (see
+from `tests/{node,electron,powershell}/profiles/*.json` or
+`tests/shared/profiles/none.json`, executed by `tests/shared/core/gate.mjs` —
+dependency install, the global suite (org standards), typecheck, lint,
+and the framework runner (`tests/{node,electron,powershell}/test.mjs` /
+`test.ps1`) + build checks, as applicable to the profile. The same command runs locally against a clone (see
 [local gate](local-gate.md)), so there is exactly one definition of
 "tests pass".
 

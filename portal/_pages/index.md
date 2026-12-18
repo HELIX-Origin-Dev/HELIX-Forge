@@ -8,7 +8,7 @@ modal: false
 hero:
   eyebrow: HELIX Origin • Documentation
   title: "HELIX Test Lab"
-  lead: "HELIX Test Lab is the org's reusable cross-platform test gate: one gate definition (profiles.json + the gate runner) executed identically in CI on Windows and Linux and locally against any clone."
+  lead: "HELIX Test Lab is the org's reusable cross-platform test gate: per-framework profiles and runners executed identically in CI on Windows and Linux and locally against any clone."
   actions:
     - label: "Getting Started"
       url: /developer/getting-started/
@@ -30,9 +30,9 @@ hero:
 ```mermaid
 flowchart LR
     Repo["Target Repo ci.yml"] --> Matrix["test-matrix.yml"]
-    Matrix --> Resolve["resolve-matrix.mjs<br/>(Windows / Linux)"]
+    Matrix --> Resolve["matrix.mjs<br/>(Windows / Linux)"]
     Resolve --> Gate["gate.mjs"]
-    Gate --> Global["global-suite.mjs<br/>(org standards)"]
+    Gate --> Audit["audit.mjs<br/>(org standards)"]
     Gate --> Steps["Profile Steps<br/>(typecheck · lint · test · smoke)"]
 ```
 
