@@ -490,6 +490,38 @@ if (hubCfg?.display_name && exists('portal/_config.yml')) {
   }
 }
 
+// ── 6e. In-app icon drift ─────────────────────────────────────────────────
+// Renderer copies of the brand mark (title-bar app-icon, public favicon/PWA
+// set) are byte-copies of branding-kit sources. They drift silently when a
+// kit is regenerated without re-copying (the LZ v0.8.3 title-bar bug), so
+// wired copies must match their kit sources exactly.
+{
+  const sameBytes = (a, b) =>
+    fs.readFileSync(path.join(root, a)).equals(fs.readFileSync(path.join(root, b)));
+  const driftPairs = [];
+  const iconSrc = typeof hubCfg?.icon === 'string' ? hubCfg.icon.replace(/^\.\//, '') : '';
+  if (iconSrc && exists(iconSrc) && exists('src/renderer/assets/app-icon.png')) {
+    driftPairs.push(['src/renderer/assets/app-icon.png', iconSrc]);
+  }
+  for (const name of [
+    'favicon-16x16.png',
+    'favicon-32x32.png',
+    'apple-touch-icon.png',
+    'android-chrome-192x192.png',
+    'android-chrome-512x512.png',
+    'maskable-icon-512x512.png',
+  ]) {
+    const copy = `src/renderer/public/${name}`;
+    const source = `.github/branding/icons/web/${name}`;
+    if (exists(copy) && exists(source)) driftPairs.push([copy, source]);
+  }
+  for (const [copy, source] of driftPairs) {
+    if (!sameBytes(copy, source)) {
+      fail('hub', `${copy} does not match branding source ${source} (stale in-app icon — re-copy from the kit)`);
+    }
+  }
+}
+
 // ── 6b. Credential filenames + CRLF advisory ──────────────────────────────
 for (const rel of walk(root)) {
   const base = path.basename(rel);
