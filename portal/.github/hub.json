@@ -1,5 +1,5 @@
 {
-  "exclude": false,
+  "exclude": true,
   "display_name": "My Project",
   "category": "Apps",
   "fallback_description": "What this project does.",

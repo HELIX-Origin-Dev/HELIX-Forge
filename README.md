@@ -13,10 +13,15 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8?style=plastic&amp;labelColor=090b12" alt="License: MIT" height="22" /></a>
 </p>
 
-The cross-platform **test gate** for HELIX Origin, as one place. This repo
-holds workflows and tooling only — **no app code ever lives here**; workflows
-fetch the target repository at run time, so the lab's visibility never
-dictates the apps' visibility.
+**HELIX Origin's own internal test infrastructure**: the shared
+cross-platform **test gate** every org repository runs through, in one
+place. It is built for HELIX Origin's own repos and workflows and is
+primarily for org-internal use — the repo remains public under MIT, but
+it is **excluded from the org hub catalog** (`"exclude": true` in
+`.github/hub.json`) by design. This repo holds workflows and tooling
+only — **no app code ever lives here**; workflows fetch the target
+repository at run time, so the lab's visibility never dictates the
+apps' visibility.
 
 ## Why it exists
 
