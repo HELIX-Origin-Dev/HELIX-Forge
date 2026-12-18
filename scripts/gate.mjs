@@ -8,7 +8,7 @@
  *   cmd (default)     shell command, run in the target root
  *   global            scripts/global-suite.mjs against the target root
  *   artifact          every listed path must exist (packaged output)
- *   powershell-smoke  run the repo's single Start-*.ps1 with -List -Json
+ *   powershell-smoke  run the repo's single launcher (Start-*.ps1 or the generic app.ps1 entry) with -List -Json
  *
  * Placeholders in commands: {root} {lab} {shell} {os}; artifact paths
  * also support {hostPlatform} {hostArch} (matching the apps' packager
@@ -188,13 +188,13 @@ async function runStep(step) {
   }
   if (step.kind === 'powershell-smoke') {
     if (smokeCommand) return runShell(fill(smokeCommand));
-    const launchers = fs
-      .readdirSync(root)
-      .filter((f) => /^Start-.*\.ps1$/i.test(f))
-      .sort();
+    const rootFiles = fs.readdirSync(root);
+    const legacy = rootFiles.filter((f) => /^Start-.*\.ps1$/i.test(f)).sort();
+    const generic = rootFiles.filter((f) => /^app\.ps1$/i.test(f));
+    const launchers = [...legacy, ...generic];
     if (launchers.length !== 1) {
       console.error(
-        `  expected exactly one Start-*.ps1 launcher, found ${launchers.length}: ${launchers.join(', ') || '(none)'}`
+        `  expected exactly one launcher (Start-*.ps1 or app.ps1), found ${launchers.length}: ${launchers.join(', ') || '(none)'}`
       );
       return 1;
     }
