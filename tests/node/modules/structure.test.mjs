@@ -42,7 +42,7 @@ describe('modular test framework structure', () => {
 
   it('loads merged framework profiles cleanly', () => {
     const { profiles } = loadProfiles();
-    assert.deepEqual(Object.keys(profiles).sort(), ['electron', 'node', 'none', 'powershell']);
+    assert.deepEqual(Object.keys(profiles).sort(), ['electron', 'node', 'none', 'powershell', 'tauri']);
   });
 
   it('supports per-framework entrypoint --list resolution', () => {

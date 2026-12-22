@@ -2,7 +2,7 @@
 #
 # Called by every app repo (thin `uses:` trigger) or run ad-hoc here via
 # workflow_dispatch against any repo/ref. The gate definition lives in
-# per-framework profiles under tests/{node,electron,powershell}/profiles/
+# per-framework profiles under tests/{node,electron,powershell,tauri}/profiles/
 # and tests/shared/profiles/none.json alongside tests/shared/core/gate.mjs
 # in this repository: app repos carry no test logic of their own, they name
 # a profile. The local gate runs the same gate script against a local
@@ -32,7 +32,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from tests/{node,electron,powershell}/profiles/ or tests/shared/profiles/ (electron | node | powershell | none)'
+        description: 'Gate profile from tests/{node,electron,powershell,tauri}/profiles/ or tests/shared/profiles/ (electron | node | powershell | tauri | none)'
         required: false
         type: string
         default: 'electron'
@@ -68,7 +68,7 @@ on:
         type: string
         default: 'main'
       profile:
-        description: 'Gate profile from tests/{node,electron,powershell}/profiles/ or tests/shared/profiles/ (electron | node | powershell | none)'
+        description: 'Gate profile from tests/{node,electron,powershell,tauri}/profiles/ or tests/shared/profiles/ (electron | node | powershell | tauri | none)'
         required: false
         type: string
         default: 'electron'

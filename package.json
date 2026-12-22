@@ -1,6 +1,6 @@
 {
   "name": "helix-test-lab",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Cross-platform test gate for HELIX Origin — reusable CI matrix, gate profiles, and the global suite. No app code lives here.",
   "type": "module",

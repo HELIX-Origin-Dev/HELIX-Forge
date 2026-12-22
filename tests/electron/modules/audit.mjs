@@ -3,7 +3,9 @@ import path from 'node:path';
 
 /**
  * Audit Electron platform adapter isolation, combined release/scan workflows,
- * and Capacitor Android hardening when Electron is declared in package.json.
+ * Capacitor Android hardening, and — for web-engine content apps — hidden-
+ * browser extraction with no site content APIs, ad-block services, or manual
+ * verification windows, when Electron is declared in package.json.
  */
 export function checkElectron(ctx) {
   const { root, exists, readText, walk, isCommentLine, pkg, fail } = ctx;
@@ -38,6 +40,68 @@ export function checkElectron(ctx) {
           fail('security', `${rel}:${index + 1}: weakened webPreferences (${weakHit[0]}) — renderers stay sandboxed with context isolation`);
         }
       });
+    }
+  }
+
+  // Web-engine content apps (endpoint catalogue and/or BrowserAPIEngine
+  // present): content comes from hidden-browser page extraction, never site
+  // content APIs, ad-block services, or manual verification windows. The
+  // AdShield service and manual Cloudflare-verify flows were retired
+  // org-wide in Phase 1 — extraction bypasses ad routes entirely, and
+  // challenges surface only as extraction errors with retry.
+  const webEngineApp = exists('API-CATALOGUE.md') || exists('src/main/services/browserApiEngine.ts');
+  if (webEngineApp) {
+    if (!exists('API-CATALOGUE.md')) {
+      fail('web-engine', 'API-CATALOGUE.md: web-engine content apps must carry an endpoint inventory (WEB / LOCAL / AUTH-SYNC / FALLBACK / REMOVED)');
+    }
+    const engineRel = 'src/main/services/browserApiEngine.ts';
+    if (!exists(engineRel)) {
+      fail('web-engine', engineRel + ': web-engine content apps must navigate real pages via BrowserAPIEngine');
+    } else {
+      const engineText = readText(engineRel);
+      if (!/loadPageData\s*\(/.test(engineText)) {
+        fail('web-engine', engineRel + ': must expose loadPageData() page navigation + extraction');
+      }
+      if (!/show:\s*false/.test(engineText)) {
+        fail('web-engine', engineRel + ': hidden browser window must stay hidden (show: false)');
+      }
+    }
+    if (allDeps['@ghostery/adblocker-electron']) {
+      fail('web-engine', 'package.json: @ghostery/adblocker-electron is retired — extraction bypasses ad routes, no blocklist service');
+    }
+    if (exists('src/main/services/adblocker.ts')) {
+      fail('web-engine', 'src/main/services/adblocker.ts: AdShield service retired — delete it (extraction needs no blocker)');
+    }
+    const retired = [
+      [/@ghostery\/adblocker/, '@ghostery/adblocker import retired — extraction bypasses ad routes, no blocklist service'],
+      [/\bAdShield\b|\badBlockEnabled\b|\bAdBlockStats\b|\bhardenWindowAgainstAds\b/, 'retired AdShield surface — own-UI extraction needs no blocker (setting/stats/IPC/UI all removed)'],
+      [/openCloudflareVerify|cf:verifyWindow|cloudflareRequired/, 'manual Cloudflare verify surface retired — challenges are extraction errors with retry only'],
+      [/_json\.php\b/, 'site *_json.php content API retired — taxonomy/catalog data comes from web extraction + local catalogue'],
+      [/requestJson\(\s*['`][^'`]*\/(?:galleries\/(?:popular|tagged)|search|tags\/|random)\b/, 'content API via requestJson retired — load the page via the web engine (requestJson is AUTH/SYNC only)'],
+    ];
+    if (fs.existsSync(path.join(root, 'src'))) {
+      for (const rel of walk(path.join(root, 'src'), 'src')) {
+        if (!/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(rel)) continue;
+        // Android bridge parity is a deferred native section (needs a device
+        // toolchain); desktop rules bind src/main + desktop renderer/shared.
+        if (rel === 'src/renderer/platform/capacitorBridge.ts') continue;
+        let text;
+        try {
+          text = readText(rel);
+        } catch {
+          continue;
+        }
+        text.split('\n').forEach((line, index) => {
+          if (isCommentLine(line) || /^\s*\/\*/.test(line)) return;
+          for (const [pattern, message] of retired) {
+            const hit = line.match(pattern);
+            if (hit) {
+              fail('web-engine', `${rel}:${index + 1}: ${message} (found: ${hit[0]})`);
+              break;
+            }
+          }
+        });
+      }
     }
   }
 

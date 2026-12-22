@@ -1,0 +1,6 @@
+{
+  "framework": "tauri",
+  "profile": "tauri",
+  "ecosystem": "node",
+  "unitModulesDir": "tests/tauri/modules"
+}

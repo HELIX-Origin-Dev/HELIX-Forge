@@ -256,6 +256,60 @@ describe('repo audit', () => {
     assert.equal(status, 0, out);
   });
 
+  const webEngineFiles = {
+    'API-CATALOGUE.md': '# catalogue\n',
+    'src/main/services/browserApiEngine.ts':
+      'export class BrowserAPIEngine { async loadPageData(url) { return []; } open() { return { show: false }; } }\n',
+  };
+
+  it('passes a compliant web-engine content app', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      '.github/workflows/release-scan.yml': scanWorkflow(),
+      '.github/workflows/release.yml': releaseWorkflow(),
+      ...webEngineFiles,
+      // Retired-endpoint mentions in comments, and the deferred Android
+      // bridge (parity is a later native section), must not fail desktop rules.
+      'src/main/services/notes.ts': '/** legacy *_json.php endpoints retired */\nexport {};\n',
+      'src/renderer/platform/capacitorBridge.ts': "export const endpoints = { tags: 'tags_json.php' };\n",
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails web-engine apps missing the endpoint catalogue', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      '.github/workflows/release-scan.yml': scanWorkflow(),
+      '.github/workflows/release.yml': releaseWorkflow(),
+      'src/main/services/browserApiEngine.ts': webEngineFiles['src/main/services/browserApiEngine.ts'],
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /API-CATALOGUE\.md: web-engine content apps must carry/);
+  });
+
+  it('fails web-engine apps carrying retired AdShield or *_json.php surfaces', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': electronPkg,
+      'package-lock.json': '{}\n',
+      '.github/workflows/release-scan.yml': scanWorkflow(),
+      '.github/workflows/release.yml': releaseWorkflow(),
+      ...webEngineFiles,
+      'src/main/services/client.ts':
+        'const enabled = settings.adBlockEnabled;\nconst url = "https://example.com/index_json.php";\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.match(out, /retired AdShield surface/);
+    assert.match(out, /\*_json\.php content API retired/);
+  });
+
   it('fails Electron repos missing the release scan backup workflow', () => {
     const root = makeRepo({
       ...STANDARD,

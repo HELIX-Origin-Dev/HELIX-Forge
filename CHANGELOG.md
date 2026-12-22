@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The version source is the repository-root `VERSION` file.
 
+## [0.6.0] - 2026-12-22
+
+### Added
+
+- **Tauri v2 gate profile (`tauri`):** new framework `tests/tauri/` with `profiles/tauri.json` (install, repo audit, frontend typecheck + build on Windows + Linux; validation only — never compiles Rust or packages), `config/defaults.json`, and `modules/audit.mjs` enforcing graduated `src-tauri` identity (real productName/version/identifier, app-named Cargo package, tauri v2), Tauri release workflows with no Electron remnants, and the native-webview rule (no CDP/debug-port surfaces; `cfg(target_os)` outside platform modules warns). Registered in `tests/shared/utilities/paths.mjs` (`FRAMEWORKS`), `gate.mjs` (ecosystem `node`), `audit.mjs`, and `test-matrix.yml` profile inputs.
+- **Tauri release template type (`templates/release/tauri/`):** publish-first `release.yml` + hourly `release-scan.yml` + `release-notes-template.md` generalized from LZ Launcher's realized workflows — per-platform Tauri CLI bundle legs (Windows NSIS+MSI, macOS DMG, Linux deb/AppImage/rpm, Android APK+AAB; x64 + arm64), stock Tauri installers only, version-free canonical asset names, per-arch slots, SHA256SUMS recompute, genuine-failure reporting.
+
+### Changed
+
+- **`electron/` release type is legacy:** the templates README now lists `electron/` as legacy and `tauri/` as the type for Taurifier rebuilds (LZ Launcher, NH Reader, R34V Player).
+
+### Removed
+
+- **`scripts/sync-org-secrets.mjs`:** deleted (no remaining references).
+
 ## [0.5.0] - 2026-12-18
 
 ### Added

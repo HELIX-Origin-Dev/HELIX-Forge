@@ -8,7 +8,8 @@ a repo's `.github/workflows/` and adapt the `REPLACE` blocks /
 
 | Type | Projects | Shape |
 | --- | --- | --- |
-| `electron/` | LZ Launcher, NH Reader, R34V Player | Publish-first notes + preset per-arch slots; per-platform build/attach jobs (attach-as-built); report sweep; hourly scan builds missing legs |
+| `electron/` | (legacy Electron apps) | Publish-first notes + preset per-arch slots; per-platform build/attach jobs (attach-as-built); report sweep; hourly scan builds missing legs |
+| `tauri/` | LZ Launcher, NH Reader, R34V Player (Taurifier rebuilds) | Publish-first notes + preset per-arch slots; per-platform Tauri CLI bundle jobs (Windows NSIS+MSI, macOS DMG, Linux deb/AppImage/rpm, Android APK+AAB; x64 + arm64) attach-as-built with version-free canonical asset names; report sweep; hourly scan builds missing legs |
 | `powershell/` | Windows MKLink TUI, Windows CFA Manager, Windows Utility Manager, Dynamic Drive Compaction Manager, HELIX Electron Build Manager | Publish-first notes + single `windows-x64` slot; verify (PS 5.1 + 7+) → package (zip) → attach + SHA256SUMS; report sweep + failure issue; hourly scan attaches a missing zip |
 | `no-asset/` | HELIX Standards, HELIX Test Lab, XPlat Lab | Publish-only org-format notes (no assets, no slots, no scan — nothing to backfill) |
 

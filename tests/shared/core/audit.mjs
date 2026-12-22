@@ -18,6 +18,7 @@ import { checkScripts } from '../modules/scripts.mjs';
 import { checkHub } from '../modules/hub.mjs';
 import { checkElectron } from '../../electron/modules/audit.mjs';
 import { checkPowerShell } from '../../powershell/modules/audit.mjs';
+import { checkTauri } from '../../tauri/modules/audit.mjs';
 
 const argv = process.argv.slice(2);
 const root = path.resolve(parseArgVal(argv, '--root', process.cwd()));
@@ -37,6 +38,7 @@ checkScripts(ctx);
 checkHub(ctx);
 checkElectron(ctx);
 checkPowerShell(ctx);
+checkTauri(ctx);
 
 const failures = ctx.results.filter((r) => r.level === 'fail');
 const warnings = ctx.results.filter((r) => r.level === 'warn');
