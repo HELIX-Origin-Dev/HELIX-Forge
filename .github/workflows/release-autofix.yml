@@ -111,6 +111,7 @@ jobs:
         working-directory: target
         env:
           npm_config_cache: ${{ github.workspace }}/.npm-cache
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
         run: |
           if [ -f package-lock.json ]; then
             npm ci

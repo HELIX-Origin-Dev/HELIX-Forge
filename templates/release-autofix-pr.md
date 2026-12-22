@@ -19,23 +19,18 @@
 
 {{GUARD_SUMMARY}}
 
-## 🗺️ Remediation & verification flow
+## 🗺️ Failure point & recovery path
 
 ```mermaid
 flowchart TD
-    A["Release failure issue #{{ISSUE_NUMBER}}<br/>({{TAG}})"] --> P["Pre-flight gates<br/>(budget · 15m cooldown · kill-switch)"]
-    P --> B["Inspect failed job logs<br/>(Attempt {{ATTEMPT}} / {{MAX_ATTEMPTS}})"]
-    B --> C{"Evidence-gated fix<br/>found?"}
-    C -->|"No / Gate blocked"| D["Comment on #{{ISSUE_NUMBER}}<br/>Manual fix required"]
-    C -->|"Yes"| S["Security, leak & blast-radius guard<br/>(protected paths · package.json · <=5 files / <=120 lines)"]
-    S -->|"Violation"| G["Auto-reject & revert<br/>Never push broken/unsafe code"]
-    S -->|"Clean"| E["Local verification gate<br/>(global · typecheck · lint · build · tests · bench)"]
-    E --> F{"Every check green +<br/>post-guard clean?"}
-    F -->|"No — breaks checks"| G
-    F -->|"Yes"| H["Stage allowlisted files &<br/>Open Draft PR (Auto-merge OFF)"]
-    H --> I{"Required CI & CodeQL<br/>checks pass on PR?"}
-    I -->|"No / Missing checks"| J["Auto-reject, close PR &<br/>delete branch · Comment #{{ISSUE_NUMBER}}"]
-    I -->|"Yes"| K["Promote Draft to Ready<br/>(Manual maintainer approval required)"]
+    F["📍 Failure point: issue #{{ISSUE_NUMBER}}<br/>failed packaging legs in {{TAG}} · release left intact"]
+    F --> A["Autofix attempt {{ATTEMPT}} / {{MAX_ATTEMPTS}}<br/>evidence-gated fix from the failed job logs<br/>(pre-flight: budget · cooldown · kill-switch)"]
+    A --> G{"Guard + local verification<br/>all green?"}
+    G -->|"No / no safe fix"| R["Auto-reject & revert<br/>comment on #{{ISSUE_NUMBER}} · manual fix required"]
+    G -->|"Yes"| P["Draft PR opened<br/>(auto-merge OFF)"]
+    P --> M{"Maintainer approves<br/>+ required CI green?"}
+    M -->|"Yes"| X["Merge manually → release-scan backfills<br/>only the missing legs for {{TAG}}"]
+    M -->|"No"| R
 ```
 
 ## 🔧 Root cause & changes applied

@@ -11,16 +11,9 @@
 | Published release | Left intact (notes-only publish already happened) |
 | Issue type | Genuine failures only — capacity/startup skips never open issues |
 
-## 🗺️ How this fits together
+## 🗺️ Where it failed
 
-```mermaid
-flowchart TD
-    A["Release published (notes + slots)"] --> B["Per-platform builds<br/>(Windows · Linux · macOS, parallel)"]
-    B --> C{"Any leg ran<br/>and failed?"}
-    C -->|"Yes — genuine"| D["This issue + manual-build slot notes"]
-    C -->|"No — capacity only"| E["No issue<br/>hourly scan retries missing assets"]
-    D --> F["Release stays live<br/>fix lands next run/scan"]
-```
+{{DIAGRAM}}
 
 ## 🔎 What failed
 

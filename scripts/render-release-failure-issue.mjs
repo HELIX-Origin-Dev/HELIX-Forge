@@ -155,6 +155,32 @@ export function formatFailedLines(failedJobs, mode = 'all') {
     .join('\n');
 }
 
+// Failure-point diagram generated from the actual failed jobs:
+// release published (intact) -> packaging legs -> failed legs ->
+// this issue (the failure point) -> retry path. Not a generic
+// workflow explainer.
+export function buildFailureDiagram(failedJobs, tagVal) {
+  const esc = (s) => String(s).replace(/["\r\n]+/g, ' ').replace(/</g, '&lt;');
+  const lines = [
+    '```mermaid',
+    'flowchart TD',
+    `    R["🚀 Release ${esc(tagVal)} published<br/>notes live · successful legs' assets attached · release left intact"]`,
+    '    R --> P["Packaging legs run in parallel"]',
+  ];
+  failedJobs.forEach((job, i) => {
+    const step = job.failedSteps.length > 0 ? job.failedSteps.join(', ') : 'unknown step';
+    lines.push(`    F${i + 1}["❌ ${esc(job.name)}<br/>failed step: ${esc(step)}"]`);
+    lines.push(`    P --> F${i + 1}`);
+  });
+  lines.push('    I["📍 Failure point — this issue opened<br/>failed legs marked manual-build in the notes"]');
+  failedJobs.forEach((_, i) => lines.push(`    F${i + 1} --> I`));
+  lines.push(
+    `    I --> N["Retry path: fix on main, then hourly release-scan<br/>rebuilds only the missing legs (or re-run release.yml for ${esc(tagVal)})"]`
+  );
+  lines.push('```');
+  return lines.join('\n');
+}
+
 export function renderFailureIssue({ templateText, tag: tagVal, runUrl: urlVal, failedJobs, mode, getJobLog }) {
   const failedLines = formatFailedLines(failedJobs, mode);
   const blocks = [];
@@ -165,7 +191,7 @@ export function renderFailureIssue({ templateText, tag: tagVal, runUrl: urlVal, 
       job.failedSteps.length > 0 ? `${job.name} — ${job.failedSteps.join(', ')}` : job.name;
     let bodyText;
     try {
-      const raw = getJobLog(job);
+      const raw = stripAnsi(getJobLog(job));
       bodyText = extractErrorSnippet(raw, job.failedSteps);
     } catch (err) {
       bodyText = `Could not fetch job log: ${String(err?.message || err)}`;
@@ -190,14 +216,32 @@ export function renderFailureIssue({ templateText, tag: tagVal, runUrl: urlVal, 
   } else {
     out = `${out.trimEnd()}\n\n## 📋 Error logs\n\n${errorLogs}\n`;
   }
+  const diagram = buildFailureDiagram(failedJobs, tagVal);
+  if (out.includes('{{DIAGRAM}}')) {
+    out = out.replaceAll('{{DIAGRAM}}', diagram);
+  } else {
+    const section = `## 🗺️ Where it failed\n\n${diagram}\n\n`;
+    const idx = out.indexOf('## 📋 Error logs');
+    out = idx >= 0 ? out.slice(0, idx) + section + out.slice(idx) : `${out.trimEnd()}\n\n${section}`;
+  }
   return out.endsWith('\n') ? out : `${out}\n`;
 }
 
 function ghApiText(endpoint) {
-  return execFileSync('gh', ['api', endpoint], {
+  // Job logs contain terminal escape sequences; gh refuses to print
+  // them without this flag (the failure this fixes: issue bodies
+  // showed "Could not fetch job log" instead of the actual errors).
+  return execFileSync('gh', ['api', endpoint, '--allow-escape-sequences'], {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   });
+}
+
+export function stripAnsi(text) {
+  return String(text)
+    .replace(/\x1B\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1B\][^\x07]*(\x07|\x1B\\)/g, '')
+    .replace(/\x1B[@-Z\\-_]/g, '');
 }
 
 function main() {
