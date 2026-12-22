@@ -137,6 +137,11 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     needs: setup
+    env:
+      # Scoped GitHub Packages deps (e.g. @helix-origin-dev/taurifier)
+      # require auth; the org secret is ALL-repos and callers pass
+      # `secrets: inherit`. The gate's install lane inherits this env.
+      NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
