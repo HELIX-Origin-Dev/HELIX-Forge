@@ -1,0 +1,92 @@
+# Scheduled deletion of archived repositories (one-shot batch).
+#
+# Targets ONLY the five dropped PowerShell repos below, and ONLY if
+# GitHub reports them archived (isArchived=true) — anything else is
+# refused and the run fails. Schedule: yearly cron on Dec 23 at
+# 19:00 UTC = noon US Mountain Standard Time (UTC-7); the first run
+# is 2026-12-23. After the repos are gone, later runs simply skip
+# missing repos (404), so the recurring date is harmless.
+#
+# Requires the org PAT_TOKEN secret (all-permissions PAT, incl.
+# repo deletion rights). Manual runs via workflow_dispatch must
+# type the confirm string. To reuse for a future batch: replace the
+# target list and the cron date.
+name: Delete archived repositories (scheduled)
+run-name: "Delete archived repositories · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  schedule:
+    # 2026-12-23 19:00 UTC = noon US Mountain Standard Time (UTC-7).
+    - cron: "0 19 23 12 *"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type delete-archived-repos to confirm deletion"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delete-archived-repos
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    name: Delete the five archived PowerShell repositories
+    if: github.event_name == 'schedule' || inputs.confirm == 'delete-archived-repos'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete archived target repositories
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::PAT_TOKEN secret is missing or empty — cannot delete repositories."
+            exit 1
+          fi
+          TARGETS=(
+            "windows-utility-manager"
+            "windows-cfa-manager"
+            "windows-mklink-tui"
+            "dynamic-drive-compaction-manager"
+            "helix-electron-build-manager"
+          )
+          echo "## 🗑️ Archived repository deletion" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Repository | Result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          FAIL=0
+          for repo in "${TARGETS[@]}"; do
+            full="HELIX-Origin-Dev/$repo"
+            if ! view=$(gh repo view "$full" --json isArchived,nameWithOwner 2>/dev/null); then
+              echo "$full: not found (already deleted) — skipped."
+              echo "| $full | skipped (not found) |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            archived=$(printf '%s' "$view" | jq -r '.isArchived')
+            if [ "$archived" != "true" ]; then
+              echo "::error::$full isArchived=$archived — refusing to delete a repository that is not archived."
+              echo "| $full | REFUSED (not archived) |" >> "$GITHUB_STEP_SUMMARY"
+              FAIL=1
+              continue
+            fi
+            echo "$full: archived — deleting..."
+            if ! gh api -X DELETE "repos/$full"; then
+              echo "::error::Delete API failed for $full."
+              echo "| $full | DELETE FAILED |" >> "$GITHUB_STEP_SUMMARY"
+              FAIL=1
+              continue
+            fi
+            if gh repo view "$full" --json isArchived >/dev/null 2>&1; then
+              echo "::error::$full still exists after delete."
+              echo "| $full | STILL EXISTS |" >> "$GITHUB_STEP_SUMMARY"
+              FAIL=1
+            else
+              echo "$full: deleted and verified gone."
+              echo "| $full | deleted |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          exit "$FAIL"
