@@ -412,7 +412,8 @@ jobs:
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-          BUILD_PLATFORM: macos
+          # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
+          BUILD_PLATFORM: darwin
           BUILD_ARCH: ${{ inputs.build_arch }}
           BUILD_BUNDLES: dmg
           BUILD_TRIPLE: ${{ inputs.build_arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
