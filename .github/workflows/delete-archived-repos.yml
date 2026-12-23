@@ -1,23 +1,28 @@
-# Monthly deletion of archived org repositories.
+# Biweekly deletion of archived org repositories.
 #
 # Deletes EVERY repository in the HELIX-Origin-Dev org that GitHub
 # reports as archived (archived=true), re-verifying the archived
 # state immediately before each delete and confirming the repo is
 # gone afterwards. Non-archived repositories are never touched.
-# Schedule: monthly on the 23rd at 19:00 UTC = noon US Mountain
-# Standard Time (UTC-7); first run 2026-12-23. Runs with nothing
-# archived are a clean no-op.
+#
+# Cadence: GitHub cron cannot express "every 14 days", so the
+# schedule fires weekly (Wednesdays 19:00 UTC = noon US Mountain
+# Standard Time, UTC-7) and the job only deletes on every second
+# firing, anchored to the first run on 2026-12-23. Off-weeks and
+# runs with no archived repositories skip silently (exit 0, no
+# summary entries, no failures).
 #
 # Requires the org PAT_TOKEN secret (all-permissions PAT, incl.
-# repo deletion rights). Manual runs via workflow_dispatch must
-# type the confirm string.
-name: Delete archived repositories (monthly)
+# repo deletion rights). Manual runs via workflow_dispatch bypass
+# the biweekly guard and must type the confirm string.
+name: Delete archived repositories (biweekly)
 run-name: "Delete archived repositories · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   schedule:
-    # Monthly on the 23rd, 19:00 UTC = noon US Mountain Standard Time (UTC-7).
-    - cron: "0 19 23 * *"
+    # Wednesdays 19:00 UTC = noon US Mountain Standard Time (UTC-7);
+    # the 14-day guard below deletes every second firing.
+    - cron: "0 19 * * 3"
   workflow_dispatch:
     inputs:
       confirm:
@@ -41,22 +46,31 @@ jobs:
       - name: Delete every archived repository in the org
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -uo pipefail
           if [ -z "${GH_TOKEN:-}" ]; then
             echo "::error::PAT_TOKEN secret is missing or empty — cannot delete repositories."
             exit 1
           fi
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            START=$(date -u -d "2026-12-23" +%s)
+            NOW=$(date -u +%s)
+            DAYS=$(( (NOW - START) / 86400 ))
+            if [ $((DAYS % 14)) -ne 0 ]; then
+              echo "Off-week (day $DAYS since 2026-12-23) — skipping silently."
+              exit 0
+            fi
+          fi
           mapfile -t REPOS < <(gh api --paginate "orgs/HELIX-Origin-Dev/repos?per_page=100&type=all" --jq '.[] | select(.archived == true) | .full_name')
+          if [ "${#REPOS[@]}" -eq 0 ]; then
+            echo "No archived repositories — skipping silently."
+            exit 0
+          fi
           echo "## 🗑️ Archived org repository deletion" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "| Repository | Result |" >> "$GITHUB_STEP_SUMMARY"
           echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${#REPOS[@]}" -eq 0 ]; then
-            echo "No archived repositories in the org — nothing to delete."
-            echo "| (none) | nothing archived |" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           echo "Archived repositories to delete: ${#REPOS[@]}"
           FAIL=0
           for full in "${REPOS[@]}"; do
