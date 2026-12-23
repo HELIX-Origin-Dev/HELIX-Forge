@@ -5,6 +5,13 @@
 # state immediately before each delete and confirming the repo is
 # gone afterwards. Non-archived repositories are never touched.
 #
+# GATING (fail-closed, hard rule): a repository is deleted ONLY if
+# three independent checks ALL read true immediately before the
+# DELETE call — REST `archived`, GraphQL `isArchived`, and
+# `gh repo view isArchived`. Any false, empty, or errored check
+# refuses the delete. helix-test-lab (this workflow's own repo) and
+# the .github org-profile repo are never deleted, archived or not.
+#
 # Cadence: GitHub cron cannot express "every 14 days", so the
 # schedule fires weekly (Wednesdays 19:00 UTC = noon US Mountain
 # Standard Time, UTC-7) and the job only deletes on every second
@@ -74,14 +81,27 @@ jobs:
           echo "Archived repositories to delete: ${#REPOS[@]}"
           FAIL=0
           for full in "${REPOS[@]}"; do
-            archived=$(gh repo view "$full" --json isArchived --jq '.isArchived' 2>/dev/null || echo "")
-            if [ "$archived" != "true" ]; then
-              echo "::error::$full archived=$archived at delete time — refusing to delete."
-              echo "| $full | REFUSED (not archived) |" >> "$GITHUB_STEP_SUMMARY"
+            case "$full" in
+              HELIX-Origin-Dev/helix-test-lab|HELIX-Origin-Dev/.github)
+                echo "::error::$full is on the never-delete list — refusing."
+                echo "| $full | REFUSED (never-delete list) |" >> "$GITHUB_STEP_SUMMARY"
+                FAIL=1
+                continue
+                ;;
+            esac
+            # Triple gate: REST + GraphQL + gh view must ALL read true
+            # immediately before the DELETE below. Any false/empty/error
+            # refuses (fail-closed).
+            arch_rest=$(gh api "repos/$full" --jq '.archived' 2>/dev/null || echo "")
+            arch_gql=$(gh api graphql -f 'query=query($o:String!,$n:String!){repository(owner:$o,name:$n){isArchived}}' -F o="HELIX-Origin-Dev" -F "n=${full##*/}" --jq '.data.repository.isArchived' 2>/dev/null || echo "")
+            arch_gh=$(gh repo view "$full" --json isArchived --jq '.isArchived' 2>/dev/null || echo "")
+            if [ "$arch_rest" != "true" ] || [ "$arch_gql" != "true" ] || [ "$arch_gh" != "true" ]; then
+              echo "::error::$full gate REST=$arch_rest GraphQL=$arch_gql gh=$arch_gh — refusing to delete (all three must be true)."
+              echo "| $full | REFUSED (gate: REST=$arch_rest GraphQL=$arch_gql gh=$arch_gh) |" >> "$GITHUB_STEP_SUMMARY"
               FAIL=1
               continue
             fi
-            echo "$full: archived — deleting..."
+            echo "$full: archived (REST+GraphQL+gh all true) — deleting..."
             if ! gh api -X DELETE "repos/$full"; then
               echo "::error::Delete API failed for $full."
               echo "| $full | DELETE FAILED |" >> "$GITHUB_STEP_SUMMARY"
