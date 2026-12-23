@@ -70,11 +70,10 @@ export function checkWorkflows(ctx) {
     }
   }
 
-  for (const rel of ['.github/dependabot.yml', '.github/dependabot.npm.yml', '.github/workflows/dependabot-auto-merge.yml']) {
-    if (exists(rel)) {
-      fail('workflows', `${rel}: retired — remove it; org-scan issues replace Dependabot PRs/auto-merge`);
-    }
-  }
+  // Dependabot is canonical again (patch-only auto-merge + linked issues,
+  // templates/automation/dependabot-*.yml): .github/dependabot.yml and
+  // dependabot-auto-merge.yml are required-suite files, not retired.
+  // Org-scan issues complement them for vulnerability signals.
 
   if (exists('.github/workflows/cleanup-runs.yml') && pkg?.name !== 'helix-test-lab') {
     fail(

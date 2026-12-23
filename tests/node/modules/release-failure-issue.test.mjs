@@ -76,8 +76,9 @@ describe('render-release-failure-issue', () => {
     });
     assert.match(out, /Windows x64.*Build Windows installer/);
     assert.match(out, /📍 Failure point/);
-    assert.match(out, /release left intact/);
-    assert.match(out, /Retry path: fix on main/);
+    assert.match(out, /release is left intact/);
+    assert.match(out, /Retry: fix on main/);
+    assert.match(out, /flowchart LR/);
     assert.match(out, /## 📋 Error logs/);
     assert.match(out, /makensis failed with exit code 1/);
     assert.match(out, /Review the \*\*📋 Error logs\*\* section above/);
