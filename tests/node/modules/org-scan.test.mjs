@@ -40,7 +40,19 @@ describe('org-scan report building', () => {
     assert.match(mermaid, /class SEC bad/);
   });
 
-  it('builds an issue body with summary, diagram, security section, findings', () => {
+  it('includes the flow diagram only when the scan has areas to show', () => {
+    const body = buildIssueBody(fakeScan, '2026-12-17T00:00:00.000Z');
+    assert.match(body, /Org scan findings — demo-app/);
+    assert.match(body, /```mermaid/);
+    const empty = buildIssueBody(
+      { ...fakeScan, results: [] },
+      '2026-12-17T00:00:00.000Z',
+    );
+    assert.doesNotMatch(empty, /```mermaid/);
+    assert.doesNotMatch(empty, /Flow diagram/);
+  });
+
+  it('builds an issue body with summary, security section, findings', () => {
     const body = buildIssueBody(fakeScan, '2026-12-17T00:00:00.000Z');
     assert.match(body, /Org scan findings — demo-app/);
     assert.match(body, /```mermaid/);

@@ -67,16 +67,25 @@ export function summarizeAreas(results) {
   return areas;
 }
 
+
 export function buildMermaid(scan) {
   const areas = summarizeAreas(scan.results);
+  // Labels are interpolated text: neutralize quotes/newlines and
+  // mermaid-significant characters (brackets, braces, semicolons,
+  // hash) that break GitHub's renderer even inside quoted labels.
+  const esc = (s) =>
+    String(s)
+      .replace(/["\r\n]+/g, ' ')
+      .replace(/</g, '&lt;')
+      .replace(/[\[\]{};#|]/g, ' ');
   const nodeId = (area) => 'A_' + area.replace(/[^A-Za-z0-9]/g, '_');
   const lines = ['flowchart TD'];
-  lines.push(`  T["${scan.entry.dir}<br/>@ ${scan.sha || 'unknown'}"] --> G["Global suite · ${scan.ecosystem}"]`);
+  lines.push(`  T["${esc(scan.entry.dir)}<br/>@ ${esc(scan.sha || 'unknown')}"] --> G["Global suite · ${esc(scan.ecosystem)}"]`);
   for (const [area, counts] of [...areas.entries()].sort()) {
     const id = nodeId(area);
-    if (counts.failures > 0) lines.push(`  G --> ${id}["${area}: ${counts.failures} failure(s)"]`);
-    else if (counts.warnings > 0) lines.push(`  G --> ${id}["${area}: ${counts.warnings} warning(s)"]`);
-    else lines.push(`  G --> ${id}["${area}: pass"]`);
+    if (counts.failures > 0) lines.push(`  G --> ${id}["${esc(area)}: ${counts.failures} failure(s)"]`);
+    else if (counts.warnings > 0) lines.push(`  G --> ${id}["${esc(area)}: ${counts.warnings} warning(s)"]`);
+    else lines.push(`  G --> ${id}["${esc(area)}: pass"]`);
   }
   const alerts = scan.alerts;
   if (alerts && !alerts.unavailable) {
@@ -153,12 +162,18 @@ export function buildIssueBody(scan, isoDate) {
       out.push('');
     }
   }
-  out.push('## Flow diagram');
   out.push('');
-  out.push('```mermaid');
-  out.push(buildMermaid(scan));
-  out.push('```');
-  out.push('');
+  // Flow diagram only when the scan actually produced areas for it
+  // to show — an empty scan renders two hollow boxes, which reads
+  // as a broken diagram (user, 2026-12-23).
+  if (areas.size > 0) {
+    out.push('## Flow diagram');
+    out.push('');
+    out.push('```mermaid');
+    out.push(buildMermaid(scan));
+    out.push('```');
+    out.push('');
+  }
   out.push('## Findings');
   out.push('');
   for (const [area] of [...areas.entries()].sort()) {

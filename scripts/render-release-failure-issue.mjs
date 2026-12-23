@@ -160,24 +160,32 @@ export function formatFailedLines(failedJobs, mode = 'all') {
 // this issue (the failure point) -> retry path. Not a generic
 // workflow explainer.
 export function buildFailureDiagram(failedJobs, tagVal) {
-  const esc = (s) => String(s).replace(/["\r\n]+/g, ' ').replace(/</g, '&lt;');
+  // Compact left-to-right form: release (intact) -> the failed legs
+  // in one node -> failure point (this issue) -> retry path.
+  // Neutralize mermaid-significant characters in interpolated text:
+  // quotes/newlines break the label, brackets/braces/semicolons/hash
+  // break the graph grammar even inside quoted labels on GitHub's
+  // renderer (the v53.0.1 TD diagram failed on exactly this class).
+  const esc = (s) =>
+    String(s)
+      .replace(/["\r\n]+/g, ' ')
+      .replace(/</g, '&lt;')
+      .replace(/[\[\]{};#|]/g, ' ');
+  const shown = failedJobs.slice(0, 6);
+  const legLines = shown.map((job) => {
+    const step = job.failedSteps.length > 0 ? job.failedSteps.join(', ') : 'unknown step';
+    return `• ${esc(job.name)} — ${esc(step)}`;
+  });
+  if (failedJobs.length > shown.length) legLines.push(`• +${failedJobs.length - shown.length} more`);
   const lines = [
     '```mermaid',
-    'flowchart TD',
-    `    R["🚀 Release ${esc(tagVal)} published<br/>notes live · successful legs' assets attached · release left intact"]`,
-    '    R --> P["Packaging legs run in parallel"]',
+    'flowchart LR',
+    `    R["🚀 Release ${esc(tagVal)} published<br/>intact · successful legs attached"]`,
+    `    R --> F["❌ Failed legs<br/>${legLines.join('<br/>')}"]`,
+    '    F --> I["📍 Failure point<br/>this issue opened · failed legs marked manual-build"]',
+    `    I --> N["Retry: fix on main → hourly release-scan<br/>rebuilds missing legs only"]`,
+    '```',
   ];
-  failedJobs.forEach((job, i) => {
-    const step = job.failedSteps.length > 0 ? job.failedSteps.join(', ') : 'unknown step';
-    lines.push(`    F${i + 1}["❌ ${esc(job.name)}<br/>failed step: ${esc(step)}"]`);
-    lines.push(`    P --> F${i + 1}`);
-  });
-  lines.push('    I["📍 Failure point — this issue opened<br/>failed legs marked manual-build in the notes"]');
-  failedJobs.forEach((_, i) => lines.push(`    F${i + 1} --> I`));
-  lines.push(
-    `    I --> N["Retry path: fix on main, then hourly release-scan<br/>rebuilds only the missing legs (or re-run release.yml for ${esc(tagVal)})"]`
-  );
-  lines.push('```');
   return lines.join('\n');
 }
 
