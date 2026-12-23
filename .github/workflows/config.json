@@ -1,6 +1,9 @@
 {
   "neverDelete": [
     "HELIX-Origin-Dev/helix-test-lab",
-    "HELIX-Origin-Dev/.github"
+    "HELIX-Origin-Dev/.github",
+    "HELIX-Origin-Dev/taurifier",
+    "HELIX-Origin-Dev/taurifier-*",
+    "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io"
   ]
 }
