@@ -1,27 +1,27 @@
-# Scheduled deletion of archived repositories (one-shot batch).
+# Monthly deletion of archived org repositories.
 #
-# Targets ONLY the five dropped PowerShell repos below, and ONLY if
-# GitHub reports them archived (isArchived=true) — anything else is
-# refused and the run fails. Schedule: yearly cron on Dec 23 at
-# 19:00 UTC = noon US Mountain Standard Time (UTC-7); the first run
-# is 2026-12-23. After the repos are gone, later runs simply skip
-# missing repos (404), so the recurring date is harmless.
+# Deletes EVERY repository in the HELIX-Origin-Dev org that GitHub
+# reports as archived (archived=true), re-verifying the archived
+# state immediately before each delete and confirming the repo is
+# gone afterwards. Non-archived repositories are never touched.
+# Schedule: monthly on the 23rd at 19:00 UTC = noon US Mountain
+# Standard Time (UTC-7); first run 2026-12-23. Runs with nothing
+# archived are a clean no-op.
 #
 # Requires the org PAT_TOKEN secret (all-permissions PAT, incl.
 # repo deletion rights). Manual runs via workflow_dispatch must
-# type the confirm string. To reuse for a future batch: replace the
-# target list and the cron date.
-name: Delete archived repositories (scheduled)
+# type the confirm string.
+name: Delete archived repositories (monthly)
 run-name: "Delete archived repositories · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   schedule:
-    # 2026-12-23 19:00 UTC = noon US Mountain Standard Time (UTC-7).
-    - cron: "0 19 23 12 *"
+    # Monthly on the 23rd, 19:00 UTC = noon US Mountain Standard Time (UTC-7).
+    - cron: "0 19 23 * *"
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type delete-archived-repos to confirm deletion"
+        description: "Type delete-all-archived-repos to confirm deletion"
         required: true
         type: string
 
@@ -34,11 +34,11 @@ concurrency:
 
 jobs:
   delete:
-    name: Delete the five archived PowerShell repositories
-    if: github.event_name == 'schedule' || inputs.confirm == 'delete-archived-repos'
+    name: Delete all archived org repositories
+    if: github.event_name == 'schedule' || inputs.confirm == 'delete-all-archived-repos'
     runs-on: ubuntu-latest
     steps:
-      - name: Delete archived target repositories
+      - name: Delete every archived repository in the org
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
@@ -47,28 +47,22 @@ jobs:
             echo "::error::PAT_TOKEN secret is missing or empty — cannot delete repositories."
             exit 1
           fi
-          TARGETS=(
-            "windows-utility-manager"
-            "windows-cfa-manager"
-            "windows-mklink-tui"
-            "dynamic-drive-compaction-manager"
-            "helix-electron-build-manager"
-          )
-          echo "## 🗑️ Archived repository deletion" >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t REPOS < <(gh api --paginate "orgs/HELIX-Origin-Dev/repos?per_page=100&type=all" --jq '.[] | select(.archived == true) | .full_name')
+          echo "## 🗑️ Archived org repository deletion" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "| Repository | Result |" >> "$GITHUB_STEP_SUMMARY"
           echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${#REPOS[@]}" -eq 0 ]; then
+            echo "No archived repositories in the org — nothing to delete."
+            echo "| (none) | nothing archived |" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Archived repositories to delete: ${#REPOS[@]}"
           FAIL=0
-          for repo in "${TARGETS[@]}"; do
-            full="HELIX-Origin-Dev/$repo"
-            if ! view=$(gh repo view "$full" --json isArchived,nameWithOwner 2>/dev/null); then
-              echo "$full: not found (already deleted) — skipped."
-              echo "| $full | skipped (not found) |" >> "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            archived=$(printf '%s' "$view" | jq -r '.isArchived')
+          for full in "${REPOS[@]}"; do
+            archived=$(gh repo view "$full" --json isArchived --jq '.isArchived' 2>/dev/null || echo "")
             if [ "$archived" != "true" ]; then
-              echo "::error::$full isArchived=$archived — refusing to delete a repository that is not archived."
+              echo "::error::$full archived=$archived at delete time — refusing to delete."
               echo "| $full | REFUSED (not archived) |" >> "$GITHUB_STEP_SUMMARY"
               FAIL=1
               continue
