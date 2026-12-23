@@ -1,0 +1,6 @@
+{
+  "neverDelete": [
+    "HELIX-Origin-Dev/helix-test-lab",
+    "HELIX-Origin-Dev/.github"
+  ]
+}
