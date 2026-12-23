@@ -10,7 +10,7 @@
 # DELETE call — REST `archived`, GraphQL `isArchived`, and
 # `gh repo view isArchived`. Any false, empty, or errored check
 # refuses the delete. Repositories listed in
-# delete-archived-never-delete.json (same workflow directory) are
+# never-delete.json (same workflow directory) are
 # never deleted, archived or not — edit that JSON to update the
 # list without touching this workflow. A missing/unparseable/empty
 # list file fails the run closed.
@@ -75,7 +75,7 @@ jobs:
               exit 0
             fi
           fi
-          NEVER_FILE=".github/workflows/delete-archived-never-delete.json"
+          NEVER_FILE=".github/workflows/never-delete.json"
           if [ ! -f "$NEVER_FILE" ] || ! jq -e '.neverDelete | type == "array" and length > 0' "$NEVER_FILE" >/dev/null 2>&1; then
             echo "::error::$NEVER_FILE missing/unparseable/empty — refusing to run (fail-closed)."
             exit 1
@@ -98,7 +98,7 @@ jobs:
               if [ "$full" = "$never" ]; then NEVER_HIT=1; break; fi
             done
             if [ "$NEVER_HIT" = "1" ]; then
-              echo "::error::$full is on the never-delete list (delete-archived-never-delete.json) — refusing."
+              echo "::error::$full is on the never-delete list (never-delete.json) — refusing."
               echo "| $full | REFUSED (never-delete list) |" >> "$GITHUB_STEP_SUMMARY"
               FAIL=1
               continue
