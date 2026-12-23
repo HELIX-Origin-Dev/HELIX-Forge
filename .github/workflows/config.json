@@ -4,6 +4,7 @@
     "HELIX-Origin-Dev/.github",
     "HELIX-Origin-Dev/taurifier",
     "HELIX-Origin-Dev/taurifier-*",
-    "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io"
+    "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io",
+    "HELIX-Origin-Dev/helix-tui"
   ]
 }
