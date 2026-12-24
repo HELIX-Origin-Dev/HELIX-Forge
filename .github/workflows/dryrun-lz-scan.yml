@@ -36,7 +36,7 @@
 #   never creates a release.
 
 name: Dry-run LZ Release Scan
-run-name: "Dry-run LZ Release Scan · dry-run · ${{ github.ref_name }}"
+run-name: "Dry-run LZ Release Scan · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:

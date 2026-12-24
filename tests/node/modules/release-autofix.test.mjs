@@ -182,16 +182,27 @@ describe('release-autofix', () => {
 
   it('validateDiffGuard rejects protected paths, package.json mutations, untracked/deleted/oversized diffs', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'htl-autofix-guard-'));
+    const gitOk = (args) => {
+      const r = spawnSync('git', args, { encoding: 'utf8' });
+      assert.equal(r.status, 0, `git ${args.join(' ')} failed: ${r.stderr || r.error || ''}`);
+      return r;
+    };
     try {
-      spawnSync('git', ['init', tmp], { encoding: 'utf8' });
+      gitOk(['init', tmp]);
+      // Hermetic temp-repo config: runner-global git settings
+      // (gpgsign, autocrlf, identity) must not change the fixture.
+      gitOk(['-C', tmp, 'config', 'user.name', 't']);
+      gitOk(['-C', tmp, 'config', 'user.email', 't@t']);
+      gitOk(['-C', tmp, 'config', 'core.autocrlf', 'false']);
+      gitOk(['-C', tmp, 'config', 'commit.gpgsign', 'false']);
       fs.mkdirSync(path.join(tmp, 'src'), { recursive: true });
       fs.mkdirSync(path.join(tmp, '.github', 'workflows'), { recursive: true });
       fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ name: 'demo', version: '0.7.0', scripts: { lint: 'echo ok' } }, null, 2) + '\n');
       fs.writeFileSync(path.join(tmp, 'VERSION'), '0.7.0\n');
       fs.writeFileSync(path.join(tmp, 'src', 'a.ts'), 'export const a = 1;\n');
       fs.writeFileSync(path.join(tmp, '.github', 'workflows', 'ci.yml'), 'name: CI\n');
-      spawnSync('git', ['-C', tmp, 'add', '.'], { encoding: 'utf8' });
-      spawnSync('git', ['-C', tmp, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'init'], { encoding: 'utf8' });
+      gitOk(['-C', tmp, 'add', '.']);
+      gitOk(['-C', tmp, 'commit', '-m', 'init']);
 
       // Protected workflow modification + unexpected target
       fs.writeFileSync(path.join(tmp, '.github', 'workflows', 'ci.yml'), 'name: Hacked\n');
@@ -199,7 +210,7 @@ describe('release-autofix', () => {
       assert.equal(g.ok, false);
       assert.ok(g.reasons.some((r) => /Protected path/.test(r)));
       assert.ok(g.reasons.some((r) => /Unexpected modification/.test(r)));
-      spawnSync('git', ['-C', tmp, 'checkout', '--', '.'], { encoding: 'utf8' });
+      gitOk(['-C', tmp, 'checkout', '--', '.']);
 
       // package.json scripts mutation must fail
       fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ name: 'demo', version: '0.7.0', scripts: { lint: 'node evil.js' } }, null, 2) + '\n');
@@ -208,7 +219,7 @@ describe('release-autofix', () => {
       assert.ok(g.reasons.some((r) => /Protected `package\.json` field `scripts`/.test(r)));
 
       // Pure CRLF -> LF normalization on package.json passes cleanly
-      spawnSync('git', ['-C', tmp, 'checkout', '--', '.'], { encoding: 'utf8' });
+      gitOk(['-C', tmp, 'checkout', '--', '.']);
       const pkgText = fs.readFileSync(path.join(tmp, 'package.json'), 'utf8').replace(/\r?\n/g, ' \r\n').replace(/ \r\n/g, '\n');
       fs.writeFileSync(path.join(tmp, 'package.json'), pkgText);
       // Untracked file rejected

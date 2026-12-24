@@ -103,7 +103,27 @@ export function checkWorkflows(ctx) {
           const uses = typeof job?.uses === 'string' ? job.uses : '';
           if (!uses.includes('test-matrix')) continue;
           const profile = job?.with?.profile;
-          if (profile !== undefined && !profileNames.has(profile)) {
+          const dynamicProfile = typeof profile === 'string' && /^\$\{\{\s*matrix\./.test(profile);
+          if (dynamicProfile) {
+            // Config-driven matrix profiles (matrix fed by a needs
+            // job that reads config.json) are validated against the
+            // config itself instead of the literal expression.
+            const matrixExpr = JSON.stringify(job.strategy?.matrix ?? '');
+            const producerTexts = [job.needs].flat().map((n) => JSON.stringify(doc?.jobs?.[n] ?? ''));
+            const fromConfig = matrixExpr.includes('needs.') && producerTexts.some((t) => t.includes('config.json'));
+            if (!fromConfig) {
+              fail('workflows', `${rel}: job "${jobName}" calls the gate with unknown profile "${profile}"`);
+            } else {
+              try {
+                const cfg = JSON.parse(readText('.github/workflows/config.json'));
+                for (const p of cfg.projects ?? []) {
+                  if (p.ci?.profile && !profileNames.has(p.ci.profile)) {
+                    fail('workflows', `config.json: project "${p.slug}" ci.profile "${p.ci.profile}" is not a known gate profile`);
+                  }
+                }
+              } catch { }
+            }
+          } else if (profile !== undefined && !profileNames.has(profile)) {
             fail('workflows', `${rel}: job "${jobName}" calls the gate with unknown profile "${profile}"`);
           }
           if (!job?.with?.repository) {

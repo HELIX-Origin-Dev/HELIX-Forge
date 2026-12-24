@@ -2,50 +2,64 @@
   "projects": [
     {
       "slug": "HELIX-Origin-Dev/.github",
+      "protected": true,
       "dir": ".github"
     },
     {
       "slug": "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io",
+      "protected": true,
       "dir": "HELIX-Origin-Dev.github.io"
     },
     {
       "slug": "HELIX-Origin-Dev/helix-standards",
+      "protected": true,
       "dir": "helix-standards"
     },
     {
       "slug": "HELIX-Origin-Dev/helix-test-lab",
+      "protected": true,
       "dir": "helix-test-lab"
     },
     {
       "slug": "HELIX-Origin-Dev/helix-tui",
+      "protected": true,
       "dir": "helix-tui"
     },
     {
       "slug": "HELIX-Origin-Dev/lz-launcher",
-      "dir": "lz-launcher"
+      "protected": true,
+      "dir": "lz-launcher",
+      "ci": { "profile": "tauri" }
     },
     {
       "slug": "HELIX-Origin-Dev/nh-reader",
-      "dir": "nh-reader"
+      "protected": true,
+      "dir": "nh-reader",
+      "ci": { "profile": "tauri" }
     },
     {
       "slug": "HELIX-Origin-Dev/r34v-player",
+      "protected": true,
       "dir": "r34v-player"
     },
     {
       "slug": "HELIX-Origin-Dev/taurifier",
+      "protected": true,
       "dir": "taurifier"
     },
     {
       "slug": "HELIX-Origin-Dev/taurifier-catalog",
+      "protected": true,
       "dir": "taurifier-catalog"
     },
     {
       "slug": "HELIX-Origin-Dev/taurifier-icons",
+      "protected": true,
       "dir": "taurifier-icons"
     },
     {
       "slug": "HELIX-Origin-Dev/xplat-lab",
+      "protected": true,
       "dir": "xplat-lab"
     }
   ],

@@ -6,11 +6,15 @@
 # Self-tests (profile `node`: unit tests + global suite) only cover
 # the lab's own code paths. The gate's real consumers are OTHER
 # repos, so gate-relevant pushes also run integration legs against
-# representative app trees at this change's lab ref — electron
-# validation for nh-reader + r34v-player, powershell for
-# windows-utility-manager. (This is how the sibling-checkout
-# shell-exemption bug escaped: same-root self-tests cannot see
-# layout-dependent failures.)
+# representative app trees at this change's lab ref — tauri
+# validation for nh-reader + lz-launcher. (This is how the
+# sibling-checkout shell-exemption bug escaped: same-root
+# self-tests cannot see layout-dependent failures.) The former
+# electron legs (nh-reader, r34v-player) and powershell leg
+# (windows-utility-manager) are retired: those trees are now
+# Tauri apps or archived, so no maintained tree exists for those
+# profiles — HELIX TUI (library) and the standards app.ps1 smoke
+# cover the PowerShell surface in their own CIs.
 #
 # Triggers are path-scoped to gate-relevant files: portal/docs-only
 # pushes deploy via pages.yml and must not pay a gate bill.
@@ -51,33 +55,42 @@ jobs:
       lab_ref: ${{ github.sha }}
     secrets: inherit
 
-  # Integration: the electron validation profile against both
-  # Electron apps' current main, gated by this change's runner.
-  integrate-electron-nh:
-    uses: ./.github/workflows/test-matrix.yml
-    with:
-      repository: HELIX-Origin-Dev/nh-reader
-      ref: main
-      profile: electron
-      lab_ref: ${{ github.sha }}
-    secrets: inherit
+  # Integration legs are config-driven: projects carrying a
+  # `ci` entry in .github/workflows/config.json (profile, optional
+  # ref) run through the gate at this change's lab ref, grouped
+  # as ONE plain-named matrix job (Integrate) with a cell per
+  # project — never per-repo hardcoded jobs. Empty selection
+  # skips via the has flag (an empty matrix fails the run).
+  resolve-integrations:
+    name: Resolve integrations
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      has: ${{ steps.resolve.outputs.has }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Resolve integration matrix from config.json
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix=$(jq -c '{include: [.projects[] | select(.ci) | {repository: .slug, profile: .ci.profile, ref: (.ci.ref // "main")}]}' .github/workflows/config.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "has=$(echo "$matrix" | jq -r '.include | length > 0')" >> "$GITHUB_OUTPUT"
 
-  integrate-electron-r34v:
+  integrate:
+    name: Integrate
+    needs: resolve-integrations
+    if: ${{ needs.resolve-integrations.outputs.has == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve-integrations.outputs.matrix) }}
     uses: ./.github/workflows/test-matrix.yml
     with:
-      repository: HELIX-Origin-Dev/r34v-player
-      ref: main
-      profile: electron
-      lab_ref: ${{ github.sha }}
-    secrets: inherit
-
-  # Integration: the powershell profile against a real PS tree.
-  integrate-powershell:
-    uses: ./.github/workflows/test-matrix.yml
-    with:
-      repository: HELIX-Origin-Dev/windows-utility-manager
-      ref: main
-      profile: powershell
+      repository: ${{ matrix.repository }}
+      ref: ${{ matrix.ref }}
+      profile: ${{ matrix.profile }}
       lab_ref: ${{ github.sha }}
     secrets: inherit
 

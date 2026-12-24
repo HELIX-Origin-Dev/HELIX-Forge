@@ -41,7 +41,7 @@
 # and iOS legs remain standalone Tauri CLI until the builder gains a
 # manifest-patch hook and --no-sign iOS support (deviation recorded).
 name: Dry-run NH Release Scan
-run-name: "Dry-run NH Release Scan · dry-run · ${{ github.ref_name }}"
+run-name: "Dry-run NH Release Scan · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:

@@ -17,7 +17,7 @@
 # Re-running cannot mangle filled slots (publish leaves existing
 # releases untouched; packaging attaches are idempotent/clobber).
 name: Dry-run LZ Release
-run-name: "Dry-run LZ Release · dry-run · ${{ github.ref_name }}"
+run-name: "Dry-run LZ Release · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
