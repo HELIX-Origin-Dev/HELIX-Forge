@@ -142,7 +142,8 @@ on:
         options:
           - x64
           - arm64
-        default: 'x64'
+          - all
+        default: 'all'
       skip_tests:
         description: 'Release mode: skip the test gate entirely (builds only)'
         required: false
@@ -282,7 +283,7 @@ jobs:
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -308,7 +309,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-1.result == 'failure' || needs.build-windows-1.result == 'cancelled') && needs.build-windows-1.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -334,7 +335,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-2.result == 'failure' || needs.build-windows-2.result == 'cancelled') && needs.build-windows-2.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -360,7 +361,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-3.result == 'failure' || needs.build-windows-3.result == 'cancelled') && needs.build-windows-3.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -386,7 +387,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-4.result == 'failure' || needs.build-windows-4.result == 'cancelled') && needs.build-windows-4.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -411,7 +412,7 @@ jobs:
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -437,7 +438,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-1.result == 'failure' || needs.build-linux-1.result == 'cancelled') && needs.build-linux-1.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -463,7 +464,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-2.result == 'failure' || needs.build-linux-2.result == 'cancelled') && needs.build-linux-2.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -489,7 +490,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-3.result == 'failure' || needs.build-linux-3.result == 'cancelled') && needs.build-linux-3.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -515,7 +516,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-4.result == 'failure' || needs.build-linux-4.result == 'cancelled') && needs.build-linux-4.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -540,7 +541,7 @@ jobs:
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -566,7 +567,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-1.result == 'failure' || needs.build-macos-1.result == 'cancelled') && needs.build-macos-1.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -592,7 +593,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-2.result == 'failure' || needs.build-macos-2.result == 'cancelled') && needs.build-macos-2.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -618,7 +619,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-3.result == 'failure' || needs.build-macos-3.result == 'cancelled') && needs.build-macos-3.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)
@@ -644,7 +645,7 @@ jobs:
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-4.result == 'failure' || needs.build-macos-4.result == 'cancelled') && needs.build-macos-4.outputs.started != 'true' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
-    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the lab (composite actions)

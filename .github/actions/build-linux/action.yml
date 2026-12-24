@@ -1,9 +1,9 @@
-# Linux build (composite): check out target, install Tauri build
-# deps, build via its build-app entry (platform-forwarding form when
-# detected) or Tauri CLI fallback, upload bundles/loose app artifacts.
-# One attempt = one call; the caller chains attempts 1..5.
+# Linux build (composite): one runner builds ALL requested arches
+# (arch=all default in release mode — arches are never split across
+# runners, user directive 2026-12-24). Artifacts under
+# build-test-assets/<arch>/.
 name: Build Linux app
-description: Build the target repo's Linux app and upload artifacts
+description: Build the target repo's Linux app (all requested arches on one runner) and upload artifacts
 inputs:
   repository:
     description: Target repo (owner/name)
@@ -12,7 +12,7 @@ inputs:
     description: Target ref
     required: true
   arch:
-    description: x64 | arm64
+    description: x64 | arm64 | all (every arch on this one runner)
     required: true
   pat_token:
     description: Checkout token (PAT or GITHUB_TOKEN)
@@ -33,6 +33,7 @@ runs:
       id: marker
       shell: bash
       run: echo "started=true" >> "$GITHUB_OUTPUT"
+
     - name: Check out the target repository
       uses: actions/checkout@v7
       with:
@@ -51,7 +52,7 @@ runs:
     - name: Set up Rust (Tauri v2)
       uses: dtolnay/rust-toolchain@stable
       with:
-        targets: ${{ inputs.arch == 'arm64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}
+        targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
 
     - name: Install dependencies
       working-directory: target
@@ -65,7 +66,7 @@ runs:
       run: |
         set -euo pipefail
         sudo apt-get update
-        sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm gcc-aarch64-linux-gnu
 
     - name: Build Linux app (${{ inputs.arch }})
       working-directory: target
@@ -74,26 +75,37 @@ runs:
         NODE_AUTH_TOKEN: ${{ inputs.node_auth_token }}
         RUSTFLAGS: -D warnings
         BUILD_ARCH: ${{ inputs.arch }}
-        BUILD_TRIPLE: ${{ inputs.arch == 'arm64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}
+        CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
       run: |
         set -euo pipefail
         mkdir -p build-test-assets
-        OUT="$RUNNER_TEMP/build-test-out"
-        if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-          NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p linux -a "$BUILD_ARCH" --bundle-targets deb,appimage,rpm
-        elif [ -f scripts/build-app.mjs ]; then
-          NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
-        else
-          npx tauri build --target "$BUILD_TRIPLE" --bundles deb,appimage,rpm
-        fi
-        if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
-        find src-tauri/target -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) -exec cp {} build-test-assets/ \; 2>/dev/null || true
+        ARCHES="x64 arm64"
+        [ "$BUILD_ARCH" != "all" ] && ARCHES="$BUILD_ARCH"
+        for arch in $ARCHES; do
+          case "$arch" in
+            x64) triple=x86_64-unknown-linux-gnu ;;
+            arm64) triple=aarch64-unknown-linux-gnu ;;
+            *) echo "::error::unknown arch $arch"; exit 1 ;;
+          esac
+          OUT="$RUNNER_TEMP/build-test-out-$arch"
+          rm -rf "$OUT"
+          mkdir -p "build-test-assets/$arch"
+          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
+            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p linux -a "$arch" --bundle-targets deb,appimage,rpm
+          elif [ -f scripts/build-app.mjs ]; then
+            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
+          else
+            npx tauri build --target "$triple" --bundles deb,appimage,rpm
+          fi
+          if [ -d "$OUT" ]; then cp -R "$OUT"/. "build-test-assets/$arch/"; fi
+          find src-tauri/target -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) -path "*$triple*" -exec cp {} "build-test-assets/$arch/" \; 2>/dev/null || true
+        done
         find build-test-assets -type f | head -n 50
         test -n "$(find build-test-assets -type f | head -n 1)"
 
     - name: Upload Linux build artifacts
       uses: actions/upload-artifact@v7
       with:
-        name: linux-${{ inputs.arch }}
+        name: linux
         path: target/build-test-assets/
         if-no-files-found: error

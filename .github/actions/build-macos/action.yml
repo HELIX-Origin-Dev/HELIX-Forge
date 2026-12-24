@@ -1,9 +1,9 @@
-# macOS build (composite): check out target, build via its build-app
-# entry (platform-forwarding form when detected) or Tauri CLI fallback,
-# upload the .dmg/loose app as a run artifact. One attempt = one call;
-# the caller chains attempts 1..5 (next runs only on failure).
+# macOS build (composite): one runner builds ALL requested arches
+# (arch=all default in release mode — arches are never split across
+# runners, user directive 2026-12-24; splitting starved the scarce
+# macOS arm64 pool). Artifacts under build-test-assets/<arch>/.
 name: Build macOS app
-description: Build the target repo's macOS app and upload artifacts
+description: Build the target repo's macOS app (all requested arches on one runner) and upload artifacts
 inputs:
   repository:
     description: Target repo (owner/name)
@@ -12,7 +12,7 @@ inputs:
     description: Target ref
     required: true
   arch:
-    description: x64 | arm64
+    description: x64 | arm64 | all (every arch on this one runner)
     required: true
   pat_token:
     description: Checkout token (PAT or GITHUB_TOKEN)
@@ -33,6 +33,7 @@ runs:
       id: marker
       shell: bash
       run: echo "started=true" >> "$GITHUB_OUTPUT"
+
     - name: Check out the target repository
       uses: actions/checkout@v7
       with:
@@ -51,7 +52,7 @@ runs:
     - name: Set up Rust (Tauri v2)
       uses: dtolnay/rust-toolchain@stable
       with:
-        targets: ${{ inputs.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
+        targets: x86_64-apple-darwin,aarch64-apple-darwin
 
     - name: Install dependencies
       working-directory: target
@@ -67,27 +68,37 @@ runs:
         NODE_AUTH_TOKEN: ${{ inputs.node_auth_token }}
         RUSTFLAGS: -D warnings
         BUILD_ARCH: ${{ inputs.arch }}
-        BUILD_TRIPLE: ${{ inputs.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
       run: |
         set -euo pipefail
         mkdir -p build-test-assets
-        OUT="$RUNNER_TEMP/build-test-out"
-        # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
-        if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-          NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p darwin -a "$BUILD_ARCH" --bundle-targets dmg
-        elif [ -f scripts/build-app.mjs ]; then
-          NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
-        else
-          npx tauri build --target "$BUILD_TRIPLE" --bundles dmg
-        fi
-        if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
-        find src-tauri/target -type f -name '*.dmg' -exec cp {} build-test-assets/ \; 2>/dev/null || true
+        ARCHES="x64 arm64"
+        [ "$BUILD_ARCH" != "all" ] && ARCHES="$BUILD_ARCH"
+        for arch in $ARCHES; do
+          case "$arch" in
+            x64) triple=x86_64-apple-darwin ;;
+            arm64) triple=aarch64-apple-darwin ;;
+            *) echo "::error::unknown arch $arch"; exit 1 ;;
+          esac
+          OUT="$RUNNER_TEMP/build-test-out-$arch"
+          rm -rf "$OUT"
+          mkdir -p "build-test-assets/$arch"
+          # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
+          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
+            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p darwin -a "$arch" --bundle-targets dmg
+          elif [ -f scripts/build-app.mjs ]; then
+            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
+          else
+            npx tauri build --target "$triple" --bundles dmg
+          fi
+          if [ -d "$OUT" ]; then cp -R "$OUT"/. "build-test-assets/$arch/"; fi
+          find src-tauri/target -type f -name '*.dmg' -path "*$triple*" -exec cp {} "build-test-assets/$arch/" \; 2>/dev/null || true
+        done
         find build-test-assets -type f | head -n 50
         test -n "$(find build-test-assets -type f | head -n 1)"
 
     - name: Upload macOS build artifacts
       uses: actions/upload-artifact@v7
       with:
-        name: macos-${{ inputs.arch }}
+        name: macos
         path: target/build-test-assets/
         if-no-files-found: error
