@@ -16,14 +16,11 @@
 # POSIX-npm, builder-ERESOLVE, and mobile-cfg bugs pre-release). Desktop
 # legs prefer the target's own scripts/build-app.mjs (platform-forwarding
 # form when its source mentions bundle-targets, plain form otherwise)
-# and fall back to `npx tauri build`. Every platform runs as five
-# chained attempt jobs (.github/actions/build-* composites): each
-# attempt runs only if the previous never ATTEMPTED the build (runner
-# never acquired / capacity-cancelled, or the composite itself failed
-# to load — the started marker lives inside the composite as its
-# first step) — legitimate build failures surface immediately and
-# are never retried away — and the first success skips all following
-# attempts.
+# and fall back to `npx tauri build`. One build job per platform
+# (.github/actions/build-* composites): the capacity-retry
+# experiment was dropped 2026-12-24 (cancelled attempts did not
+# roll forward reliably) — a capacity-cancelled leg simply stays
+# missing and the hourly release-scan backfills it.
 # Repos that are not apps (taurifier itself) skip build jobs and are
 # covered by the test gate.
 # CodeQL runs via each repo's own codeql.yml.
@@ -305,13 +302,11 @@ jobs:
   # ── Platform builds (opt-in): compile the target app per platform and
   # post the outputs as downloadable run artifacts. Non-app repos
   # (taurifier itself) skip these; the test gate covers them.
-  # ── Platform builds: five chained attempt jobs per platform (composite
-  # actions in .github/actions/build-*). An attempt rolls into the next
-  # ONLY when it never started (runner never acquired / capacity) —
-  # legitimate build failures surface immediately, never retry away
-  # (release workflows rely on this to file issues on real errors).
+  # ── Platform builds: one job per platform (composite actions in
+  # .github/actions/build-*). Capacity-cancelled legs stay missing;
+  # the caller's release-scan backfills them.
   build-windows-1:
-    name: Build Windows (attempt 1)
+    name: Build Windows
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
@@ -325,111 +320,7 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build Windows app (attempt 1)
-        id: build
-        uses: ./lab/.github/actions/build-windows
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-windows-2:
-    name: Build Windows (attempt 2)
-    needs: build-windows-1
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-1.result == 'failure' || needs.build-windows-1.result == 'cancelled') && needs.build-windows-1.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Windows app (attempt 2)
-        id: build
-        uses: ./lab/.github/actions/build-windows
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-windows-3:
-    name: Build Windows (attempt 3)
-    needs: build-windows-2
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-2.result == 'failure' || needs.build-windows-2.result == 'cancelled') && needs.build-windows-2.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Windows app (attempt 3)
-        id: build
-        uses: ./lab/.github/actions/build-windows
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-windows-4:
-    name: Build Windows (attempt 4)
-    needs: build-windows-3
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-3.result == 'failure' || needs.build-windows-3.result == 'cancelled') && needs.build-windows-3.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Windows app (attempt 4)
-        id: build
-        uses: ./lab/.github/actions/build-windows
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-windows-5:
-    name: Build Windows (attempt 5)
-    needs: build-windows-4
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-windows-4.result == 'failure' || needs.build-windows-4.result == 'cancelled') && needs.build-windows-4.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Windows app (attempt 5)
+      - name: Build Windows app
         id: build
         uses: ./lab/.github/actions/build-windows
         with:
@@ -440,7 +331,7 @@ jobs:
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
   build-linux-1:
-    name: Build Linux (attempt 1)
+    name: Build Linux
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
@@ -454,111 +345,7 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build Linux app (attempt 1)
-        id: build
-        uses: ./lab/.github/actions/build-linux
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-linux-2:
-    name: Build Linux (attempt 2)
-    needs: build-linux-1
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-1.result == 'failure' || needs.build-linux-1.result == 'cancelled') && needs.build-linux-1.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Linux app (attempt 2)
-        id: build
-        uses: ./lab/.github/actions/build-linux
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-linux-3:
-    name: Build Linux (attempt 3)
-    needs: build-linux-2
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-2.result == 'failure' || needs.build-linux-2.result == 'cancelled') && needs.build-linux-2.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Linux app (attempt 3)
-        id: build
-        uses: ./lab/.github/actions/build-linux
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-linux-4:
-    name: Build Linux (attempt 4)
-    needs: build-linux-3
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-3.result == 'failure' || needs.build-linux-3.result == 'cancelled') && needs.build-linux-3.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Linux app (attempt 4)
-        id: build
-        uses: ./lab/.github/actions/build-linux
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-linux-5:
-    name: Build Linux (attempt 5)
-    needs: build-linux-4
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-linux-4.result == 'failure' || needs.build-linux-4.result == 'cancelled') && needs.build-linux-4.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Linux app (attempt 5)
+      - name: Build Linux app
         id: build
         uses: ./lab/.github/actions/build-linux
         with:
@@ -569,7 +356,7 @@ jobs:
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
   build-macos-1:
-    name: Build macOS (attempt 1)
+    name: Build macOS
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
@@ -583,111 +370,7 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build macOS app (attempt 1)
-        id: build
-        uses: ./lab/.github/actions/build-macos
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-macos-2:
-    name: Build macOS (attempt 2)
-    needs: build-macos-1
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-1.result == 'failure' || needs.build-macos-1.result == 'cancelled') && needs.build-macos-1.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build macOS app (attempt 2)
-        id: build
-        uses: ./lab/.github/actions/build-macos
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-macos-3:
-    name: Build macOS (attempt 3)
-    needs: build-macos-2
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-2.result == 'failure' || needs.build-macos-2.result == 'cancelled') && needs.build-macos-2.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build macOS app (attempt 3)
-        id: build
-        uses: ./lab/.github/actions/build-macos
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-macos-4:
-    name: Build macOS (attempt 4)
-    needs: build-macos-3
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-3.result == 'failure' || needs.build-macos-3.result == 'cancelled') && needs.build-macos-3.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build macOS app (attempt 4)
-        id: build
-        uses: ./lab/.github/actions/build-macos
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-macos-5:
-    name: Build macOS (attempt 5)
-    needs: build-macos-4
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-macos-4.result == 'failure' || needs.build-macos-4.result == 'cancelled') && needs.build-macos-4.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build macOS app (attempt 5)
+      - name: Build macOS app
         id: build
         uses: ./lab/.github/actions/build-macos
         with:
@@ -698,7 +381,7 @@ jobs:
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
   build-android-1:
-    name: Build Android (attempt 1)
+    name: Build Android
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
@@ -712,119 +395,7 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build Android app (attempt 1)
-        id: build
-        uses: ./lab/.github/actions/build-android
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
-  build-android-2:
-    name: Build Android (attempt 2)
-    needs: build-android-1
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-android-1.result == 'failure' || needs.build-android-1.result == 'cancelled') && needs.build-android-1.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Android app (attempt 2)
-        id: build
-        uses: ./lab/.github/actions/build-android
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
-  build-android-3:
-    name: Build Android (attempt 3)
-    needs: build-android-2
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-android-2.result == 'failure' || needs.build-android-2.result == 'cancelled') && needs.build-android-2.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Android app (attempt 3)
-        id: build
-        uses: ./lab/.github/actions/build-android
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
-  build-android-4:
-    name: Build Android (attempt 4)
-    needs: build-android-3
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-android-3.result == 'failure' || needs.build-android-3.result == 'cancelled') && needs.build-android-3.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Android app (attempt 4)
-        id: build
-        uses: ./lab/.github/actions/build-android
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
-  build-android-5:
-    name: Build Android (attempt 5)
-    needs: build-android-4
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-android-4.result == 'failure' || needs.build-android-4.result == 'cancelled') && needs.build-android-4.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build Android app (attempt 5)
+      - name: Build Android app
         id: build
         uses: ./lab/.github/actions/build-android
         with:
@@ -837,7 +408,7 @@ jobs:
           key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   build-ios-1:
-    name: Build iOS (attempt 1)
+    name: Build iOS
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
       started: ${{ steps.build.outputs.started }}
@@ -851,107 +422,7 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build iOS app (attempt 1)
-        id: build
-        uses: ./lab/.github/actions/build-ios
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-ios-2:
-    name: Build iOS (attempt 2)
-    needs: build-ios-1
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-ios-1.result == 'failure' || needs.build-ios-1.result == 'cancelled') && needs.build-ios-1.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build iOS app (attempt 2)
-        id: build
-        uses: ./lab/.github/actions/build-ios
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-ios-3:
-    name: Build iOS (attempt 3)
-    needs: build-ios-2
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-ios-2.result == 'failure' || needs.build-ios-2.result == 'cancelled') && needs.build-ios-2.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build iOS app (attempt 3)
-        id: build
-        uses: ./lab/.github/actions/build-ios
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-ios-4:
-    name: Build iOS (attempt 4)
-    needs: build-ios-3
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-ios-3.result == 'failure' || needs.build-ios-3.result == 'cancelled') && needs.build-ios-3.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build iOS app (attempt 4)
-        id: build
-        uses: ./lab/.github/actions/build-ios
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.ref }}
-          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
-          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-
-  build-ios-5:
-    name: Build iOS (attempt 5)
-    needs: build-ios-4
-    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && (needs.build-ios-4.result == 'failure' || needs.build-ios-4.result == 'cancelled') && needs.build-ios-4.outputs.started != 'true' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build iOS app (attempt 5)
+      - name: Build iOS app
         id: build
         uses: ./lab/.github/actions/build-ios
         with:
