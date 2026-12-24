@@ -89,6 +89,30 @@ describe('cleanup-runs selection', () => {
     assert.deepEqual(filterSlugs(all, 'HELIX-Origin-Dev/nope'), []);
   });
 
+  it('includeAllCancelled clears every cancelled run but keeps newest failures and the current run', () => {
+    const runs = [
+      run(1, 10, 'main', 'completed', 'cancelled', '2026-01-01T00:00:00Z'),
+      run(2, 10, 'main', 'completed', 'failure', '2026-01-02T00:00:00Z'),
+      run(3, 10, 'main', 'completed', 'cancelled', '2026-01-03T00:00:00Z'),
+    ];
+    // Default: newest (3, cancelled) is preserved as current signal;
+    // 1 and 2 are superseded. Failure runs stay superseded-only.
+    assert.deepEqual(selectTargets(runs, 0, OPTS).map((r) => r.id), [1, 2]);
+    // All-cancelled: run 3 goes too despite being newest-in-group.
+    assert.deepEqual(
+      selectTargets(runs, 0, { ...OPTS, includeAllCancelled: true }).map((r) => r.id),
+      [1, 2, 3]
+    );
+    // The currently executing run is never deleted, even in all mode.
+    assert.deepEqual(
+      selectTargets(runs, 3, { ...OPTS, includeAllCancelled: true }).map((r) => r.id),
+      [1, 2]
+    );
+    // A newest failure is still preserved in all-cancelled mode.
+    const failOnly = [run(9, 10, 'main', 'completed', 'failure', '2026-01-01T00:00:00Z')];
+    assert.deepEqual(selectTargets(failOnly, 0, { ...OPTS, includeAllCancelled: true }), []);
+  });
+
   it('targets newest-in-group runs older than the max age', () => {
     const runs = [run(7, 10, 'main', 'completed', 'failure', '2026-01-01T00:00:00Z')];
     const later = Date.parse('2026-01-20T00:00:00Z');

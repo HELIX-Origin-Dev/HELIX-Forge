@@ -17,6 +17,12 @@
  *   - AGE: failure-class runs older than MAX_AGE_DAYS (7) are eligible
  *     even when newest-in-group (a weeks-old newest failure is history,
  *     not signal).
+ *   - ALL CANCELLED: with --all-cancelled / ALL_CANCELLED=true,
+ *     EVERY completed cancelled run is eligible regardless of
+ *     superseded/newest/group state (the current run is still
+ *     never deleted). Other conclusions keep the rules above.
+ *     The daily scheduled sweep always enables this; manual
+ *     dispatch defaults to superseded-only unless scope=all.
  *   - Repos with nothing to delete are skipped silently (one log line).
  *   - The currently executing sweep run is never deleted.
  *
@@ -27,8 +33,9 @@
  * NOT exclude repos from this sweep.
  *
  * Usage:
- *   node scripts/cleanup-runs.mjs [--dry-run] [--repo <slug>]
+ *   node scripts/cleanup-runs.mjs [--dry-run] [--all-cancelled] [--repo <slug>]
  * Env: GH_TOKEN (required for real deletes), DRY_RUN=true preview-only,
+ *      ALL_CANCELLED=true clears every cancelled run (manual only),
  *      CURRENT_RUN_ID to exclude the invoking run.
  * Exit code is non-zero when any deletion call fails.
  */
@@ -80,6 +87,7 @@ export function selectTargets(runs, currentRunId = 0, options = {}) {
     if (Number(run.id) === Number(currentRunId)) return false;
     if (run.status !== 'completed') return false;
     if (!TARGET_CONCLUSIONS.has(run.conclusion)) return false;
+    if (options.includeAllCancelled && run.conclusion === 'cancelled') return true;
     if (activeWorkflowIds && run.workflow_id != null && !activeWorkflowIds.has(Number(run.workflow_id))) {
       return true; // retired workflow: no successor can ever arrive
     }
@@ -118,6 +126,7 @@ export function filterSlugs(allSlugs, onlyRepo = null) {
 
 export function main(argv = process.argv.slice(2), env = process.env) {
   const dryRun = argv.includes('--dry-run') || env.DRY_RUN === 'true';
+  const allCancelled = argv.includes('--all-cancelled') || env.ALL_CANCELLED === 'true';
   const repoIdx = argv.indexOf('--repo');
   const onlyRepo = repoIdx >= 0 ? argv[repoIdx + 1] : null;
   const currentRunId = Number(env.CURRENT_RUN_ID || 0);
@@ -153,9 +162,13 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     } catch (err) {
       console.error(`[WARN] ${slug}: could not list active workflows (${err.message}) — retired-workflow rule skipped`);
     }
-    const targets = selectTargets(runs, currentRunId, { activeWorkflowIds });
+    const targets = selectTargets(runs, currentRunId, { activeWorkflowIds, includeAllCancelled: allCancelled });
     if (targets.length === 0) {
-      console.log(`${slug}: scanned ${runs.length} run(s) — nothing superseded to delete, skipped`);
+      console.log(
+        allCancelled
+          ? `${slug}: scanned ${runs.length} run(s) — no cancelled runs found, skipped`
+          : `${slug}: scanned ${runs.length} run(s) — nothing superseded to delete, skipped`,
+      );
       continue;
     }
     console.log(
@@ -179,7 +192,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     }
   }
   console.log(
-    `Summary: deleted=${totalDeleted}, would_delete=${totalWouldDelete}, failures=${totalFailed}, dry_run=${dryRun}`,
+    `Summary: deleted=${totalDeleted}, would_delete=${totalWouldDelete}, failures=${totalFailed}, dry_run=${dryRun}, all_cancelled=${allCancelled}`,
   );
   return totalFailed > 0 ? 1 : 0;
 }

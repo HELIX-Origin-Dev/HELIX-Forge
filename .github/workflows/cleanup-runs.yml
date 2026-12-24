@@ -3,6 +3,10 @@
 # cleanup-runs.mjs); the newest run per workflow+branch is always kept,
 # and repos with nothing to delete are skipped. Per-repo cleanup
 # workflows are retired — this is the single org cleanup owner.
+# The daily scheduled sweep clears EVERY cancelled run regardless
+# of superseded state (cancelled runs are never kept as signal);
+# manual dispatch defaults to superseded-only and may choose
+# cancelled_scope=all for the same all-cancelled behavior.
 name: Cleanup Runs
 run-name: "Cleanup Runs · ${{ github.event_name }} · ${{ github.ref_name }}"
 
@@ -16,6 +20,14 @@ on:
         required: false
         default: false
         type: boolean
+      cancelled_scope:
+        description: 'superseded = only superseded cancelled runs (default, scheduled behavior); all = clear every cancelled run regardless of superseded state'
+        required: false
+        default: superseded
+        type: choice
+        options:
+          - superseded
+          - all
 
 permissions:
   actions: write
@@ -27,7 +39,7 @@ concurrency:
 
 jobs:
   cleanup:
-    name: Delete superseded failed/cancelled runs (org-wide)
+    name: Cleanup runs (org-wide)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout lab
@@ -37,4 +49,5 @@ jobs:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
           CURRENT_RUN_ID: ${{ github.run_id }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          ALL_CANCELLED: ${{ (github.event_name == 'schedule' || inputs.cancelled_scope == 'all') && 'true' || 'false' }}
         run: node scripts/cleanup-runs.mjs
