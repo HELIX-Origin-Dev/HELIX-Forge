@@ -16,8 +16,13 @@
 # POSIX-npm, builder-ERESOLVE, and mobile-cfg bugs pre-release). Desktop
 # legs prefer the target's own scripts/build-app.mjs (platform-forwarding
 # form when its source mentions bundle-targets, plain form otherwise)
-# and fall back to `npx tauri build`. Repos that are not apps (taurifier
-# itself) skip build jobs and are covered by the test gate.
+# and fall back to `npx tauri build`. Every platform runs as five
+# chained attempt jobs (.github/actions/build-* composites): each
+# attempt runs only if the previous failed, so transient build failures
+# AND runner-capacity acquisition failures roll into the next attempt
+# on a fresh runner, and the first success skips all following attempts.
+# Repos that are not apps (taurifier itself) skip build jobs and are
+# covered by the test gate.
 # CodeQL runs via each repo's own codeql.yml.
 #
 # App credentials (e.g. nh-reader's NH_API_KEY) are NEVER passed into
@@ -252,366 +257,565 @@ jobs:
   # ── Platform builds (opt-in): compile the target app per platform and
   # post the outputs as downloadable run artifacts. Non-app repos
   # (taurifier itself) skip these; the test gate covers them.
-  build-windows:
-    # Static display name: expression names render literally on skipped jobs.
-    name: Build Windows
+  # ── Platform builds: five chained attempt jobs per platform (composite
+  # actions in .github/actions/build-*). Each attempt runs only if the
+  # previous attempt failed; first success skips all following attempts.
+  build-windows-1:
+    name: Build Windows (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Check out the target repository
+      - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Windows app (attempt 1)
+        uses: ./lab/.github/actions/build-windows
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-windows-2:
+    name: Build Windows (attempt 2)
+    needs: build-windows-1
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-1.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
-
-      - name: Set up Node (current LTS)
-        uses: actions/setup-node@v7
+          path: lab
+      - name: Build Windows app (attempt 2)
+        uses: ./lab/.github/actions/build-windows
         with:
-          node-version: lts/*
-          cache: npm
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-      - name: Set up Rust (Tauri v2)
-        uses: dtolnay/rust-toolchain@stable
+  build-windows-3:
+    name: Build Windows (attempt 3)
+    needs: build-windows-2
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-2.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
         with:
-          targets: ${{ inputs.build_arch == 'arm64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
-
-      - name: Install dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm ci
-
-      - name: Build Windows app (${{ inputs.build_arch }})
-        shell: bash
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-          RUSTFLAGS: -D warnings
-          BUILD_PLATFORM: windows
-          BUILD_ARCH: ${{ inputs.build_arch }}
-          BUILD_BUNDLES: nsis,msi
-          BUILD_TRIPLE: ${{ inputs.build_arch == 'arm64' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
-        run: |
-          set -euo pipefail
-          mkdir -p build-test-assets
-          OUT="$RUNNER_TEMP/build-test-out"
-          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p "$BUILD_PLATFORM" -a "$BUILD_ARCH" --bundle-targets "$BUILD_BUNDLES"
-          elif [ -f scripts/build-app.mjs ]; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
-          else
-            npx tauri build --target "$BUILD_TRIPLE" --bundles "$BUILD_BUNDLES"
-          fi
-          if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
-          find src-tauri/target -type f \( -name '*-setup.exe' -o -name '*.msi' \) -exec cp {} build-test-assets/ \; 2>/dev/null || true
-          find build-test-assets -type f | head -n 50
-          test -n "$(find build-test-assets -type f | head -n 1)"
-
-      - name: Upload Windows build artifacts
-        uses: actions/upload-artifact@v7
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Windows app (attempt 3)
+        uses: ./lab/.github/actions/build-windows
         with:
-          name: windows-${{ inputs.build_arch }}
-          path: build-test-assets/
-          if-no-files-found: error
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-  build-linux:
-    name: Build Linux
+  build-windows-4:
+    name: Build Windows (attempt 4)
+    needs: build-windows-3
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-3.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Windows app (attempt 4)
+        uses: ./lab/.github/actions/build-windows
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-windows-5:
+    name: Build Windows (attempt 5)
+    needs: build-windows-4
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-4.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Windows app (attempt 5)
+        uses: ./lab/.github/actions/build-windows
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-linux-1:
+    name: Build Linux (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Check out the target repository
+      - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Linux app (attempt 1)
+        uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-linux-2:
+    name: Build Linux (attempt 2)
+    needs: build-linux-1
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-1.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
-
-      - name: Set up Node (current LTS)
-        uses: actions/setup-node@v7
+          path: lab
+      - name: Build Linux app (attempt 2)
+        uses: ./lab/.github/actions/build-linux
         with:
-          node-version: lts/*
-          cache: npm
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-      - name: Set up Rust (Tauri v2)
-        uses: dtolnay/rust-toolchain@stable
+  build-linux-3:
+    name: Build Linux (attempt 3)
+    needs: build-linux-2
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-2.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
         with:
-          targets: ${{ inputs.build_arch == 'arm64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}
-
-      - name: Install dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm ci
-
-      - name: Install Linux Tauri build dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
-
-      - name: Build Linux app (${{ inputs.build_arch }})
-        shell: bash
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-          RUSTFLAGS: -D warnings
-          BUILD_PLATFORM: linux
-          BUILD_ARCH: ${{ inputs.build_arch }}
-          BUILD_BUNDLES: deb,appimage,rpm
-          BUILD_TRIPLE: ${{ inputs.build_arch == 'arm64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}
-        run: |
-          set -euo pipefail
-          mkdir -p build-test-assets
-          OUT="$RUNNER_TEMP/build-test-out"
-          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p "$BUILD_PLATFORM" -a "$BUILD_ARCH" --bundle-targets "$BUILD_BUNDLES"
-          elif [ -f scripts/build-app.mjs ]; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
-          else
-            npx tauri build --target "$BUILD_TRIPLE" --bundles "$BUILD_BUNDLES"
-          fi
-          if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
-          find src-tauri/target -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) -exec cp {} build-test-assets/ \; 2>/dev/null || true
-          find build-test-assets -type f | head -n 50
-          test -n "$(find build-test-assets -type f | head -n 1)"
-
-      - name: Upload Linux build artifacts
-        uses: actions/upload-artifact@v7
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Linux app (attempt 3)
+        uses: ./lab/.github/actions/build-linux
         with:
-          name: linux-${{ inputs.build_arch }}
-          path: build-test-assets/
-          if-no-files-found: error
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-  build-macos:
-    name: Build macOS
+  build-linux-4:
+    name: Build Linux (attempt 4)
+    needs: build-linux-3
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-3.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Linux app (attempt 4)
+        uses: ./lab/.github/actions/build-linux
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-linux-5:
+    name: Build Linux (attempt 5)
+    needs: build-linux-4
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-4.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Linux app (attempt 5)
+        uses: ./lab/.github/actions/build-linux
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-macos-1:
+    name: Build macOS (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
-      - name: Check out the target repository
+      - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build macOS app (attempt 1)
+        uses: ./lab/.github/actions/build-macos
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-macos-2:
+    name: Build macOS (attempt 2)
+    needs: build-macos-1
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-1.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
-
-      - name: Set up Node (current LTS)
-        uses: actions/setup-node@v7
+          path: lab
+      - name: Build macOS app (attempt 2)
+        uses: ./lab/.github/actions/build-macos
         with:
-          node-version: lts/*
-          cache: npm
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-      - name: Set up Rust (Tauri v2)
-        uses: dtolnay/rust-toolchain@stable
+  build-macos-3:
+    name: Build macOS (attempt 3)
+    needs: build-macos-2
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-2.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
         with:
-          targets: ${{ inputs.build_arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
-
-      - name: Install dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm ci
-
-      - name: Build macOS app (${{ inputs.build_arch }})
-        shell: bash
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-          RUSTFLAGS: -D warnings
-          # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
-          BUILD_PLATFORM: darwin
-          BUILD_ARCH: ${{ inputs.build_arch }}
-          BUILD_BUNDLES: dmg
-          BUILD_TRIPLE: ${{ inputs.build_arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/build-test-out"
-          # Retry up to 5 attempts (macOS runners/builds flake often enough
-          # that one transient failure shouldn't kill the job); first
-          # success stops the loop and later attempts never run.
-          build_once() {
-            rm -rf "$OUT" build-test-assets
-            mkdir -p build-test-assets
-            if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-              NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p "$BUILD_PLATFORM" -a "$BUILD_ARCH" --bundle-targets "$BUILD_BUNDLES"
-            elif [ -f scripts/build-app.mjs ]; then
-              NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
-            else
-              npx tauri build --target "$BUILD_TRIPLE" --bundles "$BUILD_BUNDLES"
-            fi
-            if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
-            find src-tauri/target -type f -name '*.dmg' -exec cp {} build-test-assets/ \; 2>/dev/null || true
-            test -n "$(find build-test-assets -type f | head -n 1)"
-          }
-          ok=0
-          for attempt in 1 2 3 4 5; do
-            echo "macOS build attempt $attempt/5"
-            if build_once; then ok=1; break; fi
-            echo "::warning::macOS build attempt $attempt failed — retrying"
-            sleep 20
-          done
-          find build-test-assets -type f | head -n 50
-          [ "$ok" = 1 ]
-
-      - name: Upload macOS build artifacts
-        uses: actions/upload-artifact@v7
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build macOS app (attempt 3)
+        uses: ./lab/.github/actions/build-macos
         with:
-          name: macos-${{ inputs.build_arch }}
-          path: build-test-assets/
-          if-no-files-found: error
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-  build-android:
-    name: Build Android
+  build-macos-4:
+    name: Build macOS (attempt 4)
+    needs: build-macos-3
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-3.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build macOS app (attempt 4)
+        uses: ./lab/.github/actions/build-macos
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-macos-5:
+    name: Build macOS (attempt 5)
+    needs: build-macos-4
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-4.result == 'failure' }}
+    runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build macOS app (attempt 5)
+        uses: ./lab/.github/actions/build-macos
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: ${{ inputs.build_arch }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-android-1:
+    name: Build Android (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Check out the target repository
+      - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Android app (attempt 1)
+        uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-android-2:
+    name: Build Android (attempt 2)
+    needs: build-android-1
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-1.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
-
-      - name: Set up Node (current LTS)
-        uses: actions/setup-node@v7
+          path: lab
+      - name: Build Android app (attempt 2)
+        uses: ./lab/.github/actions/build-android
         with:
-          node-version: lts/*
-          cache: npm
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-      - name: Set up Java 21
-        uses: actions/setup-java@v6
+  build-android-3:
+    name: Build Android (attempt 3)
+    needs: build-android-2
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-2.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
         with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up Rust (Tauri v2, Android targets)
-        uses: dtolnay/rust-toolchain@stable
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Android app (attempt 3)
+        uses: ./lab/.github/actions/build-android
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-      - name: Accept Android SDK licenses
-        run: |
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          export ANDROID_HOME="$SDK_DIR"
-          export ANDROID_SDK_ROOT="$SDK_DIR"
-          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          fi
-
-      - name: Install dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm ci
-
-      - name: Init Android project and patch manifest (when the target provides a patcher)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f scripts/android/patch-manifest.mjs ]; then
-            node scripts/android/patch-manifest.mjs
-          fi
-
-      - name: Build Android APK/AAB
-        shell: bash
-        env:
-          RUSTFLAGS: -D warnings
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          mkdir -p build-test-assets
-          [ -d src-tauri/gen/android ] || npx tauri android init
-          if [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/helix-test.keystore"
-            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/helix-test.keystore"
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set; Android APK/AAB will be packaged without release signing (test build)."
-          fi
-          npx tauri android build --apk --aab
-          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} build-test-assets/ \;
-          find src-tauri/gen/android/app/build/outputs/bundle -name '*.aab' -exec cp {} build-test-assets/ \;
-          ls -la build-test-assets
-
-      - name: Upload Android build artifacts
-        uses: actions/upload-artifact@v7
+  build-android-4:
+    name: Build Android (attempt 4)
+    needs: build-android-3
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-3.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
         with:
-          name: android
-          path: build-test-assets/
-          if-no-files-found: error
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Android app (attempt 4)
+        uses: ./lab/.github/actions/build-android
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-  build-ios:
-    name: Build iOS
+  build-android-5:
+    name: Build Android (attempt 5)
+    needs: build-android-4
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-4.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Android app (attempt 5)
+        uses: ./lab/.github/actions/build-android
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-ios-1:
+    name: Build iOS (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - name: Check out the target repository
+      - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build iOS app (attempt 1)
+        uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-ios-2:
+    name: Build iOS (attempt 2)
+    needs: build-ios-1
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-1.result == 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
-
-      - name: Set up Node (current LTS)
-        uses: actions/setup-node@v7
+          path: lab
+      - name: Build iOS app (attempt 2)
+        uses: ./lab/.github/actions/build-ios
         with:
-          node-version: lts/*
-          cache: npm
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-      - name: Set up Rust (Tauri v2, iOS target)
-        uses: dtolnay/rust-toolchain@stable
+  build-ios-3:
+    name: Build iOS (attempt 3)
+    needs: build-ios-2
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-2.result == 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
         with:
-          targets: aarch64-apple-ios
-
-      - name: Install dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm ci
-
-      - name: Build iOS IPA (ad-hoc, resignable)
-        shell: bash
-        env:
-          RUSTFLAGS: -D warnings
-          REPOSITORY: ${{ inputs.repository }}
-        run: |
-          set -euo pipefail
-          APP_NAME=$(basename "$REPOSITORY")
-          [ -d src-tauri/gen/apple ] || npx tauri ios init
-          # Retry up to 5 attempts (macOS capacity flakes); first success
-          # stops the loop and later attempts never run.
-          build_once() {
-            rm -rf build-test-assets Payload
-            mkdir -p build-test-assets
-            npx tauri ios build --target aarch64 --no-sign
-            IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
-            if [ -n "$IPA" ]; then
-              cp "$IPA" "build-test-assets/$APP_NAME-ios.ipa"
-            else
-              APP=$(find src-tauri/gen/apple -name '*.app' -type d 2>/dev/null | head -n 1)
-              test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; find src-tauri/gen/apple -maxdepth 4 2>/dev/null | head -n 100; return 1; }
-              mkdir -p Payload
-              cp -R "$APP" Payload/
-              zip -qr "build-test-assets/$APP_NAME-ios.ipa" Payload
-            fi
-            test -s "build-test-assets/$APP_NAME-ios.ipa"
-          }
-          ok=0
-          for attempt in 1 2 3 4 5; do
-            echo "iOS build attempt $attempt/5"
-            if build_once; then ok=1; break; fi
-            echo "::warning::iOS build attempt $attempt failed — retrying"
-            sleep 20
-          done
-          ls -la build-test-assets
-          [ "$ok" = 1 ]
-
-      - name: Upload iOS build artifacts
-        uses: actions/upload-artifact@v7
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build iOS app (attempt 3)
+        uses: ./lab/.github/actions/build-ios
         with:
-          name: ios
-          path: build-test-assets/
-          if-no-files-found: error
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
+  build-ios-4:
+    name: Build iOS (attempt 4)
+    needs: build-ios-3
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-3.result == 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build iOS app (attempt 4)
+        uses: ./lab/.github/actions/build-ios
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-ios-5:
+    name: Build iOS (attempt 5)
+    needs: build-ios-4
+    if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-4.result == 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build iOS app (attempt 5)
+        uses: ./lab/.github/actions/build-ios
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}

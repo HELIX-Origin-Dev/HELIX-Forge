@@ -1,0 +1,84 @@
+# macOS build (composite): check out target, build via its build-app
+# entry (platform-forwarding form when detected) or Tauri CLI fallback,
+# upload the .dmg/loose app as a run artifact. One attempt = one call;
+# the caller chains attempts 1..5 (next runs only on failure).
+name: Build macOS app
+description: Build the target repo's macOS app and upload artifacts
+inputs:
+  repository:
+    description: Target repo (owner/name)
+    required: true
+  ref:
+    description: Target ref
+    required: true
+  arch:
+    description: x64 | arm64
+    required: true
+  pat_token:
+    description: Checkout token (PAT or GITHUB_TOKEN)
+    required: true
+  node_auth_token:
+    description: GitHub Packages token for npm ci
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the target repository
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ inputs.ref }}
+        token: ${{ inputs.pat_token }}
+        path: target
+
+    - name: Set up Node (current LTS)
+      uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        cache: npm
+        cache-dependency-path: target/package-lock.json
+
+    - name: Set up Rust (Tauri v2)
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
+
+    - name: Install dependencies
+      working-directory: target
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.node_auth_token }}
+      run: npm ci
+      shell: bash
+
+    - name: Build macOS app (${{ inputs.arch }})
+      working-directory: target
+      shell: bash
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.node_auth_token }}
+        RUSTFLAGS: -D warnings
+        BUILD_ARCH: ${{ inputs.arch }}
+        BUILD_TRIPLE: ${{ inputs.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
+      run: |
+        set -euo pipefail
+        mkdir -p build-test-assets
+        OUT="$RUNNER_TEMP/build-test-out"
+        # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
+        if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
+          NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p darwin -a "$BUILD_ARCH" --bundle-targets dmg
+        elif [ -f scripts/build-app.mjs ]; then
+          NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
+        else
+          npx tauri build --target "$BUILD_TRIPLE" --bundles dmg
+        fi
+        if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
+        find src-tauri/target -type f -name '*.dmg' -exec cp {} build-test-assets/ \; 2>/dev/null || true
+        find build-test-assets -type f | head -n 50
+        test -n "$(find build-test-assets -type f | head -n 1)"
+
+    - name: Upload macOS build artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: macos-${{ inputs.arch }}
+        path: target/build-test-assets/
+        if-no-files-found: error

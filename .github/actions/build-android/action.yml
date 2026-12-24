@@ -1,0 +1,107 @@
+# Android build (composite): check out target, Java 21 + Android
+# targets, manifest patcher when the target provides one, build
+# APK/AAB (keystore-signed when ANDROID_KEYSTORE_BASE64 is set),
+# upload artifacts. One attempt = one call; caller chains 1..5.
+name: Build Android app
+description: Build the target repo's Android APK/AAB and upload artifacts
+inputs:
+  repository:
+    description: Target repo (owner/name)
+    required: true
+  ref:
+    description: Target ref
+    required: true
+  pat_token:
+    description: Checkout token (PAT or GITHUB_TOKEN)
+    required: true
+  node_auth_token:
+    description: GitHub Packages token for npm ci
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the target repository
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ inputs.ref }}
+        token: ${{ inputs.pat_token }}
+        path: target
+
+    - name: Set up Node (current LTS)
+      uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        cache: npm
+        cache-dependency-path: target/package-lock.json
+
+    - name: Set up Java 21
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Set up Rust (Tauri v2, Android targets)
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+    - name: Accept Android SDK licenses
+      run: |
+        SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+        export ANDROID_HOME="$SDK_DIR"
+        export ANDROID_SDK_ROOT="$SDK_DIR"
+        echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+        echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+        SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+        if [ -n "$SDKMANAGER" ]; then
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+        fi
+      shell: bash
+
+    - name: Install dependencies
+      working-directory: target
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.node_auth_token }}
+      run: npm ci
+      shell: bash
+
+    - name: Init Android project and patch manifest (when the target provides a patcher)
+      working-directory: target
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -f scripts/android/patch-manifest.mjs ]; then
+          node scripts/android/patch-manifest.mjs
+        fi
+
+    - name: Build Android APK/AAB
+      working-directory: target
+      shell: bash
+      env:
+        RUSTFLAGS: -D warnings
+        KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      run: |
+        set -euo pipefail
+        mkdir -p build-test-assets
+        [ -d src-tauri/gen/android ] || npx tauri android init
+        if [ -n "$KEYSTORE_B64" ]; then
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/helix-test.keystore"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/helix-test.keystore"
+        else
+          echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set; Android APK/AAB will be packaged without release signing (test build)."
+        fi
+        npx tauri android build --apk --aab
+        find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} build-test-assets/ \;
+        find src-tauri/gen/android/app/build/outputs/bundle -name '*.aab' -exec cp {} build-test-assets/ \;
+        ls -la build-test-assets
+
+    - name: Upload Android build artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: android
+        path: target/build-test-assets/
+        if-no-files-found: error

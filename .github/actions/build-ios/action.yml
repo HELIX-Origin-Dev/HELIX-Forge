@@ -1,0 +1,81 @@
+# iOS build (composite): check out target, build ad-hoc/no-sign IPA,
+# upload it as a run artifact. One attempt = one call; the caller
+# chains attempts 1..5 (next runs only on failure).
+name: Build iOS app
+description: Build the target repo's iOS IPA (ad-hoc, resignable) and upload it
+inputs:
+  repository:
+    description: Target repo (owner/name)
+    required: true
+  ref:
+    description: Target ref
+    required: true
+  pat_token:
+    description: Checkout token (PAT or GITHUB_TOKEN)
+    required: true
+  node_auth_token:
+    description: GitHub Packages token for npm ci
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the target repository
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ inputs.ref }}
+        token: ${{ inputs.pat_token }}
+        path: target
+
+    - name: Set up Node (current LTS)
+      uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        cache: npm
+        cache-dependency-path: target/package-lock.json
+
+    - name: Set up Rust (Tauri v2, iOS target)
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-apple-ios
+
+    - name: Install dependencies
+      working-directory: target
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.node_auth_token }}
+      run: npm ci
+      shell: bash
+
+    - name: Build iOS IPA (ad-hoc, resignable)
+      working-directory: target
+      shell: bash
+      env:
+        RUSTFLAGS: -D warnings
+        REPOSITORY: ${{ inputs.repository }}
+      run: |
+        set -euo pipefail
+        mkdir -p build-test-assets
+        APP_NAME=$(basename "$REPOSITORY")
+        [ -d src-tauri/gen/apple ] || npx tauri ios init
+        npx tauri ios build --target aarch64 --no-sign
+        IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
+        if [ -n "$IPA" ]; then
+          cp "$IPA" "build-test-assets/$APP_NAME-ios.ipa"
+        else
+          APP=$(find src-tauri/gen/apple -name '*.app' -type d 2>/dev/null | head -n 1)
+          test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; find src-tauri/gen/apple -maxdepth 4 2>/dev/null | head -n 100; exit 1; }
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qr "build-test-assets/$APP_NAME-ios.ipa" Payload
+        fi
+        ls -la build-test-assets
+        test -s "build-test-assets/$APP_NAME-ios.ipa"
+
+    - name: Upload iOS build artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: ios
+        path: target/build-test-assets/
+        if-no-files-found: error
