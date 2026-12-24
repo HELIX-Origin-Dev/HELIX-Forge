@@ -54,6 +54,15 @@ runs:
       with:
         targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
 
+    # Tauri's AppImage bundler downloads linuxdeploy-<target>.AppImage and
+    # EXECUTES it; cross aarch64 on this x86 runner needs binfmt, which
+    # the apt qemu-user-binfmt postinst does not register on GH runners
+    # (observed: Exec format error at the appimage bundle step). The
+    # setup-qemu action registers via a privileged container instead.
+    - name: Register QEMU binfmt (cross AppImage bundling)
+      if: ${{ inputs.arch != 'x64' }}
+      uses: docker/setup-qemu-action@v3
+
     - name: Install dependencies
       working-directory: target
       env:
