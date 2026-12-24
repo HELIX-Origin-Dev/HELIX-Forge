@@ -286,6 +286,7 @@ jobs:
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          RUSTFLAGS: -D warnings
           BUILD_PLATFORM: windows
           BUILD_ARCH: ${{ inputs.build_arch }}
           BUILD_BUNDLES: nsis,msi
@@ -353,6 +354,7 @@ jobs:
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          RUSTFLAGS: -D warnings
           BUILD_PLATFORM: linux
           BUILD_ARCH: ${{ inputs.build_arch }}
           BUILD_BUNDLES: deb,appimage,rpm
@@ -413,6 +415,7 @@ jobs:
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          RUSTFLAGS: -D warnings
           # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
           BUILD_PLATFORM: darwin
           BUILD_ARCH: ${{ inputs.build_arch }}
@@ -420,19 +423,33 @@ jobs:
           BUILD_TRIPLE: ${{ inputs.build_arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
         run: |
           set -euo pipefail
-          mkdir -p build-test-assets
           OUT="$RUNNER_TEMP/build-test-out"
-          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p "$BUILD_PLATFORM" -a "$BUILD_ARCH" --bundle-targets "$BUILD_BUNDLES"
-          elif [ -f scripts/build-app.mjs ]; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
-          else
-            npx tauri build --target "$BUILD_TRIPLE" --bundles "$BUILD_BUNDLES"
-          fi
-          if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
-          find src-tauri/target -type f -name '*.dmg' -exec cp {} build-test-assets/ \; 2>/dev/null || true
+          # Retry up to 5 attempts (macOS runners/builds flake often enough
+          # that one transient failure shouldn't kill the job); first
+          # success stops the loop and later attempts never run.
+          build_once() {
+            rm -rf "$OUT" build-test-assets
+            mkdir -p build-test-assets
+            if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
+              NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p "$BUILD_PLATFORM" -a "$BUILD_ARCH" --bundle-targets "$BUILD_BUNDLES"
+            elif [ -f scripts/build-app.mjs ]; then
+              NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
+            else
+              npx tauri build --target "$BUILD_TRIPLE" --bundles "$BUILD_BUNDLES"
+            fi
+            if [ -d "$OUT" ]; then cp -R "$OUT"/. build-test-assets/; fi
+            find src-tauri/target -type f -name '*.dmg' -exec cp {} build-test-assets/ \; 2>/dev/null || true
+            test -n "$(find build-test-assets -type f | head -n 1)"
+          }
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            echo "macOS build attempt $attempt/5"
+            if build_once; then ok=1; break; fi
+            echo "::warning::macOS build attempt $attempt failed — retrying"
+            sleep 20
+          done
           find build-test-assets -type f | head -n 50
-          test -n "$(find build-test-assets -type f | head -n 1)"
+          [ "$ok" = 1 ]
 
       - name: Upload macOS build artifacts
         uses: actions/upload-artifact@v7
@@ -499,6 +516,7 @@ jobs:
       - name: Build Android APK/AAB
         shell: bash
         env:
+          RUSTFLAGS: -D warnings
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -556,25 +574,39 @@ jobs:
       - name: Build iOS IPA (ad-hoc, resignable)
         shell: bash
         env:
+          RUSTFLAGS: -D warnings
           REPOSITORY: ${{ inputs.repository }}
         run: |
           set -euo pipefail
-          mkdir -p build-test-assets
           APP_NAME=$(basename "$REPOSITORY")
           [ -d src-tauri/gen/apple ] || npx tauri ios init
-          npx tauri ios build --target aarch64 --no-sign
-          IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
-          if [ -n "$IPA" ]; then
-            cp "$IPA" "build-test-assets/$APP_NAME-ios.ipa"
-          else
-            APP=$(find src-tauri/gen/apple -name '*.app' -type d 2>/dev/null | head -n 1)
-            test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; find src-tauri/gen/apple -maxdepth 4 2>/dev/null | head -n 100; exit 1; }
-            rm -rf Payload
-            mkdir -p Payload
-            cp -R "$APP" Payload/
-            zip -qr "build-test-assets/$APP_NAME-ios.ipa" Payload
-          fi
+          # Retry up to 5 attempts (macOS capacity flakes); first success
+          # stops the loop and later attempts never run.
+          build_once() {
+            rm -rf build-test-assets Payload
+            mkdir -p build-test-assets
+            npx tauri ios build --target aarch64 --no-sign
+            IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
+            if [ -n "$IPA" ]; then
+              cp "$IPA" "build-test-assets/$APP_NAME-ios.ipa"
+            else
+              APP=$(find src-tauri/gen/apple -name '*.app' -type d 2>/dev/null | head -n 1)
+              test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; find src-tauri/gen/apple -maxdepth 4 2>/dev/null | head -n 100; return 1; }
+              mkdir -p Payload
+              cp -R "$APP" Payload/
+              zip -qr "build-test-assets/$APP_NAME-ios.ipa" Payload
+            fi
+            test -s "build-test-assets/$APP_NAME-ios.ipa"
+          }
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            echo "iOS build attempt $attempt/5"
+            if build_once; then ok=1; break; fi
+            echo "::warning::iOS build attempt $attempt failed — retrying"
+            sleep 20
+          done
           ls -la build-test-assets
+          [ "$ok" = 1 ]
 
       - name: Upload iOS build artifacts
         uses: actions/upload-artifact@v7
