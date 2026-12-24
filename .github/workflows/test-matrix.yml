@@ -303,8 +303,10 @@ jobs:
   # post the outputs as downloadable run artifacts. Non-app repos
   # (taurifier itself) skip these; the test gate covers them.
   # ── Platform builds: one job per platform (composite actions in
-  # .github/actions/build-*). Capacity-cancelled legs stay missing;
-  # the caller's release-scan backfills them.
+  # .github/actions/build-*), except Linux which keeps its proven
+  # native per-arch runners (linuxdeploy cannot cross-build ARM
+  # AppImages on an x86 host — see Tauri's AppImage docs). Capacity-
+  # cancelled legs stay missing; the caller's release-scan backfills.
   build-windows-1:
     name: Build Windows
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
@@ -330,9 +332,14 @@ jobs:
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
-  build-linux-1:
-    name: Build Linux
-    if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
+  # Linux keeps native per-arch runners (the proven pre-consolidation
+  # shape): linuxdeploy cannot cross-build ARM AppImages on an x86 host
+  # (Tauri AppImage docs + linuxdeploy#258), so arm64 builds natively on
+  # ubuntu-24.04-arm. Both jobs upload the same `linux` artifact
+  # (merged <arch>/ subdirs) that attach jobs consume.
+  build-linux-x64:
+    name: Build Linux x64
+    if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && ((inputs.build_arch_linux || inputs.build_arch) == 'all' || (inputs.build_arch_linux || inputs.build_arch) == 'x64') }}
     outputs:
       started: ${{ steps.build.outputs.started }}
     runs-on: ubuntu-latest
@@ -345,13 +352,38 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build Linux app
+      - name: Build Linux app (x64, native)
         id: build
         uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
+          arch: x64
+          pat_token: ${{ secrets.PAT_TOKEN || github.token }}
+          node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+
+  build-linux-arm64:
+    name: Build Linux arm64
+    if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && ((inputs.build_arch_linux || inputs.build_arch) == 'all' || (inputs.build_arch_linux || inputs.build_arch) == 'arm64') }}
+    outputs:
+      started: ${{ steps.build.outputs.started }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Check out the lab (composite actions)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/helix-test-lab
+          ref: ${{ inputs.lab_ref }}
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: lab
+      - name: Build Linux app (arm64, native)
+        id: build
+        uses: ./lab/.github/actions/build-linux
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          arch: arm64
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
