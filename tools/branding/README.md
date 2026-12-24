@@ -103,8 +103,9 @@ overridden per project.
 
 ## Notes
 
-- **Logos and icons ship dark only; banners, social images and DMG
-  backgrounds ship dark + light.** Portals pick banners/socials by
+- **Logos, icons and avatars ship as single variants** (logos/icons dark
+  only; avatars are upscaled master copies); **banners, social cards and
+  DMG backgrounds ship dark + light.** Portals pick banners/socials by
   theme. The canonical drop-ins (`.github/social-preview.png`,
   `logo/favicon.ico`) are the dark variant.
 - **ICO files are dark-only.** An ICO cannot reliably follow the OS

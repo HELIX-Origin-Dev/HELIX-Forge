@@ -243,7 +243,6 @@ async function main() {
   const dmgDir = path.join(kit, 'dmg');
   for (const d of [pngDir, bannerDir, socialDir, dmgDir]) mkdirp(d);
 
-  const darkPng = (size) => path.join(pngDir, `${spec.name}-${size}x${size}-dark.png`);
 
   log(`targeted sections: ${[...sections].join(', ')} | variants: ${variants.join(', ')}`);
 
@@ -255,7 +254,7 @@ async function main() {
     if (!variants.includes('dark')) {
       log('note: --variant light requested; logos are dark-only, generating the dark logo set');
     }
-    const suffix = '-dark';
+    const suffix = ''; // single-variant logos carry no -dark suffix
     fs.writeFileSync(
       path.join(logoDir, `${spec.name}-logo${suffix}.svg`),
       sceneToSvg({ w: 512, h: 512, ops: logoAt(512, 0, 0, spec.logoOps.dark) })
@@ -274,6 +273,12 @@ async function main() {
     fs.writeFileSync(path.join(logoDir, `favicon${suffix}.ico`), ico);
   }
 
+  // Avatars are single upscaled copies of the master logo —
+  // they never get dark/light variants.
+  if (sections.has('avatars')) for (const size of [512, 1024]) {
+    await rasterize(avatarScene(size, spec, 'dark'), path.join(socialDir, `avatar-${size}x${size}.png`), engine);
+  }
+
   for (const variant of variants) {
     const suffix = `-${variant}`;
     log(`── ${variant} variant ──`);
@@ -284,9 +289,7 @@ async function main() {
     if (sections.has('social')) for (const t of SOCIALS) {
       await rasterize(socialScene(t.width, t.height, spec, variant), path.join(socialDir, `${t.file}${suffix}.png`), engine);
     }
-    if (sections.has('avatars')) for (const size of [512, 1024]) {
-      await rasterize(avatarScene(size, spec, variant), path.join(socialDir, `avatar-${size}x${size}${suffix}.png`), engine);
-    }
+
     if (sections.has('dmg') && spec.dmg === true) {
       await rasterize(dmgScene(540, 380, spec, variant), path.join(dmgDir, `dmg-background${suffix}.png`), engine);
     } else if (sections.has('dmg') && spec.dmg !== true) {
@@ -298,7 +301,6 @@ async function main() {
   // ── 2. canonical dark drop-ins ─────────────────────────────────────────
   if (sections.has('dropins')) {
     copy(path.join(socialDir, 'github-social-preview-1280x640-dark.png'), path.join(stageRoot, '.github', 'social-preview.png'));
-    copy(path.join(logoDir, 'favicon-dark.ico'), path.join(logoDir, 'favicon.ico'));
     log('✓ drop-ins (.github/social-preview.png, logo/favicon.ico)');
   } else {
     log('⊘ drop-ins skipped (not in --only sections)');
@@ -389,10 +391,10 @@ ${paletteGuide}
 
 | File | Format / Sizes | Best Used For |
 | --- | --- | --- |
-| \`logo/${spec.name}-logo-dark.svg\` | Scalable SVG (\`512x512\` viewBox) | Docs favicons, web headers, embeds |
-| \`logo/${spec.name}-master-dark.png\` | Lossless PNG (\`1024x1024\`) | Print, high-DPI press assets |
-| \`logo/${spec.name}-dark.ico\`, \`logo/favicon-dark.ico\` | Multi-frame ICO (\`16\`–\`256\` px) | Windows shortcuts, browser favicons |
-| \`logo/png/${spec.name}-{N}x{N}-dark.png\` | \`16\`, \`24\`, \`32\`, \`48\`, \`64\`, \`128\`, \`180\`, \`192\`, \`256\`, \`512\`, \`1024\` px | App icons, Apple touch icon, web manifests |
+| \`logo/${spec.name}-logo.svg\` | Scalable SVG (\`512x512\` viewBox) | Docs favicons, web headers, embeds |
+| \`logo/${spec.name}-master.png\` | Lossless PNG (\`1024x1024\`) | Print, high-DPI press assets |
+| \`logo/${spec.name}.ico\`, \`logo/favicon.ico\` | Multi-frame ICO (\`16\`–\`256\` px) | Windows shortcuts, browser favicons |
+| \`logo/png/${spec.name}-{N}x{N}.png\` | \`16\`, \`24\`, \`32\`, \`48\`, \`64\`, \`128\`, \`180\`, \`192\`, \`256\`, \`512\`, \`1024\` px | App icons, Apple touch icon, web manifests |
 
 ### 2. Platform Banners (\`banners/\`)
 
@@ -411,7 +413,7 @@ ${paletteGuide}
 | \`github-social-preview-1280x640\` | \`1280 x 640\` | \`2:1\` | GitHub repository social preview *(dark copy also at \`.github/social-preview.png\`)* |
 | \`og-card-1200x630\` | \`1200 x 630\` | \`1.91:1\` | OpenGraph (\`og:image\`), Discord embeds, LinkedIn |
 | \`twitter-card-1200x675\` | \`1200 x 675\` | \`16:9\` | X / Twitter \`summary_large_image\` share card |
-| \`avatar-512x512\` & \`avatar-1024x1024\` | \`512 x 512\`, \`1024 x 1024\` | \`1:1\` | Circular-safe social & press avatars |
+| \`avatar-512x512\` & \`avatar-1024x1024\` (single variant) | \`512 x 512\`, \`1024 x 1024\` | \`1:1\` | Circular-safe social & press avatars (upscaled master copies) |
 
 ### 4. Installer Art (\`dmg/\`)
 

@@ -72,13 +72,14 @@ const exists = (p, label) => check(fs.existsSync(path.join(kit, p)), `missing ${
 const name = spec.name;
 
 // variant assets: logos/icons dark-only; banners/socials (+dmg) in both variants
-exists(`logo/${name}-logo-dark.svg`);
-exists(`logo/${name}-master-dark.png`);
-exists(`logo/${name}-dark.ico`);
+exists(`logo/${name}-logo.svg`);
+exists(`logo/${name}-master.png`);
+exists(`logo/${name}.ico`);
+exists('social/avatar-512x512.png');
+exists('social/avatar-1024x1024.png');
 for (const v of ['dark', 'light']) {
   exists(`banners/readme-banner-1280x320-${v}.png`);
   exists(`social/github-social-preview-1280x640-${v}.png`);
-  exists(`social/avatar-512x512-${v}.png`);
   // DMG backgrounds are Electron-app-only (spec opt-in `"dmg": true`).
   if (spec.dmg === true) exists(`dmg/dmg-background-${v}.png`);
 }
@@ -115,7 +116,7 @@ function verifyIco(file, expectedSizes) {
     check(off + len <= buf.length, `${file} frame ${i}: overruns file`);
   }
 }
-verifyIco(`logo/${name}-dark.ico`, [16, 24, 32, 48, 64, 128, 256]);
+verifyIco(`logo/${name}.ico`, [16, 24, 32, 48, 64, 128, 256]);
 
 if (failures.length) {
   process.stderr.write(`[verify] ${spec.name} kit FAILED (${failures.length}):\n`);

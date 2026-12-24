@@ -43,13 +43,14 @@ async function stampInto(file, box) {
   if (!fs.existsSync(resized)) {
     magick([master, '-resize', `${size}x${size}`, resized]);
   }
-  const out = file + '.stamped.png';
+  // Base files stay clean generator output (no raster icon);
+  // the stamped final is the sibling `.stamped.png` file.
+  const out = file.replace(/\.png$/, '.stamped.png');
   magick([
     file, '(', resized, ')',
     '-gravity', 'NorthWest', '-geometry', `+${Math.round(box.x)}+${Math.round(box.y)}`,
     '-composite', out,
   ]);
-  fs.copyFileSync(out, file);
   console.log(`stamped ${path.basename(file)} box=${Math.round(box.x)},${Math.round(box.y)} ${size}x${size}`);
 }
 
@@ -87,44 +88,68 @@ for (const [name, w, h] of SOCIALS) {
   }
 }
 
-// Avatars: official icon centered on white at 86% (both variants,
-// matching the previous kit's avatar treatment).
+// Avatars: single upscaled copies of the master (no variants).
 for (const size of [512, 1024]) {
-  const inner = Math.round(size * 0.86);
-  const resized = path.join(tmp, `avatar-${inner}.png`);
-  magick([master, '-resize', `${inner}x${inner}`, resized]);
+  const out = path.join(kit, 'social', `avatar-${size}x${size}.png`);
+  magick([master, '-resize', `${size}x${size}`, out]);
   for (const v of ['dark', 'light']) {
-    const out = path.join(kit, 'social', `avatar-${size}x${size}-${v}.png`);
-    magick([
-      '-size', `${size}x${size}`, 'xc:white',
-      '(', resized, ')', '-gravity', 'center', '-composite', out,
-    ]);
-    console.log(`avatar ${size} ${v} stamped`);
+    fs.rmSync(path.join(kit, 'social', `avatar-${size}x${size}-${v}.png`), { force: true });
   }
+  console.log(`avatar ${size} stamped (single variant)`);
 }
 
 // Logo set from the master via the toolkit engines.
 const logoDir = path.join(kit, 'logo');
 const pngDir = path.join(logoDir, 'png');
 fs.mkdirSync(pngDir, { recursive: true });
-const masterDst = path.join(logoDir, 'taurifier-master-dark.png');
+const masterDst = path.join(logoDir, 'taurifier-master.png');
 fs.copyFileSync(master, masterDst);
 for (const s of [16, 24, 32, 48, 64, 128, 180, 192, 256, 512, 1024]) {
-  await resizePngSquare(masterDst, path.join(pngDir, `taurifier-${s}x${s}-dark.png`), s);
+  await resizePngSquare(masterDst, path.join(pngDir, `taurifier-${s}x${s}.png`), s);
 }
 const ico = buildIcoBuffer([16, 24, 32, 48, 64, 128, 256].map((size) => ({
   size,
-  data: fs.readFileSync(path.join(pngDir, `taurifier-${size}x${size}-dark.png`)),
+  data: fs.readFileSync(path.join(pngDir, `taurifier-${size}x${size}.png`)),
 })));
-for (const name of ['taurifier-dark.ico', 'favicon-dark.ico', 'favicon.ico']) {
+for (const name of ['taurifier.ico', 'favicon.ico']) {
   fs.writeFileSync(path.join(logoDir, name), ico);
+}
+// Remove pre-rename -dark-suffixed logo files from earlier kits.
+fs.rmSync(path.join(logoDir, 'taurifier-master-dark.png'), { force: true });
+fs.rmSync(path.join(logoDir, 'taurifier-dark.ico'), { force: true });
+fs.rmSync(path.join(logoDir, 'favicon-dark.ico'), { force: true });
+for (const f of fs.readdirSync(pngDir)) {
+  if (f.endsWith('-dark.png')) fs.rmSync(path.join(pngDir, f), { force: true });
 }
 console.log('logo set derived from official master');
 
 // Drop-in social preview (dark variant stamped copy).
 fs.copyFileSync(
-  path.join(kit, 'social', 'github-social-preview-1280x640-dark.png'),
+  path.join(kit, 'social', 'github-social-preview-1280x640-dark.stamped.png'),
   path.join(repoRoot, '.github', 'social-preview.png'),
 );
 console.log('drop-in .github/social-preview.png updated');
+
+// Kit README banner embed points at the stamped final.
+{
+  const readmePath = path.join(kit, 'README.md');
+  let readme = fs.readFileSync(readmePath, 'utf8');
+  readme = readme.replace(
+    '(banners/readme-banner-1280x320-dark.png)',
+    '(banners/readme-banner-1280x320-dark.stamped.png)',
+  );
+  fs.writeFileSync(readmePath, readme);
+  console.log('kit README banner embed -> stamped');
+}
+
+// Remove legacy identical-duplicate strays from the earlier
+// in-place stamping scheme (`<file>.png.stamped.png`).
+for (const dir of ['banners', 'social']) {
+  for (const f of fs.readdirSync(path.join(kit, dir))) {
+    if (f.endsWith('.png.stamped.png')) {
+      fs.rmSync(path.join(kit, dir, f), { force: true });
+    }
+  }
+}
+console.log('legacy .png.stamped.png strays removed');
 console.log('DONE');
