@@ -1,10 +1,6 @@
 # Release workflow templates (per project type)
 
-Canonical release workflows live here, one set per project type, so
-each format is correct by construction. Copy the type's
-`release.yml` (and `release-scan.yml` where the type has assets) into
-a repo's `.github/workflows/` and adapt the `REPLACE` blocks /
-`__MARKERS__`.
+Canonical release workflows live here, one set per project type, so each format is correct by construction. Copy the type's `release.yml` (and `release-scan.yml` where the type has assets) into a repo's `.github/workflows/` and adapt the `REPLACE` blocks / `__MARKERS__`.
 
 | Type | Projects | Shape |
 | --- | --- | --- |
@@ -15,27 +11,7 @@ a repo's `.github/workflows/` and adapt the `REPLACE` blocks /
 
 Shared by all types:
 
-- `release-notes-template.md` per type — the org notes format spec
-  (emoji headings, at-a-glance table, What changed, single generic
-  upgrade row, Verification, Links, Thanks; asset-free main body).
-- `../release-failure-issue.md` + `../../scripts/render-release-failure-issue.mjs` —
-  the genuine-failure issue format every type's report job uses (one
-  issue per run; capacity/startup skips never open issues), automatically
-  fetching and attaching sanitized error-log snippets from failed jobs
-  under `## 📋 Error logs`.
-- `../release-autofix-pr.md` + `../../.github/workflows/release-autofix.yml`
-  (`../../scripts/release-autofix.mjs`) — triggered automatically when a
-  release-failure issue is opened with defense-in-depth multi-gate
-  hardening: pre-flight gates (kill-switch `autofix-disabled` /
-  `HELIX_AUTOFIX_DISABLED`, 15-minute cooldown, single active PR per tag,
-  bounded max attempts default `3`), strictly evidence-gated fixes,
-  protected-path denylist + `package.json` dependency/script immutability,
-  security-threat & memory/resource-leak diff scanning with `<= 5` files /
-  `<= 120` lines blast-radius caps, full local verification gate before
-  staging only exact allowlisted files, opening as a **Draft PR** until all
-  required CI & CodeQL checks pass (auto-rejecting/closing & deleting the
-  branch if checks fail), and permanently keeping auto-merge disabled so
-  a maintainer must manually review and merge.
-- Runner-failed-start gate everywhere: zero-step legs are capacity
-  skips (manual-build slot notes / scan retry), legs that ran and
-  failed are genuine and block/report — never silently dropped.
+- `release-notes-template.md` (one single template for every project type) — the org notes format spec (no title heading, one-line summary blockquote, at-a-glance table, What changed, single generic upgrade row, Verification, Links, Thanks; asset-free main body plus one conditional `## 📦 Assets` single table for types that ship assets).
+- `../release-failure-issue.md` + `../../scripts/render-release-failure-issue.mjs` — the genuine-failure issue format every type's report job uses (one issue per run; capacity/startup skips never open issues), automatically fetching and attaching sanitized error-log snippets from failed jobs under `## 📋 Error logs`.
+- **Release autofix is removed from all release workflows** (user, 2026-12-22): automated fix PRs kept getting skipped/failing in practice, so the `autofix` jobs were stripped from every release template and consuming repo until a better implementation exists. The machinery (`../release-autofix-pr.md`, `../../.github/workflows/release-autofix.yml`, `../../scripts/release-autofix.mjs`) stays in the lab dormant for that redesign. Dependency updates remain covered by **Dependabot** (kept intentionally), whose PR comments follow the org comment standards (emoji-headed sections, no checkbox lists in follow-up comments, verification evidence up top).
+- Runner-failed-start gate everywhere: zero-step legs are capacity skips (manual-build slot notes / scan retry), legs that ran and failed are genuine and block/report — never silently dropped.
