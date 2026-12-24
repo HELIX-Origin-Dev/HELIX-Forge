@@ -18,10 +18,11 @@
 # form when its source mentions bundle-targets, plain form otherwise)
 # and fall back to `npx tauri build`. Every platform runs as five
 # chained attempt jobs (.github/actions/build-* composites): each
-# attempt runs only if the previous NEVER STARTED (runner never
-# acquired / capacity) — legitimate build failures surface immediately
-# and are never retried away — and the first success skips all
-# following attempts.
+# attempt runs only if the previous never ATTEMPTED the build (runner
+# never acquired, or the composite itself failed to load — the
+# started marker lives inside the composite as its first step) —
+# legitimate build failures surface immediately and are never retried
+# away — and the first success skips all following attempts.
 # Repos that are not apps (taurifier itself) skip build jobs and are
 # covered by the test gate.
 # CodeQL runs via each repo's own codeql.yml.
@@ -267,14 +268,10 @@ jobs:
     name: Build Windows (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -283,6 +280,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Windows app (attempt 1)
+        id: build
         uses: ./lab/.github/actions/build-windows
         with:
           repository: ${{ inputs.repository }}
@@ -296,14 +294,10 @@ jobs:
     needs: build-windows-1
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-1.result == 'failure' && needs.build-windows-1.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -312,6 +306,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Windows app (attempt 2)
+        id: build
         uses: ./lab/.github/actions/build-windows
         with:
           repository: ${{ inputs.repository }}
@@ -325,14 +320,10 @@ jobs:
     needs: build-windows-2
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-2.result == 'failure' && needs.build-windows-2.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -341,6 +332,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Windows app (attempt 3)
+        id: build
         uses: ./lab/.github/actions/build-windows
         with:
           repository: ${{ inputs.repository }}
@@ -354,14 +346,10 @@ jobs:
     needs: build-windows-3
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-3.result == 'failure' && needs.build-windows-3.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -370,6 +358,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Windows app (attempt 4)
+        id: build
         uses: ./lab/.github/actions/build-windows
         with:
           repository: ${{ inputs.repository }}
@@ -383,14 +372,10 @@ jobs:
     needs: build-windows-4
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-windows-4.result == 'failure' && needs.build-windows-4.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -399,6 +384,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Windows app (attempt 5)
+        id: build
         uses: ./lab/.github/actions/build-windows
         with:
           repository: ${{ inputs.repository }}
@@ -411,14 +397,10 @@ jobs:
     name: Build Linux (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -427,6 +409,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Linux app (attempt 1)
+        id: build
         uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
@@ -440,14 +423,10 @@ jobs:
     needs: build-linux-1
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-1.result == 'failure' && needs.build-linux-1.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -456,6 +435,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Linux app (attempt 2)
+        id: build
         uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
@@ -469,14 +449,10 @@ jobs:
     needs: build-linux-2
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-2.result == 'failure' && needs.build-linux-2.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -485,6 +461,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Linux app (attempt 3)
+        id: build
         uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
@@ -498,14 +475,10 @@ jobs:
     needs: build-linux-3
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-3.result == 'failure' && needs.build-linux-3.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -514,6 +487,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Linux app (attempt 4)
+        id: build
         uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
@@ -527,14 +501,10 @@ jobs:
     needs: build-linux-4
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-linux-4.result == 'failure' && needs.build-linux-4.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -543,6 +513,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Linux app (attempt 5)
+        id: build
         uses: ./lab/.github/actions/build-linux
         with:
           repository: ${{ inputs.repository }}
@@ -555,14 +526,10 @@ jobs:
     name: Build macOS (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -571,6 +538,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build macOS app (attempt 1)
+        id: build
         uses: ./lab/.github/actions/build-macos
         with:
           repository: ${{ inputs.repository }}
@@ -584,14 +552,10 @@ jobs:
     needs: build-macos-1
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-1.result == 'failure' && needs.build-macos-1.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -600,6 +564,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build macOS app (attempt 2)
+        id: build
         uses: ./lab/.github/actions/build-macos
         with:
           repository: ${{ inputs.repository }}
@@ -613,14 +578,10 @@ jobs:
     needs: build-macos-2
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-2.result == 'failure' && needs.build-macos-2.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -629,6 +590,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build macOS app (attempt 3)
+        id: build
         uses: ./lab/.github/actions/build-macos
         with:
           repository: ${{ inputs.repository }}
@@ -642,14 +604,10 @@ jobs:
     needs: build-macos-3
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-3.result == 'failure' && needs.build-macos-3.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -658,6 +616,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build macOS app (attempt 4)
+        id: build
         uses: ./lab/.github/actions/build-macos
         with:
           repository: ${{ inputs.repository }}
@@ -671,14 +630,10 @@ jobs:
     needs: build-macos-4
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-macos-4.result == 'failure' && needs.build-macos-4.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -687,6 +642,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build macOS app (attempt 5)
+        id: build
         uses: ./lab/.github/actions/build-macos
         with:
           repository: ${{ inputs.repository }}
@@ -699,14 +655,10 @@ jobs:
     name: Build Android (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -715,6 +667,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Android app (attempt 1)
+        id: build
         uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
@@ -730,14 +683,10 @@ jobs:
     needs: build-android-1
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-1.result == 'failure' && needs.build-android-1.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -746,6 +695,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Android app (attempt 2)
+        id: build
         uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
@@ -761,14 +711,10 @@ jobs:
     needs: build-android-2
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-2.result == 'failure' && needs.build-android-2.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -777,6 +723,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Android app (attempt 3)
+        id: build
         uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
@@ -792,14 +739,10 @@ jobs:
     needs: build-android-3
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-3.result == 'failure' && needs.build-android-3.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -808,6 +751,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Android app (attempt 4)
+        id: build
         uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
@@ -823,14 +767,10 @@ jobs:
     needs: build-android-4
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-android-4.result == 'failure' && needs.build-android-4.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -839,6 +779,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build Android app (attempt 5)
+        id: build
         uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
@@ -853,14 +794,10 @@ jobs:
     name: Build iOS (attempt 1)
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -869,6 +806,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build iOS app (attempt 1)
+        id: build
         uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}
@@ -881,14 +819,10 @@ jobs:
     needs: build-ios-1
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-1.result == 'failure' && needs.build-ios-1.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -897,6 +831,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build iOS app (attempt 2)
+        id: build
         uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}
@@ -909,14 +844,10 @@ jobs:
     needs: build-ios-2
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-2.result == 'failure' && needs.build-ios-2.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -925,6 +856,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build iOS app (attempt 3)
+        id: build
         uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}
@@ -937,14 +869,10 @@ jobs:
     needs: build-ios-3
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-3.result == 'failure' && needs.build-ios-3.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -953,6 +881,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build iOS app (attempt 4)
+        id: build
         uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}
@@ -965,14 +894,10 @@ jobs:
     needs: build-ios-4
     if: ${{ always() && (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.build-ios-4.result == 'failure' && needs.build-ios-4.outputs.started != 'true' }}
     outputs:
-      started: ${{ steps.marker.outputs.started }}
+      started: ${{ steps.build.outputs.started }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - name: Mark attempt started
-        id: marker
-        shell: bash
-        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
@@ -981,6 +906,7 @@ jobs:
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
       - name: Build iOS app (attempt 5)
+        id: build
         uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}

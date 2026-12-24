@@ -30,9 +30,18 @@ inputs:
     required: false
     default: ''
 
+outputs:
+  started:
+    description: "true once the build actually attempted (first composite step ran); unset when the composite never loaded or no runner was acquired"
+    value: ${{ steps.marker.outputs.started }}
+
 runs:
   using: composite
   steps:
+    - name: Mark build attempted
+      id: marker
+      shell: bash
+      run: echo "started=true" >> "$GITHUB_OUTPUT"
     - name: Check out the target repository
       uses: actions/checkout@v7
       with:
