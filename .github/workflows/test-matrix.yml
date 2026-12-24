@@ -319,6 +319,7 @@ jobs:
       windows_matrix: ${{ steps.resolve.outputs.windows_matrix }}
       linux_matrix: ${{ steps.resolve.outputs.linux_matrix }}
       macos_matrix: ${{ steps.resolve.outputs.macos_matrix }}
+      mobile_matrix: ${{ steps.resolve.outputs.mobile_matrix }}
     steps:
       - name: Compute per-arch build matrices
         id: resolve
@@ -345,6 +346,12 @@ jobs:
           echo "windows_matrix=$(matrix_for windows "$ARCH_WINDOWS" windows-latest windows-11-arm)" >> "$GITHUB_OUTPUT"
           echo "linux_matrix=$(matrix_for linux "$ARCH_LINUX" ubuntu-latest ubuntu-24.04-arm)" >> "$GITHUB_OUTPUT"
           echo "macos_matrix=$(matrix_for macos "$ARCH_MACOS" macos-15-intel macos-15)" >> "$GITHUB_OUTPUT"
+          MINC='[]'
+          plat=android
+          if want; then MINC=$(echo "$MINC" | jq -c '. + [{platform:"android", label:"android", os:"ubuntu-latest"}]'); fi
+          plat=ios
+          if want; then MINC=$(echo "$MINC" | jq -c '. + [{platform:"ios", label:"ios", os:"macos-15"}]'); fi
+          echo "mobile_matrix={\"include\":$MINC}" >> "$GITHUB_OUTPUT"
   build-windows:
     name: Build Windows
     needs: resolve-builds
@@ -434,13 +441,17 @@ jobs:
           artifact_name: macos-${{ matrix.label }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-  build-android-1:
-    name: Build Android
-    if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  # Build Mobile is its own matrix job: android/ios are sub-jobs
+  # (one native runner each), composite chosen per matrix entry.
+  build-mobile:
+    name: Build Mobile
+    needs: resolve-builds
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve-builds.outputs.mobile_matrix) }}
     steps:
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
@@ -449,8 +460,9 @@ jobs:
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
-      - name: Build Android app
-        id: build
+      - name: Build Android app (native)
+        if: ${{ matrix.platform == 'android' }}
+        id: build-android
         uses: ./lab/.github/actions/build-android
         with:
           repository: ${{ inputs.repository }}
@@ -460,24 +472,9 @@ jobs:
           keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
-  build-ios-1:
-    name: Build iOS
-    if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
-    outputs:
-      started: ${{ steps.build.outputs.started }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Check out the lab (composite actions)
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/helix-test-lab
-          ref: ${{ inputs.lab_ref }}
-          token: ${{ secrets.PAT_TOKEN || github.token }}
-          path: lab
-      - name: Build iOS app
-        id: build
+      - name: Build iOS app (native)
+        if: ${{ matrix.platform == 'ios' }}
+        id: build-ios
         uses: ./lab/.github/actions/build-ios
         with:
           repository: ${{ inputs.repository }}
