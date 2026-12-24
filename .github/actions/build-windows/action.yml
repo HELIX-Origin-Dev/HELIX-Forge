@@ -1,9 +1,10 @@
-# Windows build (composite): one runner builds ALL requested arches
-# (arch=all default in release mode — arches are never split across
-# runners: cross-compiled targets from a single host, user directive
-# 2026-12-24). Artifacts land under build-test-assets/<arch>/.
+# Windows build (composite): builds the requested arch(es) natively on
+# this runner (per-arch sub-jobs in test-matrix pass a single arch;
+# arch=all loops both for ad-hoc dispatches). Artifacts land under
+# build-test-assets/<arch>/ and upload as artifact_name (per-arch
+# artifact names from the native sub-jobs).
 name: Build Windows app
-description: Build the target repo's Windows app (all requested arches on one runner) and upload artifacts
+description: Build the target repo's Windows app on this native runner and upload artifacts
 inputs:
   repository:
     description: Target repo (owner/name)
@@ -14,6 +15,10 @@ inputs:
   arch:
     description: x64 | arm64 | all (every arch on this one runner)
     required: true
+  artifact_name:
+    description: Upload artifact name (per-arch sub-jobs pass windows-x64/windows-arm64); empty = windows
+    required: false
+    default: ''
   pat_token:
     description: Checkout token (PAT or GITHUB_TOKEN)
     required: true
@@ -98,6 +103,6 @@ runs:
     - name: Upload Windows build artifacts
       uses: actions/upload-artifact@v7
       with:
-        name: windows
+        name: ${{ inputs.artifact_name || 'windows' }}
         path: target/build-test-assets/
         if-no-files-found: error

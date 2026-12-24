@@ -14,6 +14,10 @@ inputs:
   arch:
     description: x64 | arm64 | all (every arch on this one runner)
     required: true
+  artifact_name:
+    description: Upload artifact name (per-arch matrix jobs pass linux-x64/linux-arm64); empty = linux
+    required: false
+    default: ''
   pat_token:
     description: Checkout token (PAT or GITHUB_TOKEN)
     required: true
@@ -162,6 +166,6 @@ runs:
     - name: Upload Linux build artifacts
       uses: actions/upload-artifact@v7
       with:
-        name: linux
+        name: ${{ inputs.artifact_name || 'linux' }}
         path: target/build-test-assets/
         if-no-files-found: error

@@ -1,9 +1,10 @@
-# macOS build (composite): one runner builds ALL requested arches
-# (arch=all default in release mode — arches are never split across
-# runners, user directive 2026-12-24; splitting starved the scarce
-# macOS arm64 pool). Artifacts under build-test-assets/<arch>/.
+# macOS build (composite): builds the requested arch(es) natively on
+# this runner (per-arch sub-jobs in test-matrix pass a single arch;
+# arch=all loops both for ad-hoc dispatches). Artifacts under
+# build-test-assets/<arch>/, uploaded as artifact_name (per-arch
+# artifact names from the native sub-jobs).
 name: Build macOS app
-description: Build the target repo's macOS app (all requested arches on one runner) and upload artifacts
+description: Build the target repo's macOS app on this native runner and upload artifacts
 inputs:
   repository:
     description: Target repo (owner/name)
@@ -14,6 +15,10 @@ inputs:
   arch:
     description: x64 | arm64 | all (every arch on this one runner)
     required: true
+  artifact_name:
+    description: Upload artifact name (per-arch sub-jobs pass macos-x64/macos-arm64); empty = macos
+    required: false
+    default: ''
   pat_token:
     description: Checkout token (PAT or GITHUB_TOKEN)
     required: true
@@ -99,6 +104,6 @@ runs:
     - name: Upload macOS build artifacts
       uses: actions/upload-artifact@v7
       with:
-        name: macos
+        name: ${{ inputs.artifact_name || 'macos' }}
         path: target/build-test-assets/
         if-no-files-found: error
