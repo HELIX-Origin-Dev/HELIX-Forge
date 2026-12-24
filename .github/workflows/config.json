@@ -1,4 +1,54 @@
 {
+  "projects": [
+    {
+      "slug": "HELIX-Origin-Dev/.github",
+      "dir": ".github"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io",
+      "dir": "HELIX-Origin-Dev.github.io"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/helix-standards",
+      "dir": "helix-standards"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/helix-test-lab",
+      "dir": "helix-test-lab"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/helix-tui",
+      "dir": "helix-tui"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/lz-launcher",
+      "dir": "lz-launcher"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/nh-reader",
+      "dir": "nh-reader"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/r34v-player",
+      "dir": "r34v-player"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/taurifier",
+      "dir": "taurifier"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/taurifier-catalog",
+      "dir": "taurifier-catalog"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/taurifier-icons",
+      "dir": "taurifier-icons"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/xplat-lab",
+      "dir": "xplat-lab"
+    }
+  ],
   "neverDelete": [
     "HELIX-Origin-Dev/helix-test-lab",
     "HELIX-Origin-Dev/.github",

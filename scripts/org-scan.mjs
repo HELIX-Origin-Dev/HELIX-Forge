@@ -1,7 +1,8 @@
 /**
  * Org scan — scheduled global-suite sweep over every org project.
  *
- * For each project in scripts/org-projects.json: run the repo audit
+ * For each project in the shared config (.github/workflows/config.json
+ * `projects` registry): run the repo audit
  * (tests/shared/core/audit.mjs --json) against its checkout, fold in the
  * repo's GitHub security signals (CodeQL code-scanning alerts,
  * Dependabot alerts, secret-scanning alerts, recent workflow-run
@@ -355,10 +356,10 @@ function syncIssue(scan, isoDate) {
 }
 
 function main() {
-  const projectsFile = path.join(LAB_ROOT, 'scripts', 'org-projects.json');
+  const projectsFile = path.join(LAB_ROOT, '.github', 'workflows', 'config.json');
   const projects = JSON.parse(fs.readFileSync(projectsFile, 'utf8')).projects;
   const selected = onlyRepo ? projects.filter((p) => p.dir === onlyRepo) : projects;
-  if (!selected.length) throw new Error(`no project '${onlyRepo}' in org-projects.json`);
+  if (!selected.length) throw new Error(`no project '${onlyRepo}' in shared config.json projects`);
   const isoDate = new Date().toISOString();
   console.log(`org-scan: ${selected.length} project(s), repos-root=${reposRoot}, dryRun=${dryRun}, prepare=${prepare}`);
   for (const entry of selected) {

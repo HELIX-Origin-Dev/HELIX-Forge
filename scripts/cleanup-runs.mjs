@@ -20,6 +20,12 @@
  *   - Repos with nothing to delete are skipped silently (one log line).
  *   - The currently executing sweep run is never deleted.
  *
+ * Repo set: the shared registry in .github/workflows/config.json
+ * (`projects` — the one list every lab sweep/scan reads; add or
+ * remove a project there only). The config's neverDelete list is
+ * deletion protection for the archived-repo deleter only and does
+ * NOT exclude repos from this sweep.
+ *
  * Usage:
  *   node scripts/cleanup-runs.mjs [--dry-run] [--repo <slug>]
  * Env: GH_TOKEN (required for real deletes), DRY_RUN=true preview-only,
@@ -103,6 +109,13 @@ function deleteRun(slug, id) {
   execFileSync('gh', ['api', '-X', 'DELETE', `repos/${slug}/actions/runs/${id}`], { stdio: 'pipe' });
 }
 
+/** Pure repo-set selection (unit-tested): the shared config's
+ * project slugs, optionally narrowed to one explicit slug. */
+export function filterSlugs(allSlugs, onlyRepo = null) {
+  const kept = allSlugs || [];
+  return onlyRepo ? kept.filter((s) => s === onlyRepo) : [...kept];
+}
+
 export function main(argv = process.argv.slice(2), env = process.env) {
   const dryRun = argv.includes('--dry-run') || env.DRY_RUN === 'true';
   const repoIdx = argv.indexOf('--repo');
@@ -111,11 +124,16 @@ export function main(argv = process.argv.slice(2), env = process.env) {
 
   const labRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const projects = JSON.parse(
-    fs.readFileSync(path.join(labRoot, 'scripts', 'org-projects.json'), 'utf8'),
+    fs.readFileSync(path.join(labRoot, '.github', 'workflows', 'config.json'), 'utf8'),
   ).projects;
-  const slugs = projects
-    .map((p) => p.slug)
-    .filter((slug) => !onlyRepo || slug === onlyRepo);
+  if (!Array.isArray(projects) || projects.length === 0) {
+    throw new Error('shared config.json has no projects registry — refusing to sweep an empty set');
+  }
+  const slugs = filterSlugs(projects.map((p) => p.slug), onlyRepo);
+  if (onlyRepo && slugs.length === 0) {
+    throw new Error(`no project '${onlyRepo}' in shared config.json projects`);
+  }
+  console.log(`Repo set: ${slugs.length} repo(s) swept (shared config.json projects)`);
 
   let totalDeleted = 0;
   let totalFailed = 0;

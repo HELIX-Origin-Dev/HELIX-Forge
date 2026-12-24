@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { selectTargets } from '../../../scripts/cleanup-runs.mjs';
+import { filterSlugs, selectTargets } from '../../../scripts/cleanup-runs.mjs';
 
 const run = (id, workflow_id, head_branch, status, conclusion, created_at) => ({
   id,
@@ -75,6 +75,18 @@ describe('cleanup-runs selection', () => {
       selectTargets(runs, 0, { ...OPTS, activeWorkflowIds: [10] }).map((r) => r.id),
       [2, 3]
     );
+  });
+
+  it('filterSlugs returns the shared projects registry and honors an explicit --repo', () => {
+    const all = [
+      'HELIX-Origin-Dev/nh-reader',
+      'HELIX-Origin-Dev/taurifier',
+      'HELIX-Origin-Dev/helix-test-lab',
+      'HELIX-Origin-Dev/lz-launcher',
+    ];
+    assert.deepEqual(filterSlugs(all), all);
+    assert.deepEqual(filterSlugs(all, 'HELIX-Origin-Dev/nh-reader'), ['HELIX-Origin-Dev/nh-reader']);
+    assert.deepEqual(filterSlugs(all, 'HELIX-Origin-Dev/nope'), []);
   });
 
   it('targets newest-in-group runs older than the max age', () => {

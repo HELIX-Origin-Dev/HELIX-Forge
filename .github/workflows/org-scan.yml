@@ -3,7 +3,7 @@ run-name: "Org Scan · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 # Org-wide scheduled sweep + per-repo reusable runner (org standard,
 # user directive 2026-12-17). Scheduled here in the lab over every
-# project in scripts/org-projects.json; any repo's CI can also call it
+# project in the shared config.json projects registry; any repo's CI can also call it
 # on every push (reusable):
 #
 #   jobs:
