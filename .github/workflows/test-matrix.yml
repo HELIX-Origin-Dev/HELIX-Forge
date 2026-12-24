@@ -310,8 +310,11 @@ jobs:
   # caller's release-scan backfills them.
   # Resolve per-arch build matrices from the platform/arch inputs
   # (mirrors the pre-lab check-job leg matrices): one matrix entry
-  # per selected arch with its native runner. Empty include = the
-  # matrix job is skipped entirely.
+  # per selected arch with its native runner. Empty matrices are
+  # gated off via the has_* outputs — a job whose matrix expands
+  # to zero combinations fails the whole run conclusion even
+  # though every listed job succeeds, so build jobs must skip
+  # via `if:` instead of relying on the empty include.
   resolve-builds:
     name: resolve platform build matrices
     runs-on: ubuntu-latest
@@ -320,6 +323,10 @@ jobs:
       linux_matrix: ${{ steps.resolve.outputs.linux_matrix }}
       macos_matrix: ${{ steps.resolve.outputs.macos_matrix }}
       mobile_matrix: ${{ steps.resolve.outputs.mobile_matrix }}
+      has_windows: ${{ steps.resolve.outputs.has_windows }}
+      has_linux: ${{ steps.resolve.outputs.has_linux }}
+      has_macos: ${{ steps.resolve.outputs.has_macos }}
+      has_mobile: ${{ steps.resolve.outputs.has_mobile }}
     steps:
       - name: Compute per-arch build matrices
         id: resolve
@@ -343,19 +350,26 @@ jobs:
             fi
             echo "{\"include\":$inc}"
           }
-          echo "windows_matrix=$(matrix_for windows "$ARCH_WINDOWS" windows-latest windows-11-arm)" >> "$GITHUB_OUTPUT"
-          echo "linux_matrix=$(matrix_for linux "$ARCH_LINUX" ubuntu-latest ubuntu-24.04-arm)" >> "$GITHUB_OUTPUT"
-          echo "macos_matrix=$(matrix_for macos "$ARCH_MACOS" macos-15-intel macos-15)" >> "$GITHUB_OUTPUT"
+          WINM=$(matrix_for windows "$ARCH_WINDOWS" windows-latest windows-11-arm)
+          echo "windows_matrix=$WINM" >> "$GITHUB_OUTPUT"
+          echo "has_windows=$(echo "$WINM" | jq -r '.include | length > 0')" >> "$GITHUB_OUTPUT"
+          LINM=$(matrix_for linux "$ARCH_LINUX" ubuntu-latest ubuntu-24.04-arm)
+          echo "linux_matrix=$LINM" >> "$GITHUB_OUTPUT"
+          echo "has_linux=$(echo "$LINM" | jq -r '.include | length > 0')" >> "$GITHUB_OUTPUT"
+          MACM=$(matrix_for macos "$ARCH_MACOS" macos-15-intel macos-15)
+          echo "macos_matrix=$MACM" >> "$GITHUB_OUTPUT"
+          echo "has_macos=$(echo "$MACM" | jq -r '.include | length > 0')" >> "$GITHUB_OUTPUT"
           MINC='[]'
           plat=android
           if want; then MINC=$(echo "$MINC" | jq -c '. + [{platform:"android", label:"android", os:"ubuntu-latest"}]'); fi
           plat=ios
           if want; then MINC=$(echo "$MINC" | jq -c '. + [{platform:"ios", label:"ios", os:"macos-15"}]'); fi
           echo "mobile_matrix={\"include\":$MINC}" >> "$GITHUB_OUTPUT"
+          echo "has_mobile=$(echo "$MINC" | jq -r 'length > 0')" >> "$GITHUB_OUTPUT"
   build-windows:
     name: Build Windows
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_windows == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -387,7 +401,7 @@ jobs:
   build-linux:
     name: Build Linux
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_linux == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -417,7 +431,7 @@ jobs:
   build-macos:
     name: Build macOS
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_macos == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -446,7 +460,7 @@ jobs:
   build-mobile:
     name: Build Mobile
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_mobile == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
