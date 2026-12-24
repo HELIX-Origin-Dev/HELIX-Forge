@@ -81,6 +81,11 @@ on:
         required: false
         type: string
         default: 'x64'
+      skip_tests:
+        description: 'Release mode: skip the test gate entirely (builds only — release workflows build through here, tests stay manual/lab-gated)'
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       repository:
@@ -137,17 +142,23 @@ on:
           - x64
           - arm64
         default: 'x64'
+      skip_tests:
+        description: 'Release mode: skip the test gate entirely (builds only)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-matrix-${{ inputs.repository }}-${{ inputs.ref }}-${{ inputs.profile }}-${{ inputs.build_platforms }}-${{ inputs.build_arch }}
+  group: test-matrix-${{ inputs.repository }}-${{ inputs.ref }}-${{ inputs.profile }}-${{ inputs.build_platforms }}-${{ inputs.build_arch }}-${{ inputs.skip_tests }}
   cancel-in-progress: true
 
 jobs:
   setup:
     name: resolve matrix
+    if: ${{ !inputs.skip_tests }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.resolve.outputs.matrix }}
@@ -181,6 +192,7 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
+    if: ${{ !inputs.skip_tests }}
     needs: setup
     env:
       # Scoped GitHub Packages deps (e.g. @helix-origin-dev/taurifier)
