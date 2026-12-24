@@ -6,12 +6,7 @@ category: "User"
 weight: 1
 ---
 
-The **HELIX Test Lab (HTL)** is the org's single test gate: per-framework
-profiles under `tests/{node,electron,powershell}/profiles/*.json` and
-`tests/shared/profiles/none.json` executed through
-`tests/shared/core/gate.mjs` (plus direct framework entrypoints under
-`tests/{node,electron,powershell}/test.mjs` and `test.ps1`) so a green
-run means the same thing everywhere.
+The **HELIX Test Lab (HTL)** is the org's single test gate: per-framework profiles under `tests/{node,electron,powershell}/profiles/*.json` and `tests/shared/profiles/none.json` executed through `tests/shared/core/gate.mjs` (plus direct framework entrypoints under `tests/{node,electron,powershell}/test.mjs` and `test.ps1`) so a green run means the same thing everywhere.
 
 ## The Three Legs
 
@@ -32,12 +27,12 @@ flowchart LR
 
 | Profile | For |
 | --- | --- |
-| `electron` | Electron apps — validation lanes only (typecheck/lint/build), never packaging |
+| `electron` | Legacy Electron apps — validation lanes only (typecheck/lint/build), never packaging |
+| `tauri` | Taurifier/Tauri apps — validation gate in CI; release packaging builds through the same workflow's reusable calls (`skip_tests` mode) invoked by each app's release workflow |
 | `powershell` | PowerShell TUIs/scripts — suite on PS 5.1 **and** PS 7+ |
 | `node` | Node tools and libraries |
 
-Packaging is never the lab's job: each app project packages itself
-through its own release workflow. The lab only proves quality lanes.
+Validation lanes never package. Release packaging builds through the lab's per-platform composites (one runner per platform, warnings as errors) called from each app's own release workflow, which attaches the assets to its GitHub releases.
 
 ## Next Steps
 

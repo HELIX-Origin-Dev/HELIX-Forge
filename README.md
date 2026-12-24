@@ -13,37 +13,18 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8?style=plastic&amp;labelColor=090b12" alt="License: MIT" height="22" /></a>
 </p>
 
-**HELIX Origin's own internal test infrastructure**: the shared
-cross-platform **test gate** every org repository runs through, in one
-place. It is built for HELIX Origin's own repos and workflows and is
-primarily for org-internal use — the repo remains public under MIT, but
-it is **excluded from the org hub catalog** (`"exclude": true` in
-`.github/hub.json`) by design. This repo holds workflows and tooling
-only — **no app code ever lives here**; workflows fetch the target
-repository at run time, so the lab's visibility never dictates the
-apps' visibility.
+**HELIX Origin's own internal test infrastructure**: the shared cross-platform **test gate** every org repository runs through, in one place. It is built for HELIX Origin's own repos and workflows and is primarily for org-internal use — the repo remains public under MIT, but it is **excluded from the org hub catalog** (`"exclude": true` in `.github/hub.json`) by design. This repo holds workflows and tooling only — **no app code ever lives here**; workflows fetch the target repository at run time, so the lab's visibility never dictates the apps' visibility.
 
 ## Why it exists
 
-The apps ship to **Windows, macOS and Linux**, and tests have already caught
-bugs on one OS that another structurally could not see (a test silently
-skipping itself on Linux, plural grammar, filesystem path semantics). The
-rule this repo enforces: **a green run on one platform is never enough.**
+The apps ship to **Windows, macOS and Linux**, and tests have already caught bugs on one OS that another structurally could not see (a test silently skipping itself on Linux, plural grammar, filesystem path semantics). The rule this repo enforces: **a green run on one platform is never enough.**
 
 - Locally, the gate runs against your clone on the host OS (fast loop).
-- Here, every run is **tri-platform**: `windows-latest`, `ubuntu-latest`,
-  `macos-latest`. The macOS leg is the one nothing local can replace (macOS
-  may only be virtualized on Apple hardware).
+- Here, every run is **tri-platform**: `windows-latest`, `ubuntu-latest`, `macos-latest`. The macOS leg is the one nothing local can replace (macOS may only be virtualized on Apple hardware).
 
 ## Documentation
 
-Extensive docs live in [`docs/`](docs/README.md) — [getting
-started](docs/getting-started.md), [workflow anatomy](docs/workflows.md), the
-[secrets model](docs/secrets.md), and the [local gate](docs/local-gate.md).
-This repository deliberately ships **no portal site**; the docs folder is the
-documentation surface. The standard root set (README, LICENSE, CHANGELOG,
-SECURITY, CODE_OF_CONDUCT, .gitignore) is present per the org's repo
-standards.
+Extensive docs live in [`docs/`](docs/README.md) — [getting started](docs/getting-started.md), [workflow anatomy](docs/workflows.md), the [secrets model](docs/secrets.md), and the [local gate](docs/local-gate.md). This repository deliberately ships **no portal site**; the docs folder is the documentation surface. The standard root set (README, LICENSE, CHANGELOG, SECURITY, CODE_OF_CONDUCT, .gitignore) is present per the org's repo standards.
 
 ## Usage
 
@@ -70,42 +51,21 @@ jobs:
     secrets: inherit
 ```
 
-The gate definition lives in per-framework profiles under
-`tests/{node,electron,powershell}/profiles/*.json` and
-`tests/shared/profiles/none.json` alongside `tests/shared/core/gate.mjs`
-(each framework also exposes its own runner entrypoint at
-`tests/{node,electron,powershell}/test.mjs` plus `tests/powershell/test.ps1`):
-per-class profiles (`electron`, `node`, `powershell`, `none`) own the full
-step list, and the same runner executes locally against a clone. For Electron
-apps, branch/PR pushes run `electron` (validation only — install, global
-suite, typecheck, lint, build `--no-package`), while per-platform packaging
-lives in each app's publish-first release workflow. App repos carry no test
-logic of their own.
+The gate definition lives in per-framework profiles under `tests/{node,electron,powershell,tauri}/profiles/*.json` and `tests/shared/profiles/none.json` alongside `tests/shared/core/gate.mjs` (each framework also exposes its own runner entrypoint at `tests/{node,electron,powershell,tauri}/test.mjs` plus `tests/powershell/test.ps1`): per-class profiles (`electron`, `node`, `powershell`, `tauri`, `none`) own the full step list, and the same runner executes locally against a clone. For Electron apps, branch/PR pushes run `electron` (validation only — install, global suite, typecheck, lint, build `--no-package`); Tauri app packaging runs through this workflow's reusable release-mode builds (`skip_tests`, one runner per platform, warnings as errors) called from each app's publish-first release workflow. App repos carry no test logic of their own.
 
 ## Secrets
 
-Secrets are **org-wide** (GitHub org secrets, visibility: all repos) — never
-per-repo. Values live only in the org folder's `.env`
-(`D:\Projects\HELIX-Origin-Dev\.env`), filled from the `signing/certs` folder;
-this repo ships a `.env.example` naming them and a sync script:
+Secrets are **org-wide** (GitHub org secrets, visibility: all repos) — never per-repo. Values live only in the org folder's `.env` (`D:\Projects\HELIX-Origin-Dev\.env`), filled from the `signing/certs` folder; this repo ships a `.env.example` naming them and a sync script:
 
 ```
 node scripts/sync-org-secrets.mjs          # push non-empty .env values
 node scripts/sync-org-secrets.mjs --list   # dry run
 ```
 
-Current org secrets: `PAT_TOKEN`, `CLOUDFLARE_TOKEN`, the Tauri signing trio
-(`TAURI_SIGNING_*`), and the Windows code-signing set
-(`WINDOWS_CERTIFICATE*`, `WINDOWS_CODESIGN_CERT_THUMBPRINT`). Workflows use
-`${{ secrets.PAT_TOKEN || github.token }}` — public targets need nothing,
-non-public targets use the org PAT.
+Current org secrets: `PAT_TOKEN`, `CLOUDFLARE_TOKEN`, the Tauri signing trio (`TAURI_SIGNING_*`), and the Windows code-signing set (`WINDOWS_CERTIFICATE*`, `WINDOWS_CODESIGN_CERT_THUMBPRINT`). Workflows use `${{ secrets.PAT_TOKEN || github.token }}` — public targets need nothing, non-public targets use the org PAT.
 
 ## Design notes
 
-- **Public by design:** public-repo Actions minutes are unlimited and free on
-  all three runners (macOS normally bills 10×) — the cost problem disappears.
-- **Least privilege:** workflows read `contents: read` only; concurrency
-  groups cancel superseded runs.
-- **The gate command is shared** with the local VM runner
-  (`D:\VMs\linux-dev\vm.mjs`) — one definition, two executors: QEMU locally,
-  GitHub runners here.
+- **Public by design:** public-repo Actions minutes are unlimited and free on all three runners (macOS normally bills 10×) — the cost problem disappears.
+- **Least privilege:** workflows read `contents: read` only; concurrency groups cancel superseded runs.
+- **The gate command is shared** with the local VM runner (`D:\VMs\linux-dev\vm.mjs`) — one definition, two executors: QEMU locally, GitHub runners here.
