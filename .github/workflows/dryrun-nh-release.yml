@@ -449,8 +449,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
-          find "$RUNNER_TEMP/nh-out" -type f | sort
           case "$PLATFORM" in
             windows) BT=nsis,msi ;;
             linux) BT=deb,appimage,rpm ;;
@@ -465,6 +463,8 @@ jobs:
           PLATFORM="$PLATFORM" ARCH="$LABEL" BUNDLES="$BT" node make-build-config.mjs
           if [ "$PLATFORM" = "windows" ]; then
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/nsis/*-setup.exe "release-assets/nh-reader-windows-$LABEL-setup.exe"
             cp "$BUNDLE"/msi/*.msi "release-assets/nh-reader-windows-$LABEL.msi"
             if [ "${HELIX_SIGNING_PREPARED:-}" = "true" ] && [ ! -f windows-signing.conf.json ]; then
@@ -474,11 +474,15 @@ jobs:
             fi
           elif [ "$PLATFORM" = "linux" ]; then
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/deb/*.deb "release-assets/nh-reader-linux-$LABEL.deb"
             cp "$BUNDLE"/appimage/*.AppImage "release-assets/nh-reader-linux-$LABEL.AppImage"
             cp "$BUNDLE"/rpm/*.rpm "release-assets/nh-reader-linux-$LABEL.rpm"
           else
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/dmg/*.dmg "release-assets/nh-reader-macos-$LABEL.dmg"
           fi
           ls -la release-assets
@@ -609,8 +613,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
-          find "$RUNNER_TEMP/nh-out" -type f | sort
           case "$PLATFORM" in
             windows) BT=nsis,msi ;;
             linux) BT=deb,appimage,rpm ;;
@@ -625,6 +627,8 @@ jobs:
           PLATFORM="$PLATFORM" ARCH="$LABEL" BUNDLES="$BT" node make-build-config.mjs
           if [ "$PLATFORM" = "windows" ]; then
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/nsis/*-setup.exe "release-assets/nh-reader-windows-$LABEL-setup.exe"
             cp "$BUNDLE"/msi/*.msi "release-assets/nh-reader-windows-$LABEL.msi"
             if [ "${HELIX_SIGNING_PREPARED:-}" = "true" ] && [ ! -f windows-signing.conf.json ]; then
@@ -634,11 +638,15 @@ jobs:
             fi
           elif [ "$PLATFORM" = "linux" ]; then
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/deb/*.deb "release-assets/nh-reader-linux-$LABEL.deb"
             cp "$BUNDLE"/appimage/*.AppImage "release-assets/nh-reader-linux-$LABEL.AppImage"
             cp "$BUNDLE"/rpm/*.rpm "release-assets/nh-reader-linux-$LABEL.rpm"
           else
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/dmg/*.dmg "release-assets/nh-reader-macos-$LABEL.dmg"
           fi
           ls -la release-assets
@@ -731,8 +739,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
-          find "$RUNNER_TEMP/nh-out" -type f | sort
           case "$PLATFORM" in
             windows) BT=nsis,msi ;;
             linux) BT=deb,appimage,rpm ;;
@@ -747,6 +753,8 @@ jobs:
           PLATFORM="$PLATFORM" ARCH="$LABEL" BUNDLES="$BT" node make-build-config.mjs
           if [ "$PLATFORM" = "windows" ]; then
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/nsis/*-setup.exe "release-assets/nh-reader-windows-$LABEL-setup.exe"
             cp "$BUNDLE"/msi/*.msi "release-assets/nh-reader-windows-$LABEL.msi"
             if [ "${HELIX_SIGNING_PREPARED:-}" = "true" ] && [ ! -f windows-signing.conf.json ]; then
@@ -756,11 +764,15 @@ jobs:
             fi
           elif [ "$PLATFORM" = "linux" ]; then
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/deb/*.deb "release-assets/nh-reader-linux-$LABEL.deb"
             cp "$BUNDLE"/appimage/*.AppImage "release-assets/nh-reader-linux-$LABEL.AppImage"
             cp "$BUNDLE"/rpm/*.rpm "release-assets/nh-reader-linux-$LABEL.rpm"
           else
             NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
+            BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
+            find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$BUNDLE"/dmg/*.dmg "release-assets/nh-reader-macos-$LABEL.dmg"
           fi
           ls -la release-assets
