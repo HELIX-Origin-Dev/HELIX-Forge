@@ -1,7 +1,7 @@
 {
   "name": "windows-mklink-tui",
   "abbreviation": "WMTUI",
-  "brandingDir": "../../../../../repos/windows-mklink-tui/.github/branding",
+  "brandingDir": "../../../windows-mklink-tui/.github/branding",
   "profile": {
     "name": "helix-origin"
   },

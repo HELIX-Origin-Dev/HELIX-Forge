@@ -1,0 +1,65 @@
+{
+  "name": "taurifier",
+  "abbreviation": "TF",
+  "brandingDir": "../../../nativefier/.github/branding",
+  "dmg": true,
+  "profile": {
+    "name": "helix-origin"
+  },
+  "bannerTitle": "Taurifier",
+  "titleLines": [
+    "Taurifier"
+  ],
+  "tagline": "Any Website, Turned Into a Native Desktop App",
+  "socialLines": [
+    "Turn any website into a native desktop",
+    "app with Tauri v2 — same simple CLI",
+    "Nativefier users already know."
+  ],
+  "platforms": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "panelTitle": "TAURI V2 APP WRAPPER",
+  "features": [
+    {
+      "title": "CLI",
+      "sub": "Same usage as Nativefier"
+    },
+    {
+      "title": "Frameworks",
+      "sub": "Vanilla, Svelte, React, Vue"
+    },
+    {
+      "title": "Catalogue",
+      "sub": "Prebuilt app recipes"
+    },
+    {
+      "title": "Native Webview",
+      "sub": "Stock platform UA"
+    },
+    {
+      "title": "Tray",
+      "sub": "Menus & background"
+    },
+    {
+      "title": "Installers",
+      "sub": "Stock Tauri bundles"
+    }
+  ],
+  "strip": "Open Source  •  Tauri v2  •  Windows  •  macOS  •  Linux",
+  "domain": "taurifier.helix-origin.club",
+  "footer": "HELIX Origin   |   taurifier.helix-origin.club",
+  "glyphBox": {
+    "x": 20,
+    "y": 22,
+    "w": 88,
+    "h": 96
+  },
+  "logoOps": {
+    "dark": [],
+    "light": []
+  },
+  "logoImage": "../../../../../holiday-icons/taurifier-icon-master.png"
+}

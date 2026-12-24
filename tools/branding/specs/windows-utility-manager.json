@@ -1,7 +1,7 @@
 {
   "name": "windows-utility-manager",
   "abbreviation": "WUM",
-  "brandingDir": "../../../../../repos/windows-utility-manager/.github/branding",
+  "brandingDir": "../../../windows-utility-manager/.github/branding",
   "profile": {
     "name": "helix-origin"
   },

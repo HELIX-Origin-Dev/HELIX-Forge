@@ -1,7 +1,7 @@
 {
   "name": "windows-cfa-manager",
   "abbreviation": "WCFAM",
-  "brandingDir": "../../../../../repos/windows-cfa-manager/.github/branding",
+  "brandingDir": "../../../windows-cfa-manager/.github/branding",
   "profile": {
     "name": "helix-origin"
   },

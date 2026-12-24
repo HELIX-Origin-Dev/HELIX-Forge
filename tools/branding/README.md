@@ -4,7 +4,7 @@ Spec-driven **complete branding kit** generator. Give it a project brand
 spec and it writes the whole kit into `<repo>/.github/branding/`:
 
 - **Logos** — SVG + 1024 master PNG + PNG set (16–1024) + multi-frame ICO,
-  in **dark and light variants** (for theme-switching portals)
+  **dark only** (canonical; dark/light applies to banners/socials only)
 - **Banners** — README header, X/Twitter, LinkedIn, Discord, YouTube
 - **Social cards** — GitHub preview (1280×640), OpenGraph, X card, avatars.
   Brand-only by design: no UI screenshots, version numbers, or claims that
@@ -13,15 +13,8 @@ spec and it writes the whole kit into `<repo>/.github/branding/`:
   (`dmg/dmg-background-{dark,light}.png`, 540×380: accent bar, app name,
   drag instruction + arrow, HELIX Origin footer) for the packager to copy
   into the installer's assets
-- **Platform icon bundles** under `icons/`:
-  - `windows/` — `icon.ico` + PNG (dark canonical; see note below)
-  - `macos/` — `icon.icns` + `icon.iconset/` (full-bleed master)
-  - `linux/` — PNG set + scalable SVG + hicolor theme layout
-  - `ios/` — `AppIcon.appiconset` + `Contents.json` (opaque, full-bleed)
-  - `android/` — legacy + round launchers, adaptive-icon
-    foreground/background/monochrome layers for every density,
-    `mipmap-anydpi-v26` XML, background color, Play Store 512 icon
-  - `web/` — favicons, apple-touch-icon, PWA + maskable icons
+- **App icon bundles are not part of the kit** — Tauri's icon tooling
+  (`tauri icon`) owns platform app icons; the kit ships logos only.
 
 ## Quick start
 
@@ -91,7 +84,7 @@ Spec shape:
   "palettes": { "dark": { "accent": "#38BDF8" } },
   "logoOps": {
     "dark": [ /* 128×128 design-space ops: tile frame first, then glyph */ ],
-    "light": [ /* same mark, light-surface colors */ ]
+    "light": [ /* ignored for logos (dark-only); kept for spec compatibility */ ]
   }
 }
 ```
@@ -110,9 +103,10 @@ overridden per project.
 
 ## Notes
 
-- **Every image ships dark + light.** Portals pick by theme. The
-  canonical drop-ins (`.github/social-preview.png`, `logo/favicon.ico`,
-  platform bundles) are the dark variant.
+- **Logos and icons ship dark only; banners, social images and DMG
+  backgrounds ship dark + light.** Portals pick banners/socials by
+  theme. The canonical drop-ins (`.github/social-preview.png`,
+  `logo/favicon.ico`) are the dark variant.
 - **ICO files are dark-only.** An ICO cannot reliably follow the OS
   light/dark setting; system-aware switching belongs to the host app's
   resource layer (Windows resource DLL, macOS asset catalogs, Android

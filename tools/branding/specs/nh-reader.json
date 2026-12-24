@@ -1,9 +1,8 @@
 {
   "name": "nh-reader",
   "abbreviation": "NHR",
-  "brandingDir": "../../../../../repos/nh-reader/.github/branding",
+  "brandingDir": "../../../nh-reader/.github/branding",
   "dmg": true,
-  "iconBundles": true,
   "profile": {
     "name": "helix-origin"
   },
@@ -50,7 +49,7 @@
       "sub": "12 locales"
     }
   ],
-  "strip": "Open Source  \u2022  Hard Filtering  \u2022  Offline Library  \u2022  12 Locales",
+  "strip": "Open Source  •  Hard Filtering  •  Offline Library  •  12 Locales",
   "domain": "nh-reader.helix-origin.club",
   "footer": "HELIX Origin   |   nh-reader.helix-origin.club",
   "glyphBox": {

@@ -1,62 +1,61 @@
 {
-  "name": "helix-origin",
-  "abbreviation": "HOP",
-  "brandingDir": "../../../../../repos/HELIX-Origin-Dev.github.io/.github/branding",
+  "name": "helix-standards",
+  "abbreviation": "HS",
+  "brandingDir": "../../../helix-standards/.github/branding",
   "profile": {
     "name": "helix-origin"
   },
-  "bannerTitle": "HELIX Origin",
+  "bannerTitle": "HELIX Standards",
   "titleLines": [
     "HELIX",
-    "Origin"
+    "Standards"
   ],
-  "tagline": "Every HELIX Origin Project \u2014 Releases, Docs, CI & Community",
+  "tagline": "Engineering Rules, Security Baselines & Release Skills",
   "socialLines": [
-    "One portal for every HELIX Origin",
-    "project \u2014 releases, docs, CI",
-    "status & community."
+    "Always-on engineering rules,",
+    "security baselines & release",
+    "skills for HELIX Origin projects."
   ],
   "platforms": [
-    "Web",
     "Windows",
     "macOS",
     "Linux"
   ],
-  "panelTitle": "EVERY PROJECT, ONE PORTAL",
+  "panelTitle": "ENGINEERING STANDARDS, ORG-WIDE",
   "features": [
     {
-      "title": "Repos",
-      "sub": "Auto discovery"
+      "title": "Rules",
+      "sub": "Always-on global"
     },
     {
-      "title": "CI Status",
-      "sub": "Live matrix"
+      "title": "Security",
+      "sub": "Cross-OS baselines"
+    },
+    {
+      "title": "Architecture",
+      "sub": "Non-blocking UI"
+    },
+    {
+      "title": "Guardrails",
+      "sub": "Safe Git mutations"
     },
     {
       "title": "Releases",
-      "sub": "Asset picker"
+      "sub": "Operational skills"
     },
     {
-      "title": "Docs",
-      "sub": "Project sites"
-    },
-    {
-      "title": "Community",
-      "sub": "Giscus guestbook"
-    },
-    {
-      "title": "Themes",
-      "sub": "Dark & light"
+      "title": "Branding",
+      "sub": "Org-wide assets"
     }
   ],
-  "strip": "Open Source  \u2022  Live CI Status  \u2022  Release Assets  \u2022  Community",
-  "domain": "www.helix-origin.club",
-  "footer": "HELIX Origin   |   www.helix-origin.club",
+  "strip": "Open Source  \u2022  Global Rules  \u2022  Security Baselines  \u2022  Release Skills",
+  "domain": "helix-standards.helix-origin.club",
+  "footer": "HELIX Origin   |   helix-standards.helix-origin.club",
   "glyphBox": {
     "x": 34,
     "y": 28,
     "w": 60,
-    "h": 72
+    "h": 74
   },
   "logoOps": {
     "dark": [
@@ -74,6 +73,33 @@
         "strokeMid": "#818CF8",
         "strokeTo": "#F43F5E",
         "sw": 3.5
+      },
+      {
+        "op": "line",
+        "x1": 44,
+        "y1": 48,
+        "x2": 84,
+        "y2": 48,
+        "stroke": "#CBD5E1",
+        "sw": 7
+      },
+      {
+        "op": "line",
+        "x1": 50,
+        "y1": 66,
+        "x2": 78,
+        "y2": 66,
+        "stroke": "#818CF8",
+        "sw": 7
+      },
+      {
+        "op": "line",
+        "x1": 44,
+        "y1": 84,
+        "x2": 84,
+        "y2": 84,
+        "stroke": "#CBD5E1",
+        "sw": 7
       },
       {
         "op": "polyline",
@@ -128,36 +154,6 @@
         ],
         "stroke": "#F43F5E",
         "sw": 9
-      },
-      {
-        "op": "line",
-        "x1": 44,
-        "y1": 48,
-        "x2": 84,
-        "y2": 48,
-        "stroke": "#E2E8F0",
-        "sw": 7,
-        "alpha": 0.85
-      },
-      {
-        "op": "line",
-        "x1": 50,
-        "y1": 66,
-        "x2": 78,
-        "y2": 66,
-        "stroke": "#818CF8",
-        "sw": 7,
-        "alpha": 0.9
-      },
-      {
-        "op": "line",
-        "x1": 44,
-        "y1": 84,
-        "x2": 84,
-        "y2": 84,
-        "stroke": "#E2E8F0",
-        "sw": 7,
-        "alpha": 0.85
       }
     ],
     "light": [
@@ -175,6 +171,33 @@
         "strokeMid": "#818CF8",
         "strokeTo": "#F43F5E",
         "sw": 3.5
+      },
+      {
+        "op": "line",
+        "x1": 44,
+        "y1": 48,
+        "x2": 84,
+        "y2": 48,
+        "stroke": "#94A3B8",
+        "sw": 7
+      },
+      {
+        "op": "line",
+        "x1": 50,
+        "y1": 66,
+        "x2": 78,
+        "y2": 66,
+        "stroke": "#6366F1",
+        "sw": 7
+      },
+      {
+        "op": "line",
+        "x1": 44,
+        "y1": 84,
+        "x2": 84,
+        "y2": 84,
+        "stroke": "#94A3B8",
+        "sw": 7
       },
       {
         "op": "polyline",
@@ -229,36 +252,6 @@
         ],
         "stroke": "#E11D48",
         "sw": 9
-      },
-      {
-        "op": "line",
-        "x1": 44,
-        "y1": 48,
-        "x2": 84,
-        "y2": 48,
-        "stroke": "#94A3B8",
-        "sw": 7,
-        "alpha": 0.9
-      },
-      {
-        "op": "line",
-        "x1": 50,
-        "y1": 66,
-        "x2": 78,
-        "y2": 66,
-        "stroke": "#6366F1",
-        "sw": 7,
-        "alpha": 0.95
-      },
-      {
-        "op": "line",
-        "x1": 44,
-        "y1": 84,
-        "x2": 84,
-        "y2": 84,
-        "stroke": "#94A3B8",
-        "sw": 7,
-        "alpha": 0.9
       }
     ]
   }

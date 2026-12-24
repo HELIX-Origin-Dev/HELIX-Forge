@@ -1,7 +1,7 @@
 {
   "name": "xplat-lab",
   "abbreviation": "XPL",
-  "brandingDir": "../../../../../repos/xplat-lab/.github/branding",
+  "brandingDir": "../../../xplat-lab/.github/branding",
   "profile": {
     "name": "helix-origin"
   },

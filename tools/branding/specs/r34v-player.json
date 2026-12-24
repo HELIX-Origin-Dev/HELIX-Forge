@@ -1,9 +1,8 @@
 {
   "name": "r34v-player",
   "abbreviation": "R34VP",
-  "brandingDir": "../../../../../repos/r34v-player/.github/branding",
+  "brandingDir": "../../../r34v-player/.github/branding",
   "dmg": true,
-  "iconBundles": true,
   "profile": {
     "name": "helix-origin"
   },
@@ -50,7 +49,7 @@
       "sub": "Ad-free by design"
     }
   ],
-  "strip": "Open Source  \u2022  Ad-Free  \u2022  Stream Proxy  \u2022  Offline MP4",
+  "strip": "Open Source  •  Ad-Free  •  Stream Proxy  •  Offline MP4",
   "domain": "r34v-player.helix-origin.club",
   "footer": "HELIX Origin   |   r34v-player.helix-origin.club",
   "glyphBox": {

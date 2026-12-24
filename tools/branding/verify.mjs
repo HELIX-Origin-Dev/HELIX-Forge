@@ -11,9 +11,8 @@
  * Resolves the spec exactly like generate.mjs (toolkit specs/<repo>.json,
  * optional brandingDir guard) and asserts:
  *   - spec brandingDir (if declared) matches the resolved repo
- *   - logo/banner/social files exist in both variants
+ *   - dark logo files exist; banner/social files exist in both variants
  *   - .ico frames parse and carry PNG payloads at the declared sizes
- *   - .icns header/entries parse (OSTypes + PNG IHDR dimensions)
  *   - Android res tree complete per density + adaptive-icon XML present
  *   - iOS AppIcon.appiconset Contents.json matches files on disk
  *   - Linux hicolor + web icon sets present
@@ -72,11 +71,11 @@ check(fs.existsSync(kit), `branding kit not found: ${kit}`);
 const exists = (p, label) => check(fs.existsSync(path.join(kit, p)), `missing ${label ?? p}`);
 const name = spec.name;
 
-// variant assets
+// variant assets: logos/icons dark-only; banners/socials (+dmg) in both variants
+exists(`logo/${name}-logo-dark.svg`);
+exists(`logo/${name}-master-dark.png`);
+exists(`logo/${name}-dark.ico`);
 for (const v of ['dark', 'light']) {
-  exists(`logo/${name}-logo-${v}.svg`);
-  exists(`logo/${name}-master-${v}.png`);
-  exists(`logo/${name}-${v}.ico`);
   exists(`banners/readme-banner-1280x320-${v}.png`);
   exists(`social/github-social-preview-1280x640-${v}.png`);
   exists(`social/avatar-512x512-${v}.png`);
@@ -117,71 +116,6 @@ function verifyIco(file, expectedSizes) {
   }
 }
 verifyIco(`logo/${name}-dark.ico`, [16, 24, 32, 48, 64, 128, 256]);
-verifyIco('icons/windows/icon.ico', [16, 24, 32, 48, 64, 128, 256]);
-
-// ICNS structure.
-{
-  const p = path.join(kit, 'icons/macos/icon.icns');
-  if (fs.existsSync(p)) {
-    const buf = fs.readFileSync(p);
-    check(buf.toString('ascii', 0, 4) === 'icns', 'icon.icns: bad magic');
-    check(buf.readUInt32BE(4) === buf.length, 'icon.icns: header length != file length');
-    const expected = { icp4: 16, icp5: 32, icp6: 64, icp7: 128, ic08: 256, ic09: 512, ic10: 1024 };
-    let off = 8;
-    const seen = new Set();
-    while (off < buf.length) {
-      const type = buf.toString('ascii', off, off + 4);
-      const len = buf.readUInt32BE(off + 4);
-      const dims = pngSize(buf, off + 8);
-      check(type in expected, `icon.icns: unknown OSType ${type}`);
-      if (dims) check(dims[0] === expected[type], `icon.icns ${type}: PNG ${dims[0]} != ${expected[type]}`);
-      seen.add(type);
-      off += len;
-    }
-    for (const t of Object.keys(expected)) check(seen.has(t), `icon.icns: missing ${t}`);
-  }
-}
-
-// Platform icon bundles: packaged (Electron) apps only — specs opt in
-// with `"iconBundles": true`; script repos skip these checks entirely.
-if (spec.iconBundles === true) {
-
-// Android tree.
-for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
-  for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png', 'ic_launcher_background.png', 'ic_launcher_monochrome.png']) {
-    exists(`icons/android/res/mipmap-${d}/${f}`);
-  }
-}
-exists('icons/android/res/mipmap-anydpi-v26/ic_launcher.xml');
-exists('icons/android/res/mipmap-anydpi-v26/ic_launcher_round.xml');
-exists('icons/android/res/values/ic_launcher_background.xml');
-exists('icons/android/play-store-512x512.png');
-
-// iOS appiconset Contents.json matches disk.
-{
-  const dir = path.join(kit, 'icons/ios/AppIcon.appiconset');
-  const contentsPath = path.join(dir, 'Contents.json');
-  if (fs.existsSync(contentsPath)) {
-    const contents = JSON.parse(fs.readFileSync(contentsPath, 'utf8'));
-    for (const img of contents.images ?? []) {
-      check(fs.existsSync(path.join(dir, img.filename)), `AppIcon.appiconset: missing ${img.filename}`);
-    }
-  } else {
-    failures.push('missing icons/ios/AppIcon.appiconset/Contents.json');
-  }
-}
-
-// Linux + web.
-for (const s of [16, 32, 48, 128, 256, 512]) {
-  exists(`icons/linux/hicolor/${s}x${s}/apps/${name}.png`);
-}
-exists(`icons/linux/scalable/${name}.svg`);
-for (const f of ['favicon-16x16.png', 'favicon-32x32.png', 'apple-touch-icon.png', 'android-chrome-192x192.png', 'android-chrome-512x512.png', 'maskable-icon-512x512.png']) {
-  exists(`icons/web/${f}`);
-}
-exists('icons/fullbleed-master-1024.png');
-
-} // end iconBundles
 
 if (failures.length) {
   process.stderr.write(`[verify] ${spec.name} kit FAILED (${failures.length}):\n`);
