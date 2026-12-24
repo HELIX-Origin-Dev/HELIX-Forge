@@ -17,6 +17,18 @@ inputs:
   node_auth_token:
     description: GitHub Packages token for npm ci
     required: true
+  keystore_b64:
+    description: Release keystore (base64) when configured; empty = unsigned test build. (Composites cannot read the secrets context — caller passes values as inputs.)
+    required: false
+    default: ''
+  keystore_password:
+    description: Android keystore password (when keystore_b64 set)
+    required: false
+    default: ''
+  key_password:
+    description: Android key password (when keystore_b64 set)
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -81,9 +93,9 @@ runs:
       shell: bash
       env:
         RUSTFLAGS: -D warnings
-        KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        KEYSTORE_B64: ${{ inputs.keystore_b64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore_password }}
+        ANDROID_KEY_PASSWORD: ${{ inputs.key_password }}
       run: |
         set -euo pipefail
         mkdir -p build-test-assets

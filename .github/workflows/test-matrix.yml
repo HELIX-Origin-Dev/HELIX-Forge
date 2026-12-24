@@ -721,6 +721,9 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   build-android-2:
     name: Build Android (attempt 2)
@@ -749,6 +752,9 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   build-android-3:
     name: Build Android (attempt 3)
@@ -777,6 +783,9 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   build-android-4:
     name: Build Android (attempt 4)
@@ -805,6 +814,9 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   build-android-5:
     name: Build Android (attempt 5)
@@ -833,6 +845,9 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+          keystore_b64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   build-ios-1:
     name: Build iOS (attempt 1)
