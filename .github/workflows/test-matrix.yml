@@ -82,6 +82,22 @@ on:
         required: false
         type: string
         default: 'x64'
+      build_arch_windows:
+        description: 'Per-platform arch override for Windows (x64 | arm64 | all); empty = build_arch'
+        required: false
+        type: string
+        default: ''
+      build_arch_linux:
+        description: 'Per-platform arch override for Linux (x64 | arm64 | all); empty = build_arch'
+        required: false
+        type: string
+        default: ''
+      build_arch_macos:
+        description: 'Per-platform arch override for macOS (x64 | arm64 | all); empty = build_arch'
+        required: false
+        type: string
+        default: ''
+
       skip_tests:
         description: 'Release mode: skip the test gate entirely (builds only — release workflows build through here, tests stay manual/lab-gated)'
         required: false
@@ -144,6 +160,22 @@ on:
           - arm64
           - all
         default: 'all'
+      build_arch_windows:
+        description: 'Per-platform arch override for Windows (x64 | arm64 | all); empty = build_arch'
+        required: false
+        type: string
+        default: ''
+      build_arch_linux:
+        description: 'Per-platform arch override for Linux (x64 | arm64 | all); empty = build_arch'
+        required: false
+        type: string
+        default: ''
+      build_arch_macos:
+        description: 'Per-platform arch override for macOS (x64 | arm64 | all); empty = build_arch'
+        required: false
+        type: string
+        default: ''
+
       skip_tests:
         description: 'Release mode: skip the test gate entirely (builds only)'
         required: false
@@ -154,7 +186,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-matrix-${{ inputs.repository }}-${{ inputs.ref }}-${{ inputs.profile }}-${{ inputs.build_platforms }}-${{ inputs.build_arch }}-${{ inputs.skip_tests }}
+  group: test-matrix-${{ inputs.repository }}-${{ inputs.ref }}-${{ inputs.profile }}-${{ inputs.build_platforms }}-${{ inputs.build_arch }}-${{ inputs.build_arch_windows }}-${{ inputs.build_arch_linux }}-${{ inputs.build_arch_macos }}-${{ inputs.skip_tests }}
   cancel-in-progress: true
 
 jobs:
@@ -193,7 +225,7 @@ jobs:
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   test:
-    name: test (${{ matrix.os }})
+    name: Test gate
     if: ${{ !inputs.skip_tests }}
     needs: setup
     env:
@@ -299,7 +331,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -325,7 +357,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -351,7 +383,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -377,7 +409,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -403,7 +435,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_windows || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -428,7 +460,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -454,7 +486,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -480,7 +512,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -506,7 +538,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -532,7 +564,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_linux || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -557,7 +589,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -583,7 +615,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -609,7 +641,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -635,7 +667,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 
@@ -661,7 +693,7 @@ jobs:
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
-          arch: ${{ inputs.build_arch }}
+          arch: ${{ inputs.build_arch_macos || inputs.build_arch }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
 

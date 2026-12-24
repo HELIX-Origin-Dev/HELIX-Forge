@@ -63,10 +63,19 @@ runs:
 
     - name: Install Linux Tauri build dependencies
       shell: bash
+      env:
+        BUILD_ARCH: ${{ inputs.arch }}
       run: |
         set -euo pipefail
         sudo apt-get update
         sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm gcc-aarch64-linux-gnu
+        # arm64 sysroot libs for cross-compilation on this x86 runner
+        # (glib-sys/pkg-config otherwise refuse the aarch64 target).
+        if [ "$BUILD_ARCH" != "x64" ]; then
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-dev:arm64 libgtk-3-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libayatana-appindicator3-dev:arm64 librsvg2-dev:arm64
+        fi
 
     - name: Build Linux app (${{ inputs.arch }})
       working-directory: target
@@ -90,6 +99,14 @@ runs:
           OUT="$RUNNER_TEMP/build-test-out-$arch"
           rm -rf "$OUT"
           mkdir -p "build-test-assets/$arch"
+          # Cross pkg-config only for the arm64 iteration; the native
+          # x64 iteration keeps the host pkg-config untouched.
+          if [ "$arch" = "arm64" ]; then
+            export PKG_CONFIG_ALLOW_CROSS=1
+            export PKG_CONFIG_PATH="/usr/lib/aarch64-linux-gnu/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          else
+            unset PKG_CONFIG_ALLOW_CROSS PKG_CONFIG_PATH
+          fi
           if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
             NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p linux -a "$arch" --bundle-targets deb,appimage,rpm
           elif [ -f scripts/build-app.mjs ]; then
