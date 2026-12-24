@@ -88,6 +88,6 @@ Rules:
    | Linux | x64 | `.AppImage` | `pkg_x86_64.AppImage` |
    ```
 
-   A missing/failed arch gets one manual-build row (`| Linux | x64 | Build from source: \`cmd\` | |`); a pending arch gets the pending placeholder row. Never emit bare per-format lines without their platform/arch grouping, and slot fills must recognize rows a previous run already wrote (table rows plus legacy list shapes) and simply replace them.
+   A missing/failed arch gets one manual-build row per expected format (`| Linux | x64 | \`.rpm\` | Build from source: \`cmd\` |`), so skipped/failed assets always keep a manual-build section in the table; a pending arch gets the pending placeholder row. When a later backfill attaches the asset, the manual row is replaced by the asset row. Never emit bare per-format lines without their platform/arch grouping, and slot fills must recognize rows a previous run already wrote (table rows plus legacy list shapes) and simply replace them.
 
 Tauri notes: asset filenames are the version-free canonical set (`app-windows-<arch>-setup.exe`, `app-windows-<arch>.msi`, `app-linux-<arch>.{deb,AppImage,rpm}`, `app-macos-<arch>.dmg`, `app-android.{apk,aab}`, `app-ios.ipa` where shipped) produced by normalizing Tauri bundle outputs. The single asset table follows the platform set shipped by the workflow; platform + arch labels stay mandatory per rule 7.
