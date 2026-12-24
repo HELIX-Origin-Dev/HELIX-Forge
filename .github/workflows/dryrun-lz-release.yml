@@ -146,28 +146,19 @@ jobs:
             echo ""
             echo "## 📦 Assets"
             echo ""
-            echo "| Platform | Arch | Format | File |"
-            echo "|---|---|---|---|"
             echo "<!-- slot:windows-x64 -->"
-            echo "| Windows | x64 | *Pending package upload.* | |"
             echo "<!-- /slot:windows-x64 -->"
             echo "<!-- slot:windows-arm64 -->"
-            echo "| Windows | arm64 | *Pending package upload.* | |"
             echo "<!-- /slot:windows-arm64 -->"
             echo "<!-- slot:linux-x64 -->"
-            echo "| Linux | x64 | *Pending package upload.* | |"
             echo "<!-- /slot:linux-x64 -->"
             echo "<!-- slot:linux-arm64 -->"
-            echo "| Linux | arm64 | *Pending package upload.* | |"
             echo "<!-- /slot:linux-arm64 -->"
             echo "<!-- slot:macos-x64 -->"
-            echo "| macOS | x64 | *Pending package upload.* | |"
             echo "<!-- /slot:macos-x64 -->"
             echo "<!-- slot:macos-arm64 -->"
-            echo "| macOS | arm64 | *Pending package upload.* | |"
             echo "<!-- /slot:macos-arm64 -->"
             echo "<!-- slot:android-apk -->"
-            echo "| Android | apk/aab | *Pending package upload.* | |"
             echo "<!-- /slot:android-apk -->"
 
           } > .release-notes.md
@@ -389,7 +380,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          BUNDLE="$RUNNER_TEMP/lz-out/LZ Launcher-tauri/bundle"
+          BUNDLE=$(find "$RUNNER_TEMP/lz-out" -type d -name bundle | head -n 1)
+          find "$RUNNER_TEMP/lz-out" -type f | sort
           if [ "$PLATFORM" = "windows" ]; then
             LZ_BUILD_OUT="$RUNNER_TEMP/lz-out" node scripts/build-app.mjs -p "$PLATFORM" -a "$LABEL" --bundle-targets nsis,msi
             cp "$BUNDLE"/nsis/*-setup.exe "release-assets/lz-launcher-windows-$LABEL-setup.exe"
@@ -527,7 +519,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          BUNDLE="$RUNNER_TEMP/lz-out/LZ Launcher-tauri/bundle"
+          BUNDLE=$(find "$RUNNER_TEMP/lz-out" -type d -name bundle | head -n 1)
+          find "$RUNNER_TEMP/lz-out" -type f | sort
           if [ "$PLATFORM" = "windows" ]; then
             LZ_BUILD_OUT="$RUNNER_TEMP/lz-out" node scripts/build-app.mjs -p "$PLATFORM" -a "$LABEL" --bundle-targets nsis,msi
             cp "$BUNDLE"/nsis/*-setup.exe "release-assets/lz-launcher-windows-$LABEL-setup.exe"
@@ -627,7 +620,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          BUNDLE="$RUNNER_TEMP/lz-out/LZ Launcher-tauri/bundle"
+          BUNDLE=$(find "$RUNNER_TEMP/lz-out" -type d -name bundle | head -n 1)
+          find "$RUNNER_TEMP/lz-out" -type f | sort
           if [ "$PLATFORM" = "windows" ]; then
             LZ_BUILD_OUT="$RUNNER_TEMP/lz-out" node scripts/build-app.mjs -p "$PLATFORM" -a "$LABEL" --bundle-targets nsis,msi
             cp "$BUNDLE"/nsis/*-setup.exe "release-assets/lz-launcher-windows-$LABEL-setup.exe"
@@ -828,6 +822,8 @@ jobs:
               line = lines[i]
               if line.strip() == start_marker:
                   if filled: fail(f'duplicate {slot} slot')
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   i += 1
@@ -838,6 +834,8 @@ jobs:
               if (not filled) and own_arch(line):
                   # Our own previously filled arch lines (markers were
                   # removed when filled) — replace this arch's group.
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   while i < end and own_arch(lines[i]): i += 1
@@ -1027,6 +1025,8 @@ jobs:
               line = lines[i]
               if line.strip() == start_marker:
                   if filled: fail(f'duplicate {slot} slot')
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   i += 1
@@ -1037,6 +1037,8 @@ jobs:
               if (not filled) and own_arch(line):
                   # Our own previously filled arch lines (markers were
                   # removed when filled) — replace this arch's group.
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   while i < end and own_arch(lines[i]): i += 1
@@ -1224,6 +1226,8 @@ jobs:
               line = lines[i]
               if line.strip() == start_marker:
                   if filled: fail(f'duplicate {slot} slot')
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   i += 1
@@ -1234,6 +1238,8 @@ jobs:
               if (not filled) and own_arch(line):
                   # Our own previously filled arch lines (markers were
                   # removed when filled) — replace this arch's group.
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   while i < end and own_arch(lines[i]): i += 1
@@ -1465,6 +1471,8 @@ jobs:
           while i < end:
               line = lines[i]
               if line.strip() == start_marker:
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   i += 1
@@ -1475,6 +1483,8 @@ jobs:
               def own_single(ln):
                   return ln.startswith(f'| {plat} | {arch} |') or ln.startswith(f'**{arch}**') or (match_re.search(ln) and ln.startswith('- '))
               if not filled and own_single(line):
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   consuming = True
@@ -1604,6 +1614,8 @@ jobs:
               line = lines[i]
               if line.strip() == start_marker:
                   if filled: fail(f'duplicate {slot} slot')
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   i += 1
@@ -1614,6 +1626,8 @@ jobs:
               if (not filled) and own_arch(line):
                   # Our own previously filled arch lines (markers were
                   # removed when filled) — replace this arch's group.
+                  if not any(x.startswith('| Platform | Arch |') for x in out):
+                      out.extend(['| Platform | Arch | Format | File |', '|---|---|---|---|'])
                   out.extend(gen)
                   filled = True
                   while i < end and own_arch(lines[i]): i += 1
