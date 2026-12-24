@@ -253,7 +253,8 @@ jobs:
   # post the outputs as downloadable run artifacts. Non-app repos
   # (taurifier itself) skip these; the test gate covers them.
   build-windows:
-    name: build (windows-${{ inputs.build_arch }})
+    # Static display name: expression names render literally on skipped jobs.
+    name: Build Windows
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'windows')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 120
@@ -313,7 +314,7 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    name: build (linux-${{ inputs.build_arch }})
+    name: Build Linux
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'linux')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
@@ -380,7 +381,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    name: build (macos-${{ inputs.build_arch }})
+    name: Build macOS
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'macos')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ${{ inputs.build_arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 120
@@ -441,7 +442,7 @@ jobs:
           if-no-files-found: error
 
   build-android:
-    name: build (android)
+    name: Build Android
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'android')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -524,7 +525,7 @@ jobs:
           if-no-files-found: error
 
   build-ios:
-    name: build (ios)
+    name: Build iOS
     if: ${{ (inputs.build_platforms == 'all' || contains(inputs.build_platforms, 'ios')) && inputs.repository != 'HELIX-Origin-Dev/taurifier' }}
     runs-on: macos-15
     timeout-minutes: 120
