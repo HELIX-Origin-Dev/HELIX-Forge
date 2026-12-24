@@ -74,8 +74,12 @@ runs:
         if [ "$BUILD_ARCH" != "x64" ]; then
           sudo dpkg --add-architecture arm64
           sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev:arm64 libgtk-3-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libayatana-appindicator3-dev:arm64 librsvg2-dev:arm64
+          sudo apt-get install -y libglib2.0-dev:arm64 libgtk-3-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libayatana-appindicator3-dev:arm64 librsvg2-dev:arm64 qemu-user-static
         fi
+        # Diagnostics: Tauri's rpm bundler silently produced no .rpm on
+        # ubuntu-latest (26.04) in NH's scan build — surface rpmbuild state.
+        command -v rpmbuild || echo "::warning::rpmbuild NOT FOUND on PATH"
+        rpmbuild --version 2>/dev/null || true
 
     - name: Build Linux app (${{ inputs.arch }})
       working-directory: target
@@ -126,6 +130,7 @@ runs:
           else
             npx tauri build --target "$triple" --bundles deb,appimage,rpm
           fi
+          find "$OUT" -type f | sort
           if [ -d "$OUT" ]; then cp -R "$OUT"/. "build-test-assets/$arch/"; fi
           find src-tauri/target -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) -path "*$triple*" -exec cp {} "build-test-assets/$arch/" \; 2>/dev/null || true
         done
