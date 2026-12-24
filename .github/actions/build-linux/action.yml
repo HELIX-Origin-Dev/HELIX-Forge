@@ -63,6 +63,20 @@ runs:
       if: ${{ inputs.arch != 'x64' }}
       uses: docker/setup-qemu-action@v3
 
+    # Diagnostic (temporary): run the exact linuxdeploy AppImage the
+    # Tauri bundler downloads, capturing why it exits under qemu.
+    - name: Diagnose cross linuxdeploy execution
+      if: ${{ inputs.arch != 'x64' }}
+      shell: bash
+      run: |
+        set -x
+        cd "$RUNNER_TEMP"
+        curl -fsSL -o linuxdeploy-aarch64.AppImage https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-aarch64.AppImage
+        chmod +x linuxdeploy-aarch64.AppImage
+        ls -la /lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 /usr/bin/qemu-aarch64* 2>&1 || true
+        APPIMAGE_EXTRACT_AND_RUN=1 ./linuxdeploy-aarch64.AppImage --version 2>&1 || true
+        ./linuxdeploy-aarch64.AppImage --appimage-version 2>&1 || true
+
     - name: Install dependencies
       working-directory: target
       env:
