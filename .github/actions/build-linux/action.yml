@@ -54,17 +54,9 @@ runs:
       with:
         targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
 
-    # Tauri's AppImage bundler downloads linuxdeploy-<target>.AppImage and
-    # EXECUTES it; cross aarch64 on this x86 runner needs binfmt, which
-    # the apt qemu-user-binfmt postinst does not register on GH runners
-    # (observed: Exec format error at the appimage bundle step). Register
-    # via the tonistiigi/binfmt privileged container pinned by digest
-    # (SHA-256) — no third-party action (setup-qemu-action v3 declares a
-    # deprecated node20 runtime, violating toolchain pinning rules).
-    - name: Register QEMU binfmt (cross AppImage bundling)
-      if: ${{ inputs.arch != 'x64' }}
-      shell: bash
-      run: docker run --rm --privileged docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install aarch64
+    # Binfmt registration for cross AppImage bundling lives in the
+    # Linux Tauri build dependencies step below (after apt installs the
+    # qemu-aarch64-static interpreter and the arm64 loader).
 
     - name: Install dependencies
       working-directory: target
@@ -87,6 +79,16 @@ runs:
           sudo dpkg --add-architecture arm64
           sudo apt-get update
           sudo apt-get install -y libglib2.0-dev:arm64 libgtk-3-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libayatana-appindicator3-dev:arm64 librsvg2-dev:arm64 qemu-user-binfmt
+          # Register aarch64 binfmt manually with the apt-installed static
+          # qemu interpreter. Neither the qemu-user-binfmt postinst nor the
+          # tonistiigi container registration leaves a working handler on
+          # GH runners (observed: Exec format error executing the aarch64
+          # linuxdeploy AppImage at the appimage bundle step).
+          sudo mount binfmt_misc -t binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
+          if [ ! -f /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
+            printf '%s' ':qemu-aarch64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\x00:/usr/bin/qemu-aarch64-static:F' | sudo tee /proc/sys/fs/binfmt_misc/register
+          fi
+          ls -la /proc/sys/fs/binfmt_misc/ /usr/bin/qemu-aarch64-static /lib/aarch64-linux-gnu/ld-linux-aarch64.so.1
         fi
         # Diagnostics: Tauri's rpm bundler silently produced no .rpm on
         # ubuntu-latest (26.04) in NH's scan build — surface rpmbuild state.
