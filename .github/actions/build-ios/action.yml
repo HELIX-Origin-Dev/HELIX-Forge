@@ -67,6 +67,7 @@ runs:
         mkdir -p build-test-assets
         APP_NAME=$(basename "$REPOSITORY")
         [ -d src-tauri/gen/apple ] || npx tauri ios init
+        if [ -f scripts/ios/patch-info-plist.mjs ]; then node scripts/ios/patch-info-plist.mjs; fi
         npx tauri ios build --target aarch64 --no-sign
         IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
         if [ -n "$IPA" ]; then
