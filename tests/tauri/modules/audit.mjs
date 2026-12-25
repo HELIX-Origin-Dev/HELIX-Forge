@@ -55,19 +55,29 @@ export function checkTauri(ctx) {
     }
   }
 
-  // Publish-first Tauri release workflows: notes publish first, per-platform
-  // Tauri bundle jobs attach; scan is the hourly backfill. No Electron steps.
-  for (const rel of ['.github/workflows/release.yml', '.github/workflows/release-scan.yml']) {
-    if (!exists(rel)) {
-      fail('workflows', `${rel}: Tauri release flow requires the combined publish-first release workflow + hourly scan backup`);
-      continue;
-    }
-    const text = readText(rel);
-    if (/install-electron|electron_config_cache|@electron\//.test(text)) {
-      fail('workflows', `${rel}: Electron packaging remnants found — Tauri releases build with the Tauri CLI (tauri build / tauri-action)`);
-    }
-    if (!/tauri\s+(build|android\s+build|ios\s+build)|tauri-action/.test(text)) {
-      fail('workflows', `${rel}: must contain a Tauri bundle build (tauri build / tauri-action)`);
+  // Hourly staggered Tauri release workflows: pre-release.yml publishes
+  // -{alpha,beta,rc}.N pre-releases (+ :17 backfill) and release.yml
+  // promotes verified -rc.N tags to stable (+ :47 backfill). Accept the
+  // legacy release.yml + release-scan.yml pair for unmigrated repos.
+  const hasNewPair = exists('.github/workflows/pre-release.yml') && exists('.github/workflows/release.yml');
+  const hasLegacyPair = exists('.github/workflows/release.yml') && exists('.github/workflows/release-scan.yml');
+  if (!hasNewPair && !hasLegacyPair) {
+    fail(
+      'workflows',
+      '.github/workflows/pre-release.yml: Tauri release flow requires pre-release.yml + release.yml (or legacy release.yml + release-scan.yml)',
+    );
+  } else {
+    const pair = hasNewPair
+      ? ['.github/workflows/pre-release.yml', '.github/workflows/release.yml']
+      : ['.github/workflows/release.yml', '.github/workflows/release-scan.yml'];
+    for (const rel of pair) {
+      const text = readText(rel);
+      if (/install-electron|electron_config_cache|@electron\//.test(text)) {
+        fail('workflows', `${rel}: Electron packaging remnants found — Tauri releases build with the Tauri CLI (tauri build / tauri-action)`);
+      }
+      if (!/tauri\s+(build|android\s+build|ios\s+build)|tauri-action/.test(text)) {
+        fail('workflows', `${rel}: must contain a Tauri bundle build (tauri build / tauri-action)`);
+      }
     }
   }
 

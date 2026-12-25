@@ -57,6 +57,7 @@ export function checkSecrets(ctx) {
           if (
             isExample ||
             /^(your[-_]|xxx|placeholder|changeme|<|\*)/i.test(value) ||
+            /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$/.test(value) ||
             value.includes('example') ||
             value.includes(':') ||
             value.includes('/')

@@ -4,6 +4,7 @@ import { loadProfiles } from '../core/profiles.mjs';
 
 const CANONICAL_WORKFLOW_NAMES = {
   'ci.yml': 'CI',
+  'pre-release.yml': 'Pre-release',
   'release.yml': 'Release',
   'pages.yml': 'Pages',
   'announce-to-hub.yml': 'Announce',

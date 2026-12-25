@@ -136,6 +136,16 @@ describe('repo audit', () => {
     assert.equal(status, 0, out);
   });
 
+  it('does not flag shell variable expansions as assigned secrets', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      '.github/workflows/ci.yml':
+        'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\njobs:\n  t:\n    steps:\n      - run: GH_TOKEN="$TAG_PUSH_TOKEN" gh api user\n      - run: GH_TOKEN="${TAG_PUSH_TOKEN}" gh api user\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
   it('fails stale tests/run.mjs lane references in workflows', () => {
     const root = makeRepo({
       ...STANDARD,
