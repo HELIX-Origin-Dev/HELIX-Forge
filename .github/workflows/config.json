@@ -11,64 +11,64 @@
       "dir": "HELIX-Origin-Dev.github.io"
     },
     {
-      "slug": "HELIX-Origin-Dev/helix-standards",
+      "slug": "HELIX-Origin-Dev/HELIX-Standards",
       "protected": true,
       "dir": "helix-standards"
     },
     {
-      "slug": "HELIX-Origin-Dev/helix-test-lab",
+      "slug": "HELIX-Origin-Dev/HELIX-Forge",
       "protected": true,
       "dir": "helix-test-lab"
     },
     {
-      "slug": "HELIX-Origin-Dev/helix-tui",
+      "slug": "HELIX-Origin-Dev/HELIX-TUI",
       "protected": true,
       "dir": "helix-tui"
     },
     {
-      "slug": "HELIX-Origin-Dev/lz-launcher",
+      "slug": "HELIX-Origin-Dev/LZ-Launcher",
       "protected": true,
       "dir": "lz-launcher",
       "ci": { "profile": "tauri" }
     },
     {
-      "slug": "HELIX-Origin-Dev/nh-reader",
+      "slug": "HELIX-Origin-Dev/NH-Reader",
       "protected": true,
       "dir": "nh-reader",
       "ci": { "profile": "tauri" }
     },
     {
-      "slug": "HELIX-Origin-Dev/r34v-player",
+      "slug": "HELIX-Origin-Dev/R34V-Player",
       "protected": true,
       "dir": "r34v-player"
     },
     {
-      "slug": "HELIX-Origin-Dev/taurifier",
+      "slug": "HELIX-Origin-Dev/Taurifier",
       "protected": true,
       "dir": "taurifier"
     },
     {
-      "slug": "HELIX-Origin-Dev/taurifier-catalog",
+      "slug": "HELIX-Origin-Dev/Taurifier-Catalog",
       "protected": true,
       "dir": "taurifier-catalog"
     },
     {
-      "slug": "HELIX-Origin-Dev/taurifier-icons",
+      "slug": "HELIX-Origin-Dev/Taurifier-Icons",
       "protected": true,
       "dir": "taurifier-icons"
     },
     {
-      "slug": "HELIX-Origin-Dev/xplat-lab",
+      "slug": "HELIX-Origin-Dev/XPlat-Lab",
       "protected": true,
       "dir": "xplat-lab"
     }
   ],
   "neverDelete": [
-    "HELIX-Origin-Dev/helix-test-lab",
+    "HELIX-Origin-Dev/HELIX-Forge",
     "HELIX-Origin-Dev/.github",
-    "HELIX-Origin-Dev/taurifier",
-    "HELIX-Origin-Dev/taurifier-*",
+    "HELIX-Origin-Dev/Taurifier",
+    "HELIX-Origin-Dev/Taurifier-*",
     "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io",
-    "HELIX-Origin-Dev/helix-tui"
+    "HELIX-Origin-Dev/HELIX-TUI"
   ]
 }

@@ -1,0 +1,80 @@
+# Linux Sandbox — on-demand manual Linux runner for ad-hoc verification
+# and headless visual snapshots (Xvfb + scrot). Any PNG written to
+# `$SNAPSHOT_DIR` (or via the preloaded `xplat_snap <name>` helper) is
+# uploaded as a workflow artifact at the end of the run.
+# Manual dispatch ONLY: never call from other workflows or PR triggers.
+name: Linux Sandbox
+run-name: "Linux Sandbox · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Shell command to run on the Linux runner"
+        required: true
+        default: "uname -a; cat /etc/os-release | head -3; rustc --version || true"
+      runner:
+        description: "Linux runner"
+        type: choice
+        options:
+          - ubuntu-24.04
+          - ubuntu-22.04
+          - ubuntu-24.04-arm
+        default: ubuntu-24.04
+      visual:
+        description: "Start headless Xvfb (:99) and enable xplat_snap screenshot capture"
+        type: boolean
+        default: false
+      interactive:
+        description: "Open an interactive tmate SSH session after the command"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: Linux Sandbox
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: Prepare headless Xvfb display
+        if: ${{ inputs.visual }}
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb scrot dbus-x11
+          Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "GDK_BACKEND=x11" >> "$GITHUB_ENV"
+          echo "WEBKIT_DISABLE_DMABUF_RENDERER=1" >> "$GITHUB_ENV"
+          echo "WEBKIT_DISABLE_COMPOSITING_MODE=1" >> "$GITHUB_ENV"
+
+      - name: Run command
+        shell: bash
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+        run: |
+          set -x
+          export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+          mkdir -p "$SNAPSHOT_DIR"
+          xplat_snap() {
+            local name="${1:-snapshot}"
+            DISPLAY="${DISPLAY:-:99}" scrot -z "$SNAPSHOT_DIR/${name%.png}.png"
+          }
+          export -f xplat_snap
+          eval "$SANDBOX_COMMAND"
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Interactive session (tmate)
+        if: ${{ inputs.interactive }}
+        uses: tmate-io/tmate-action@v2

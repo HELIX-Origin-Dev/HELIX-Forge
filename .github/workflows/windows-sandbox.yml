@@ -1,0 +1,64 @@
+# Windows Sandbox — on-demand manual Windows runner for ad-hoc
+# verification and desktop visual snapshots (`Xplat-Snap <name>` via
+# System.Drawing.Graphics.CopyFromScreen). Any PNG written under
+# `$env:SNAPSHOT_DIR` is uploaded as a workflow artifact.
+# Manual dispatch ONLY: never call from other workflows or PR triggers.
+name: Windows Sandbox
+run-name: "Windows Sandbox · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "PowerShell command to run on the Windows runner"
+        required: true
+        default: "$PSVersionTable.PSVersion; Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version"
+      runner:
+        description: "Windows runner"
+        type: choice
+        options:
+          - windows-latest
+          - windows-2025
+          - windows-2022
+        default: windows-latest
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: Windows Sandbox
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: Run command
+        shell: pwsh
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+        run: |
+          $env:SNAPSHOT_DIR = Join-Path $env:GITHUB_WORKSPACE "snapshots"
+          New-Item -ItemType Directory -Force -Path $env:SNAPSHOT_DIR | Out-Null
+          function Xplat-Snap {
+            param([string]$Name = "snapshot")
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $out = Join-Path $env:SNAPSHOT_DIR ("{0}.png" -f ($Name -replace '\.png$', ''))
+            $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose()
+            $bmp.Dispose()
+            Write-Host "[xplat] saved $out"
+          }
+          Invoke-Expression $env:SANDBOX_COMMAND
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

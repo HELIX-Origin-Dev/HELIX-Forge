@@ -31,7 +31,13 @@ export function checkTauri(ctx) {
     if (conf) {
       if (conf.bundle?.active !== true) fail('tauri', `${confRel}: bundle.active must be true for release packaging`);
       if (!conf.productName || conf.productName === 'TaurifierApp') fail('tauri', `${confRel}: productName must be the app's real name`);
-      if (!conf.version || conf.version === '0.1.0') fail('tauri', `${confRel}: version must be the app's declared version (match package.json/Cargo.toml)`);
+      let pkgVersion = null;
+      if (exists('package.json')) {
+        try { pkgVersion = JSON.parse(readText('package.json')).version ?? null; } catch { /* ignore */ }
+      }
+      if (!conf.version || (pkgVersion ? conf.version !== pkgVersion : conf.version === '0.1.0')) {
+        fail('tauri', `${confRel}: version must be the app's declared version (match package.json/Cargo.toml)`);
+      }
       if (!conf.identifier || conf.identifier === 'dev.helix.taurifier.placeholder') fail('tauri', `${confRel}: identifier must be the app's stable reverse-domain id`);
     }
   }

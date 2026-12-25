@@ -33,6 +33,7 @@ const STANDARD = {
   'CODE_OF_CONDUCT.md': '# conduct\n',
   '.gitignore': 'node_modules\n',
   '.gitattributes': '* text=auto eol=lf\n*.exe filter=lfs diff=lfs merge=lfs -text\n',
+  'scripts/format-md.mjs': '// locally callable formatter copy\n',
 };
 
 describe('repo audit', () => {
@@ -50,6 +51,31 @@ describe('repo audit', () => {
       'package-lock.json': '{}\n',
       VERSION: '1.2.3\n',
       '.github/workflows/ci.yml': 'name: CI\nrun-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"\non: [push]\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 0, out);
+  });
+
+  it('fails hard-wrapped markdown prose', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
+      'package-lock.json': '{}\n',
+      VERSION: '1.2.3\n',
+      'docs/guide.md': '# Guide\n\nThis paragraph is hard\nwrapped across lines.\n',
+    });
+    const { status, out } = runSuite(root);
+    assert.equal(status, 1, out);
+    assert.ok(out.includes('hard-wrapped prose'), out);
+  });
+
+  it('passes front-matter markdown (YAML block untouched)', () => {
+    const root = makeRepo({
+      ...STANDARD,
+      'package.json': JSON.stringify({ name: 'demo', version: '1.2.3', license: 'MIT' }),
+      'package-lock.json': '{}\n',
+      VERSION: '1.2.3\n',
+      'docs/page.md': '---\ntitle: "Page"\ndescription: "desc"\nslug: "x"\n---\n\n# Page\n\nSingle line prose.\n',
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 0, out);
@@ -352,7 +378,7 @@ describe('repo audit', () => {
       ...STANDARD,
       'package.json': electronPkg,
       'package-lock.json': '{}\n',
-      '.github/workflows/release-scan.yml': scanWorkflow('          WAIT_REPOS: "HELIX-Origin-Dev/lz-launcher"'),
+      '.github/workflows/release-scan.yml': scanWorkflow('          WAIT_REPOS: "HELIX-Origin-Dev/LZ-Launcher"'),
       '.github/workflows/release.yml': releaseWorkflow(),
     });
     const { status, out } = runSuite(root);
@@ -454,7 +480,7 @@ describe('repo audit', () => {
         'run-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"',
         'jobs:',
         '  cross-platform:',
-        '    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main',
+        '    uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/test-matrix.yml@main',
         '    with:',
         '      repository: HELIX-Origin-Dev/demo',
         '      profile: bogus-profile',

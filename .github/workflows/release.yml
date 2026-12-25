@@ -156,7 +156,7 @@ jobs:
         if: always()
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: main
           path: lab-templates
           token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
@@ -205,7 +205,7 @@ jobs:
       actions: read
       issues: write
       pull-requests: write
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/release-autofix.yml@main
+    uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/release-autofix.yml@main
     with:
       repository: ${{ github.repository }}
       tag: ${{ needs.report.outputs.tag }}

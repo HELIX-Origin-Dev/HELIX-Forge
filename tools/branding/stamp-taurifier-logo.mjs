@@ -20,8 +20,14 @@ import { fileURLToPath } from 'node:url';
 import { resizePngSquare, buildIcoBuffer } from './src/engines.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const specPath = path.join(here, 'specs', 'taurifier.json');
+// Optional positional spec path/name (defaults to taurifier.json):
+//   node stamp-taurifier-logo.mjs [spec.json] [--master <path>]
+const specArg = process.argv.find((a) => a.endsWith('.json'));
+const specPath = specArg
+  ? path.resolve(specArg)
+  : path.join(here, 'specs', 'taurifier.json');
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+const slug = spec.name;
 const masterArgIdx = process.argv.indexOf('--master');
 const master = masterArgIdx >= 0
   ? path.resolve(process.argv[masterArgIdx + 1])
@@ -39,7 +45,7 @@ function magick(args) { execFileSync('magick', args, { stdio: 'inherit' }); }
 async function stampInto(file, box) {
   const { w, h } = box;
   const size = Math.round(box.size);
-  const resized = path.join(tmp, `icon-${size}.png`);
+  const resized = path.join(tmp, `${slug}-icon-${size}.png`);
   if (!fs.existsSync(resized)) {
     magick([master, '-resize', `${size}x${size}`, resized]);
   }
@@ -102,22 +108,24 @@ for (const size of [512, 1024]) {
 const logoDir = path.join(kit, 'logo');
 const pngDir = path.join(logoDir, 'png');
 fs.mkdirSync(pngDir, { recursive: true });
-const masterDst = path.join(logoDir, 'taurifier-master.png');
+const masterDst = path.join(logoDir, `${slug}-master.png`);
 fs.copyFileSync(master, masterDst);
 for (const s of [16, 24, 32, 48, 64, 128, 180, 192, 256, 512, 1024]) {
-  await resizePngSquare(masterDst, path.join(pngDir, `taurifier-${s}x${s}.png`), s);
+  await resizePngSquare(masterDst, path.join(pngDir, `${slug}-${s}x${s}.png`), s);
 }
 const ico = buildIcoBuffer([16, 24, 32, 48, 64, 128, 256].map((size) => ({
   size,
-  data: fs.readFileSync(path.join(pngDir, `taurifier-${size}x${size}.png`)),
+  data: fs.readFileSync(path.join(pngDir, `${slug}-${size}x${size}.png`)),
 })));
-for (const name of ['taurifier.ico', 'favicon.ico']) {
+for (const name of [`${slug}.ico`, 'favicon.ico']) {
   fs.writeFileSync(path.join(logoDir, name), ico);
 }
 // Remove pre-rename -dark-suffixed logo files from earlier kits.
-fs.rmSync(path.join(logoDir, 'taurifier-master-dark.png'), { force: true });
-fs.rmSync(path.join(logoDir, 'taurifier-dark.ico'), { force: true });
-fs.rmSync(path.join(logoDir, 'favicon-dark.ico'), { force: true });
+for (const f of fs.readdirSync(logoDir)) {
+  if (f === `${slug}-master-dark.png` || f.endsWith('-dark.ico')) {
+    fs.rmSync(path.join(logoDir, f), { force: true });
+  }
+}
 for (const f of fs.readdirSync(pngDir)) {
   if (f.endsWith('-dark.png')) fs.rmSync(path.join(pngDir, f), { force: true });
 }
@@ -152,4 +160,18 @@ for (const dir of ['banners', 'social']) {
   }
 }
 console.log('legacy .png.stamped.png strays removed');
+
+// Mirror the stamped kit + drop-in social preview back into out/<repo>/
+// so the preserved recovery copy in helix-test-lab matches the repo.
+const stageGithub = path.join(here, 'out', path.basename(repoRoot), '.github');
+const stageKit = path.join(stageGithub, 'branding');
+fs.mkdirSync(stageGithub, { recursive: true });
+fs.rmSync(stageKit, { recursive: true, force: true });
+fs.cpSync(kit, stageKit, { recursive: true });
+fs.copyFileSync(
+  path.join(repoRoot, '.github', 'social-preview.png'),
+  path.join(stageGithub, 'social-preview.png'),
+);
+console.log(`staged recovery copy synced -> ${stageGithub}`);
+
 console.log('DONE');

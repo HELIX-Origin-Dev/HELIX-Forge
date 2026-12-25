@@ -47,15 +47,12 @@ When a genuine release failure opens a `[release] ...` issue, the lab's reusable
 
 ## In CI
 
-Every project repo carries a thin `ci.yml` that calls the lab's
-reusable `test-matrix.yml` with its profile and one headless smoke
-command. All test logic lives in the lab; the caller only names the
-repo, profile, and smoke.
+Every project repo carries a thin `ci.yml` that calls the lab's reusable `test-matrix.yml` with its profile and one headless smoke command. All test logic lives in the lab; the caller only names the repo, profile, and smoke.
 
 ```yaml
 jobs:
   cross-platform:
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
+    uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/test-matrix.yml@main
     with:
       repository: ${{ github.repository }}
       ref: ${{ github.sha }}
@@ -65,11 +62,7 @@ jobs:
 
 ## Reading a Failure
 
-The gate reports per-leg results: **suite** (the project's own tests),
-**smoke** (headless launcher check), and **global** (org standards —
-root files, workflow shape, BOM/CRLF hygiene, hub.json coherence). A
-global-only failure usually means standards drift (missing root file,
-CRLF in YAML, non-ASCII script without BOM), not a product bug.
+The gate reports per-leg results: **suite** (the project's own tests), **smoke** (headless launcher check), and **global** (org standards — root files, workflow shape, BOM/CRLF hygiene, hub.json coherence). A global-only failure usually means standards drift (missing root file, CRLF in YAML, non-ASCII script without BOM), not a product bug.
 
 ## The Standing Rule
 

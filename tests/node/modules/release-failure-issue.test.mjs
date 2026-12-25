@@ -69,7 +69,7 @@ describe('render-release-failure-issue', () => {
     const out = renderFailureIssue({
       templateText,
       tag: 'v0.7.0',
-      runUrl: 'https://github.com/HELIX-Origin-Dev/nh-reader/actions/runs/42',
+      runUrl: 'https://github.com/HELIX-Origin-Dev/NH-Reader/actions/runs/42',
       failedJobs,
       mode: 'packaging',
       getJobLog: () => '2026-12-18T12:00:00Z ##[error]makensis failed with exit code 1',
@@ -111,7 +111,7 @@ describe('render-release-failure-issue', () => {
         [
           SCRIPT,
           '--repo',
-          'HELIX-Origin-Dev/nh-reader',
+          'HELIX-Origin-Dev/NH-Reader',
           '--run-id',
           '99',
           '--tag',

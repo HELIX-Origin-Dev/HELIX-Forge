@@ -289,7 +289,7 @@ jobs:
         if: always()
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: main
           path: lab-templates
           token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
@@ -418,21 +418,3 @@ jobs:
             echo "::warning::tracking issue creation failed"
           fi
 
-  autofix:
-    name: Attempt safe release fix PR
-    needs: [report]
-    if: always() && needs.report.outputs.issue_number != ''
-    permissions:
-      contents: write
-      actions: read
-      issues: write
-      pull-requests: write
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/release-autofix.yml@main
-    with:
-      repository: ${{ github.repository }}
-      tag: ${{ needs.report.outputs.tag }}
-      run_id: ${{ github.run_id }}
-      issue_number: ${{ needs.report.outputs.issue_number }}
-      scope: all
-      max_attempts: 3
-    secrets: inherit

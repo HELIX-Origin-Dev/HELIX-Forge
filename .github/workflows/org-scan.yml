@@ -11,7 +11,7 @@ run-name: "Org Scan · ${{ github.event_name }} · ${{ github.ref_name }}"
 #       permissions:
 #         contents: read
 #         issues: write
-#       uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/org-scan.yml@main
+#       uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/org-scan.yml@main
 #       with:
 #         repo_dir: <this repo's directory name under the org root>
 #       secrets: inherit   # PAT_TOKEN for cross-repo issue writes

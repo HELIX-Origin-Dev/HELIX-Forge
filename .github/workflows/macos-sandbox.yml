@@ -1,0 +1,63 @@
+# macOS Sandbox — on-demand manual macOS runner for ad-hoc verification
+# and visual snapshots via native `screencapture -x`. Any PNG written to
+# `$SNAPSHOT_DIR` (or via `xplat_snap <name>`) is uploaded as an artifact.
+# Manual dispatch ONLY: never call from other workflows or PR triggers.
+name: macOS Sandbox
+run-name: "macOS Sandbox · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Shell command to run on the macOS runner"
+        required: true
+        default: "uname -a; sw_vers; rustc --version || true"
+      runner:
+        description: "macOS runner"
+        type: choice
+        options:
+          - macos-15
+          - macos-14
+          - macos-26
+        default: macos-15
+      interactive:
+        description: "Open an interactive tmate SSH session after the command"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: macOS Sandbox
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: Run command
+        shell: bash
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+        run: |
+          set -x
+          export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+          mkdir -p "$SNAPSHOT_DIR"
+          xplat_snap() {
+            local name="${1:-snapshot}"
+            screencapture -x "$SNAPSHOT_DIR/${name%.png}.png"
+          }
+          export -f xplat_snap
+          eval "$SANDBOX_COMMAND"
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Interactive session (tmate)
+        if: ${{ inputs.interactive }}
+        uses: tmate-io/tmate-action@v2

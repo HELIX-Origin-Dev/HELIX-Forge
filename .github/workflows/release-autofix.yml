@@ -96,7 +96,7 @@ jobs:
       - name: Checkout lab (autofix runner & templates)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: main
           path: lab
           persist-credentials: false

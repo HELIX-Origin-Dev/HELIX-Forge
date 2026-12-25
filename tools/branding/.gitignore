@@ -1,2 +1,39 @@
+# ════════════════════════════════════════════════════════════════════════════
+#  Git ignore rules
+#
+#  Grouped by purpose. Secret values live outside every repo (the org
+#  folder's .env); only .env.example naming them is tracked.
+# ════════════════════════════════════════════════════════════════════════════
+
+# ── Dependencies ──────────────────────────────────────────────────────────
 node_modules/
-out/
+
+# ── Build output ──────────────────────────────────────────────────────────
+# out/ itself is TRACKED (staged kits are the recovery copies);
+# only stamp-driver scratch is ignored.
+out/stamp-tmp/
+
+# ── Secrets & credentials ─────────────────────────────────────────────────
+# Never commit certificates, keys or environment files.
+cert/
+certs/
+*.pem
+*.key
+*.keystore
+*.pfx
+*.p12
+.env
+*.env
+.env.*
+!.env.example
+
+# ── Logs ──────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Editors & tooling ─────────────────────────────────────────────────────
+.vscode/
+.idea/
+.opencode/
+*.swp
+*.swo

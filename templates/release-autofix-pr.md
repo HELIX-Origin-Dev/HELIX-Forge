@@ -22,15 +22,14 @@
 ## 🗺️ Failure point & recovery path
 
 ```mermaid
-flowchart TD
-    F["📍 Failure point: issue #{{ISSUE_NUMBER}}<br/>failed packaging legs in {{TAG}} · release left intact"]
-    F --> A["Autofix attempt {{ATTEMPT}} / {{MAX_ATTEMPTS}}<br/>evidence-gated fix from the failed job logs<br/>(pre-flight: budget · cooldown · kill-switch)"]
-    A --> G{"Guard + local verification<br/>all green?"}
-    G -->|"No / no safe fix"| R["Auto-reject & revert<br/>comment on #{{ISSUE_NUMBER}} · manual fix required"]
-    G -->|"Yes"| P["Draft PR opened<br/>(auto-merge OFF)"]
-    P --> M{"Maintainer approves<br/>+ required CI green?"}
-    M -->|"Yes"| X["Merge manually → release-scan backfills<br/>only the missing legs for {{TAG}}"]
-    M -->|"No"| R
+flowchart LR
+    F["📍 Failure point: issue #{{ISSUE_NUMBER}}<br/>failed legs in {{TAG}} · release intact"]
+    F --> A["Autofix attempt {{ATTEMPT}} / {{MAX_ATTEMPTS}}<br/>evidence-gated fix from failed logs"]
+    A --> G{"Guard + verification<br/>all green?"}
+    G -->|"No"| R["Auto-reject & revert<br/>comment on issue · manual fix"]
+    G -->|"Yes"| P["Draft PR<br/>auto-merge OFF"]
+    P -->|"Approved + CI green"| X["Merge manually → scan backfills<br/>missing legs for {{TAG}}"]
+    P -->|"Rejected"| R
 ```
 
 ## 🔧 Root cause & changes applied

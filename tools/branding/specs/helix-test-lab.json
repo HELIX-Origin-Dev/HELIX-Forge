@@ -49,8 +49,8 @@
     }
   ],
   "strip": "Open Source  \u2022  3-OS Matrix  \u2022  Local VM Gate  \u2022  Org Secrets",
-  "domain": "github.com/HELIX-Origin-Dev/helix-test-lab",
-  "footer": "HELIX Origin   |   github.com/HELIX-Origin-Dev/helix-test-lab",
+  "domain": "github.com/HELIX-Origin-Dev/HELIX-Forge",
+  "footer": "HELIX Origin   |   github.com/HELIX-Origin-Dev/HELIX-Forge",
   "glyphBox": {
     "x": 38,
     "y": 48,

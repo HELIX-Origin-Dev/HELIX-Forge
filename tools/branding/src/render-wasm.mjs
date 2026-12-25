@@ -16,6 +16,7 @@ import { fetchGoogleFont } from './fonts.mjs';
 
 let runtime = null;
 let fontBytes = null;
+let fontBytesBold = null;
 
 /** Conventional per-OS font directories (platform conventions, not machine paths). */
 function fontDirs() {
@@ -35,8 +36,19 @@ function fontDirs() {
   ].filter(Boolean);
 }
 
-function findFontFile() {
-  const preferred = ['segoeui', 'dejavu sans', 'liberation sans', 'arial', 'helvetica', 'noto sans'];
+function findFontFiles() {
+  // Exact normalized stems (lowercase, spaces/hyphens/underscores stripped) so
+  // Linux filenames like NotoSans-Regular.ttf / DejaVuSans.ttf match cleanly
+  // without colliding with non-Latin Noto scripts, Mono, Condensed, or Italic.
+  const pairs = [
+    [['segoeui'], ['segoeuib', 'segoeuibold']],
+    [['notosansregular', 'notosans'], ['notosansbold']],
+    [['liberationsansregular', 'liberationsans'], ['liberationsansbold']],
+    [['dejavusans', 'dejavusansregular'], ['dejavusansbold']],
+    [['arial', 'arialregular'], ['arialbd', 'arialbold']],
+    [['helvetica', 'helveticaregular'], ['helveticabold']],
+  ];
+  const byStem = new Map();
   const found = [];
   const walk = (dir, depth) => {
     if (depth > 4) return;
@@ -45,15 +57,23 @@ function findFontFile() {
     for (const e of entries) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p, depth + 1);
-      else if (/\.(ttf|otf)$/i.test(e.name)) found.push(p);
+      else if (/\.(ttf|otf)$/i.test(e.name)) {
+        found.push(p);
+        const stem = path.basename(e.name, path.extname(e.name)).toLowerCase().replace(/[\s_-]+/g, '');
+        if (!byStem.has(stem)) byStem.set(stem, p);
+      }
     }
   };
   for (const d of fontDirs()) walk(d, 0);
-  return (
-    preferred.map((name) => found.find((f) => path.basename(f).toLowerCase().includes(name))).find(Boolean) ??
-    found[0] ??
-    null
-  );
+  for (const [regStems, boldStems] of pairs) {
+    const regular = regStems.map((s) => byStem.get(s)).find(Boolean);
+    if (regular) {
+      const bold = boldStems.map((s) => byStem.get(s)).find(Boolean) ?? regular;
+      return { regular, bold };
+    }
+  }
+  const fallback = found[0] ?? null;
+  return { regular: fallback, bold: fallback };
 }
 
 async function init() {
@@ -73,11 +93,14 @@ async function init() {
   // With no system font available, fetch one from Google Fonts in-memory
   // (no files stored) and register it under the same family name.
   try {
-    const fontFile = findFontFile();
-    fontBytes = fontFile ? fs.readFileSync(fontFile) : await fetchGoogleFont('Inter', 400);
+    const fonts = findFontFiles();
+    fontBytes = fonts.regular ? fs.readFileSync(fonts.regular) : await fetchGoogleFont('Inter', 400);
+    fontBytesBold = fonts.bold ? fs.readFileSync(fonts.bold) : await fetchGoogleFont('Inter', 700).catch(() => fontBytes);
     magick.Magick.addFont('Segoe UI', fontBytes);
+    magick.Magick.addFont('Segoe UI Bold', fontBytesBold ?? fontBytes);
   } catch {
     fontBytes = null;
+    fontBytesBold = null;
     // No font available — text ops will throw and the engine selector will
     // fall through to the next tier.
   }
@@ -270,23 +293,31 @@ function applyOp(D, op, magick) {
     case 'text': {
       const lines = op.lines ?? [op.content];
       const lh = op.lineHeight ?? op.size * 1.3;
-      D.font(op.fontFamily ?? 'Segoe UI').fontPointSize(op.size).fillColor(col(op.color));
+      const family = op.fontFamily ?? 'Segoe UI';
+      const fontName = op.weight === 'bold' ? `${family} Bold` : family;
+      const baseColor = op.color ?? op.parts?.[0]?.color ?? '#000000';
+      D.font(fontName).fontPointSize(op.size).fillColor(col(baseColor));
+      const measure = (text) => {
+        try {
+          const w = D.fontTypeMetrics(text)?.textWidth;
+          if (Number.isFinite(w) && w > 0) return w;
+        } catch { /* fall back to estimate */ }
+        return text.length * op.size * 0.52;
+      };
       if (op.parts) {
-        // Single-line multi-tone segments (align: 'start'): advance by the
-        // same per-char estimate used for centered alignment below.
         let px = op.x;
         for (const part of op.parts) {
           D.fillColor(col(part.color)).text(px, op.y, part.text);
-          px += part.text.length * op.size * 0.52;
+          px += measure(part.text);
         }
-        D.fillColor(col(op.color));
+        D.fillColor(col(baseColor));
         return;
       }
       lines.forEach((line, i) => {
         let x = op.x;
         if (op.align === 'middle' || op.align === 'end') {
-          const est = line.length * op.size * 0.52;
-          x = op.align === 'middle' ? op.x - est / 2 : op.x - est;
+          const w = measure(line);
+          x = op.align === 'middle' ? op.x - w / 2 : op.x - w;
         }
         D.text(x, op.y + i * lh, line);
       });
@@ -308,6 +339,7 @@ export async function sceneToPng(scene) {
     for (const fam of families) {
       if (fam !== 'Segoe UI') {
         try { magick.Magick.addFont(fam, fontBytes); } catch { /* best effort */ }
+        try { magick.Magick.addFont(`${fam} Bold`, fontBytesBold ?? fontBytes); } catch { /* best effort */ }
       }
     }
   }

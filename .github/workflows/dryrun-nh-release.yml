@@ -1,6 +1,6 @@
-# Dry-run copy of the per-repo workflow in HELIX-Origin-Dev/nh-reader (source of truth stays there).
+# Dry-run copy of the per-repo workflow in HELIX-Origin-Dev/NH-Reader (source of truth stays there).
 # Manual trigger only. Builds, staging and verification run for real against
-# HELIX-Origin-Dev/nh-reader; every mutating gh call (release create/upload/edit, issue
+# HELIX-Origin-Dev/NH-Reader; every mutating gh call (release create/upload/edit, issue
 # create) is stubbed by the in-step gh() shim when DRYRUN=true, so testing here
 # can never create releases, attach assets, edit notes, or open issues.
 # Release workflow (Tauri v2) — publish first, then package in-workflow.
@@ -46,7 +46,7 @@ concurrency:
 
 env:
   DRYRUN: "true"
-  TARGET_REPO: HELIX-Origin-Dev/nh-reader
+  TARGET_REPO: HELIX-Origin-Dev/NH-Reader
 
 jobs:
   publish:
@@ -455,15 +455,10 @@ jobs:
             linux) BT=deb,appimage,rpm ;;
             *) BT=dmg ;;
           esac
-          cat > make-build-config.mjs <<'EOF'
-          import fs from 'node:fs';
-          const c = { platform: process.env.PLATFORM, arch: process.env.ARCH, bundleTargets: process.env.BUNDLES };
-          if (fs.existsSync('windows-signing.conf.json')) c.tauri = JSON.parse(fs.readFileSync('windows-signing.conf.json', 'utf8'));
-          fs.writeFileSync('build.config.json', JSON.stringify(c));
-          EOF
-          PLATFORM="$PLATFORM" ARCH="$LABEL" BUNDLES="$BT" node make-build-config.mjs
+          SIGN_CFG=""
+          if [ -f windows-signing.conf.json ]; then SIGN_CFG="--config windows-signing.conf.json"; fi
+          NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs -p "$PLATFORM" -a "$LABEL" --bundle-targets "$BT" $SIGN_CFG
           if [ "$PLATFORM" = "windows" ]; then
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/nsis" -maxdepth 1 -type f -name "*$(cat VERSION)*-setup.exe" | head -n 1)" "release-assets/nh-reader-windows-$LABEL-setup.exe"
@@ -474,14 +469,12 @@ jobs:
               done
             fi
           elif [ "$PLATFORM" = "linux" ]; then
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/deb" -maxdepth 1 -type f -name "*$(cat VERSION)*.deb" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.deb"
             cp "$(find "$BUNDLE/appimage" -maxdepth 1 -type f -name "*$(cat VERSION)*.AppImage" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.AppImage"
             cp "$(find "$BUNDLE/rpm" -maxdepth 1 -type f -name "*$(cat VERSION)*.rpm" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.rpm"
           else
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name "*$(cat VERSION)*.dmg" | head -n 1)" "release-assets/nh-reader-macos-$LABEL.dmg"
@@ -619,15 +612,10 @@ jobs:
             linux) BT=deb,appimage,rpm ;;
             *) BT=dmg ;;
           esac
-          cat > make-build-config.mjs <<'EOF'
-          import fs from 'node:fs';
-          const c = { platform: process.env.PLATFORM, arch: process.env.ARCH, bundleTargets: process.env.BUNDLES };
-          if (fs.existsSync('windows-signing.conf.json')) c.tauri = JSON.parse(fs.readFileSync('windows-signing.conf.json', 'utf8'));
-          fs.writeFileSync('build.config.json', JSON.stringify(c));
-          EOF
-          PLATFORM="$PLATFORM" ARCH="$LABEL" BUNDLES="$BT" node make-build-config.mjs
+          SIGN_CFG=""
+          if [ -f windows-signing.conf.json ]; then SIGN_CFG="--config windows-signing.conf.json"; fi
+          NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs -p "$PLATFORM" -a "$LABEL" --bundle-targets "$BT" $SIGN_CFG
           if [ "$PLATFORM" = "windows" ]; then
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/nsis" -maxdepth 1 -type f -name "*$(cat VERSION)*-setup.exe" | head -n 1)" "release-assets/nh-reader-windows-$LABEL-setup.exe"
@@ -638,14 +626,12 @@ jobs:
               done
             fi
           elif [ "$PLATFORM" = "linux" ]; then
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/deb" -maxdepth 1 -type f -name "*$(cat VERSION)*.deb" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.deb"
             cp "$(find "$BUNDLE/appimage" -maxdepth 1 -type f -name "*$(cat VERSION)*.AppImage" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.AppImage"
             cp "$(find "$BUNDLE/rpm" -maxdepth 1 -type f -name "*$(cat VERSION)*.rpm" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.rpm"
           else
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name "*$(cat VERSION)*.dmg" | head -n 1)" "release-assets/nh-reader-macos-$LABEL.dmg"
@@ -745,15 +731,10 @@ jobs:
             linux) BT=deb,appimage,rpm ;;
             *) BT=dmg ;;
           esac
-          cat > make-build-config.mjs <<'EOF'
-          import fs from 'node:fs';
-          const c = { platform: process.env.PLATFORM, arch: process.env.ARCH, bundleTargets: process.env.BUNDLES };
-          if (fs.existsSync('windows-signing.conf.json')) c.tauri = JSON.parse(fs.readFileSync('windows-signing.conf.json', 'utf8'));
-          fs.writeFileSync('build.config.json', JSON.stringify(c));
-          EOF
-          PLATFORM="$PLATFORM" ARCH="$LABEL" BUNDLES="$BT" node make-build-config.mjs
+          SIGN_CFG=""
+          if [ -f windows-signing.conf.json ]; then SIGN_CFG="--config windows-signing.conf.json"; fi
+          NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs -p "$PLATFORM" -a "$LABEL" --bundle-targets "$BT" $SIGN_CFG
           if [ "$PLATFORM" = "windows" ]; then
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/nsis" -maxdepth 1 -type f -name "*$(cat VERSION)*-setup.exe" | head -n 1)" "release-assets/nh-reader-windows-$LABEL-setup.exe"
@@ -764,14 +745,12 @@ jobs:
               done
             fi
           elif [ "$PLATFORM" = "linux" ]; then
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/deb" -maxdepth 1 -type f -name "*$(cat VERSION)*.deb" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.deb"
             cp "$(find "$BUNDLE/appimage" -maxdepth 1 -type f -name "*$(cat VERSION)*.AppImage" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.AppImage"
             cp "$(find "$BUNDLE/rpm" -maxdepth 1 -type f -name "*$(cat VERSION)*.rpm" | head -n 1)" "release-assets/nh-reader-linux-$LABEL.rpm"
           else
-            NH_BUILD_OUT="$RUNNER_TEMP/nh-out" node scripts/build-app.mjs --config build.config.json
             BUNDLE=$(find "$RUNNER_TEMP/nh-out" -type d -name bundle | head -n 1)
             find "$RUNNER_TEMP/nh-out" -type f | sort
             cp "$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name "*$(cat VERSION)*.dmg" | head -n 1)" "release-assets/nh-reader-macos-$LABEL.dmg"
@@ -1866,7 +1845,7 @@ jobs:
         if: always()
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: main
           path: lab-templates
           token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}

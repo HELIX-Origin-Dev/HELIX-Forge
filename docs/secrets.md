@@ -1,8 +1,6 @@
 # Secrets
 
-Secrets are **org-wide** — GitHub org secrets with visibility *all repositories*
-— never per-repo. Values live in exactly one place on disk and never inside
-any repository.
+Secrets are **org-wide** — GitHub org secrets with visibility *all repositories* — never per-repo. Values live in exactly one place on disk and never inside any repository.
 
 ## Where things live
 
@@ -13,11 +11,7 @@ any repository.
 | Key/certificate material | `D:\Projects\HELIX-Origin-Dev\certificates\certs\` | **never** |
 | Sync tool | `helix-test-lab/scripts/sync-org-secrets.mjs` | yes |
 
-The `.env` uses **path indirection** for file-backed material: keys like
-`WINDOWS_CODESIGN_PFX_BASE64_PATH` hold a path, and the sync tool resolves
-the file contents into the corresponding GitHub secret. This is exactly the
-mapping of the legacy `upload-helix-origin-secrets.ps1`, kept identical on
-purpose.
+The `.env` uses **path indirection** for file-backed material: keys like `WINDOWS_CODESIGN_PFX_BASE64_PATH` hold a path, and the sync tool resolves the file contents into the corresponding GitHub secret. This is exactly the mapping of the legacy `upload-helix-origin-secrets.ps1`, kept identical on purpose.
 
 ## The mapping
 
@@ -43,23 +37,12 @@ Safety properties — deliberate, and covered by the security policy:
 
 - Values pass to `gh` via **stdin**, never on the command line.
 - Nothing is printed — not values, not lengths of values.
-- **No deletions**: a missing or empty source is *skipped*, leaving whatever
-  GitHub already has untouched. "Update as needed" is the whole model.
+- **No deletions**: a missing or empty source is *skipped*, leaving whatever GitHub already has untouched. "Update as needed" is the whole model.
 - Secret values are set with `--visibility all`, matching the org convention.
 
 ## App credentials are local-only — never org secrets
 
-Org secrets above are *infrastructure* credentials (checkout PAT,
-code-signing certs, DNS). **Application account credentials are a
-different category and never enter GitHub at all**: e.g. nh-reader's
-`NH_API_KEY` / `NH_TEST_PIN` live only in the org folder's local
-`.env` on the dev machine. Lanes that need live account access (the
-CDP authenticated/pin suites) therefore run **only from the user's
-own clone** on the dev host. Hosted runners run the credential-free
-gate (unit/build/package); they are never given app credentials via
-secrets, dispatch inputs, or uploaded env files. (A self-hosted
-runner on the dev machine could read the local env by path — possible
-future option, deliberately not the default.)
+Org secrets above are *infrastructure* credentials (checkout PAT, code-signing certs, DNS). **Application account credentials are a different category and never enter GitHub at all**: e.g. nh-reader's `NH_API_KEY` / `NH_TEST_PIN` live only in the org folder's local `.env` on the dev machine. Lanes that need live account access (the CDP authenticated/pin suites) therefore run **only from the user's own clone** on the dev host. Hosted runners run the credential-free gate (unit/build/package); they are never given app credentials via secrets, dispatch inputs, or uploaded env files. (A self-hosted runner on the dev machine could read the local env by path — possible future option, deliberately not the default.)
 
 ## Workflows consuming them
 
@@ -69,5 +52,4 @@ Use the org's privileged-token pattern:
 token: ${{ secrets.PAT_TOKEN || github.token }}
 ```
 
-With `secrets: inherit` on the reusable-workflow call, org secrets are
-available to the lab's jobs without ever being copied into app repos.
+With `secrets: inherit` on the reusable-workflow call, org secrets are available to the lab's jobs without ever being copied into app repos.

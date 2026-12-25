@@ -1,0 +1,64 @@
+{
+  "name": "helix-forge",
+  "abbreviation": "HF",
+  "brandingDir": "../../../helix-test-lab/.github/branding",
+  "profile": {
+    "name": "helix-origin"
+  },
+  "bannerTitle": "HELIX Forge",
+  "titleLines": [
+    "HELIX Forge"
+  ],
+  "tagline": "Tests, Scans & Shared Org Services",
+  "socialLines": [
+    "Where every HELIX test runs \u2014",
+    "shared sweeps, branding, release",
+    "templates and on-demand sandboxes."
+  ],
+  "platforms": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "panelTitle": "TESTED EVERYWHERE, ALWAYS",
+  "features": [
+    {
+      "title": "Test Gate",
+      "sub": "Reusable 3-OS matrix"
+    },
+    {
+      "title": "VM Guests",
+      "sub": "Deep Linux verification"
+    },
+    {
+      "title": "Sandboxes",
+      "sub": "On-demand Mac & Linux"
+    },
+    {
+      "title": "Org Scan",
+      "sub": "Whole-org health sweep"
+    },
+    {
+      "title": "Branding",
+      "sub": "One toolkit, every kit"
+    },
+    {
+      "title": "Cleanup",
+      "sub": "Superseded runs swept"
+    }
+  ],
+  "strip": "Open Source  \u2022  Test Gate  \u2022  VM Guests  \u2022  Org Services",
+  "domain": "github.com/HELIX-Origin-Dev/HELIX-Forge",
+  "footer": "HELIX Origin   |   github.com/HELIX-Origin-Dev/HELIX-Forge",
+  "glyphBox": {
+    "x": 34,
+    "y": 34,
+    "w": 60,
+    "h": 60
+  },
+  "logoOps": {
+    "dark": [],
+    "light": []
+  },
+  "logoImage": "../../../../../holiday-icons/helix-forge-icon-master.png"
+}

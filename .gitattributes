@@ -66,3 +66,9 @@
 *.ttf filter=lfs diff=lfs merge=lfs -text
 *.otf filter=lfs diff=lfs merge=lfs -text
 *.eot filter=lfs diff=lfs merge=lfs -text
+# Branding kit staging/output (tools/branding/out/**, tracked recovery copies):
+tools/branding/out/**/*.png filter=lfs diff=lfs merge=lfs -text
+tools/branding/out/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+tools/branding/out/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
+tools/branding/out/**/*.ico filter=lfs diff=lfs merge=lfs -text
+tools/branding/out/**/*.webp filter=lfs diff=lfs merge=lfs -text

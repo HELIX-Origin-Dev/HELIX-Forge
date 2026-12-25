@@ -1,0 +1,68 @@
+# Android Emulator Sandbox — on-demand manual KVM-accelerated Linux
+# runner booting a headless Android AVD (`-no-window -gpu swiftshader_indirect`)
+# and capturing visual snapshots via `adb exec-out screencap -p` (`xplat_snap <name>`).
+# Manual dispatch ONLY: never call from other workflows or PR triggers.
+name: Android Sandbox
+run-name: "Android Sandbox · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Shell command to run against the headless Android emulator"
+        required: true
+        default: "adb devices; adb shell getprop ro.build.version.release; xplat_snap android-home"
+      api_level:
+        description: "Android API level"
+        type: choice
+        options:
+          - "35"
+          - "34"
+          - "33"
+        default: "35"
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: Android Sandbox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Enable KVM group permissions
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run command in headless Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -x
+            export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+            mkdir -p "$SNAPSHOT_DIR"
+            xplat_snap() {
+              local name="${1:-snapshot}"
+              adb exec-out screencap -p > "$SNAPSHOT_DIR/${name%.png}.png"
+            }
+            export -f xplat_snap
+            eval "$SANDBOX_COMMAND"
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

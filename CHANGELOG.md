@@ -2,9 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-The version source is the repository-root `VERSION` file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version source is the repository-root `VERSION` file.
 
 ## [0.6.0] - 2026-12-22
 
@@ -82,19 +80,10 @@ The version source is the repository-root `VERSION` file.
 - **Windows installer signing in the gate** — when the org `WINDOWS_CERTIFICATE*` secrets are present and the profile is `electron-package`, `test-matrix.yml` prepares the thumbprint-verified PFX (`HELIX_CODESIGN_PFX`) so the CI-built installer is signed with the same cert as releases.
 - **Electron binary caching** — `.electron-cache` via `electron_config_cache` (the env var `electron/install.js` reads), keyed by the target lockfile.
 - **Lab CI integration legs** — gate-relevant pushes now also run the `electron` profile against nh-reader + r34v-player and `powershell` against windows-utility-manager (at the change's lab ref), since most gate features are only exercised by consumer repos; an `electron-package` packaging smoke against nh-reader is available via manual dispatch (`run_package_smoke`). Triggers are path-scoped to gate-relevant files (portal/docs-only pushes deploy via Pages instead).
-- `test-matrix.yml` — the cross-platform test gate as one reusable workflow
-  (`workflow_call`) plus ad-hoc runs (`workflow_dispatch`) against any HELIX
-  repository and ref: the same gate command (typecheck · suite · build) on
-  `windows-latest`, `ubuntu-latest` and `macos-latest`.
-- `scripts/sync-org-secrets.mjs` — syncs the org folder's `.env` into GitHub
-  **org** secrets, with the file-backed mapping of the legacy
-  `upload-helix-origin-secrets` scripts (key files under
-  `certificates/certs/`), values via stdin, nothing printed, no deletions.
-- `.env.example` — the org-wide secret names, documented; real values stay
-  outside every repository.
-- `docs/` — usage documentation (getting started, workflow anatomy, secrets
-  model, the local gate). This repository deliberately ships **no portal
-  site**; the docs folder is the documentation surface.
+- `test-matrix.yml` — the cross-platform test gate as one reusable workflow (`workflow_call`) plus ad-hoc runs (`workflow_dispatch`) against any HELIX repository and ref: the same gate command (typecheck · suite · build) on `windows-latest`, `ubuntu-latest` and `macos-latest`.
+- `scripts/sync-org-secrets.mjs` — syncs the org folder's `.env` into GitHub **org** secrets, with the file-backed mapping of the legacy `upload-helix-origin-secrets` scripts (key files under `certificates/certs/`), values via stdin, nothing printed, no deletions.
+- `.env.example` — the org-wide secret names, documented; real values stay outside every repository.
+- `docs/` — usage documentation (getting started, workflow anatomy, secrets model, the local gate). This repository deliberately ships **no portal site**; the docs folder is the documentation surface.
 
 ### Fixed
 

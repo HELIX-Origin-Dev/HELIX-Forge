@@ -31,6 +31,8 @@ describe('modular test framework structure', () => {
       'tests/shared/modules/secrets.mjs',
       'tests/shared/modules/scripts.mjs',
       'tests/shared/modules/hub.mjs',
+      'tests/shared/modules/markdown.mjs',
+      'scripts/format-md.mjs',
       'tests/electron/modules/audit.mjs',
       'tests/electron/modules/installer.mjs',
       'tests/powershell/modules/audit.mjs',

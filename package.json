@@ -14,7 +14,8 @@
     "test:powershell": "node tests/powershell/test.mjs",
     "gate": "node tests/shared/core/gate.mjs",
     "audit": "node tests/shared/core/audit.mjs",
-    "bench": "node tests/shared/modules/bench.mjs"
+    "bench": "node tests/shared/modules/bench.mjs",
+    "format:md": "node scripts/format-md.mjs"
   },
   "license": "MIT",
   "devDependencies": {

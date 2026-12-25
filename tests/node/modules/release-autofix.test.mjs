@@ -69,7 +69,7 @@ describe('release-autofix', () => {
         templateText: fs.readFileSync(PR_TEMPLATE, 'utf8'),
         tag: 'v0.7.0',
         issueNumber: 42,
-        runUrl: 'https://github.com/HELIX-Origin-Dev/nh-reader/actions/runs/100',
+        runUrl: 'https://github.com/HELIX-Origin-Dev/NH-Reader/actions/runs/100',
         attempt: 1,
         maxAttempts: 3,
         branch: 'autofix/release-v0.7.0',
@@ -310,7 +310,7 @@ describe('release-autofix', () => {
     assert.equal(evaluatePreFlightGates({ envDisabled: true }).allowed, false);
     // Single active PR
     assert.equal(
-      evaluatePreFlightGates({ hasOpenAutofixPr: true, openPrUrl: 'https://github.com/HELIX-Origin-Dev/nh-reader/pull/9' }).allowed,
+      evaluatePreFlightGates({ hasOpenAutofixPr: true, openPrUrl: 'https://github.com/HELIX-Origin-Dev/NH-Reader/pull/9' }).allowed,
       false
     );
     // Cooldown gate
@@ -324,10 +324,10 @@ describe('release-autofix', () => {
 
     // Input allowlist validation
     assert.throws(() => validateInputs({ repo: 'evil-org/nh-reader', tag: 'v0.1.0', issueNumber: '1', runId: '2', scope: 'packaging' }));
-    assert.throws(() => validateInputs({ repo: 'HELIX-Origin-Dev/nh-reader', tag: 'bad-tag', issueNumber: '1', runId: '2', scope: 'packaging' }));
-    assert.throws(() => validateInputs({ repo: 'HELIX-Origin-Dev/nh-reader', tag: 'v0.1.0', issueNumber: 'abc', runId: '2', scope: 'packaging' }));
+    assert.throws(() => validateInputs({ repo: 'HELIX-Origin-Dev/NH-Reader', tag: 'bad-tag', issueNumber: '1', runId: '2', scope: 'packaging' }));
+    assert.throws(() => validateInputs({ repo: 'HELIX-Origin-Dev/NH-Reader', tag: 'v0.1.0', issueNumber: 'abc', runId: '2', scope: 'packaging' }));
     assert.equal(
-      validateInputs({ repo: 'HELIX-Origin-Dev/nh-reader', tag: 'v0.1.0', issueNumber: '12', runId: '99', scope: 'all' }).scope,
+      validateInputs({ repo: 'HELIX-Origin-Dev/NH-Reader', tag: 'v0.1.0', issueNumber: '12', runId: '99', scope: 'all' }).scope,
       'all'
     );
 

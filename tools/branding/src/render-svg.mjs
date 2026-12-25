@@ -116,7 +116,7 @@ function opSvg(op, defs, w, h) {
         .map((line, i) => (i === 0 ? esc(line) : `<tspan x="${num(op.x)}" dy="${num(lh)}">${esc(line)}</tspan>`))
         .join('');
       const ls = op.letterSpacing ? ` letter-spacing="${num(op.letterSpacing)}"` : '';
-      return `<text x="${num(op.x)}" y="${num(op.y)}" font-family="${esc(op.fontFamily ?? 'Segoe UI')}, sans-serif" font-size="${num(op.size)}" font-weight="${op.weight === 'bold' ? 700 : 400}" fill="${esc(op.color)}" text-anchor="${ALIGN[op.align] ?? 'start'}"${ls}>${body}</text>`;
+      return `<text x="${num(op.x)}" y="${num(op.y)}" font-family="${esc(op.fontFamily ?? 'Segoe UI')}, sans-serif" font-size="${num(op.size)}" font-weight="${op.weight === 'bold' ? 700 : 400}" fill="${esc(op.color ?? op.parts?.[0]?.color ?? '#000000')}" text-anchor="${ALIGN[op.align] ?? 'start'}"${ls}>${body}</text>`;
     }
     default:
       throw new Error(`unknown scene op: ${op.op}`);

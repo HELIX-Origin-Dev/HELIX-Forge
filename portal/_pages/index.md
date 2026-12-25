@@ -14,7 +14,7 @@ hero:
       url: /developer/getting-started/
       style: primary
     - label: GitHub Repository
-      url: https://github.com/HELIX-Origin-Dev/helix-test-lab
+      url: https://github.com/HELIX-Origin-Dev/HELIX-Forge
 ---
 
 <p align="center">

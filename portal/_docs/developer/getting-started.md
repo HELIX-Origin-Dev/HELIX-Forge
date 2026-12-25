@@ -13,7 +13,7 @@ GitHub → **helix-test-lab** → *Actions* → **test-matrix** → *Run workflo
 
 | Input | Example | Notes |
 |---|---|---|
-| `repository` | `HELIX-Origin-Dev/nh-reader` | Any HELIX repo |
+| `repository` | `HELIX-Origin-Dev/NH-Reader` | Any HELIX repo |
 | `ref` | `main`, a branch, tag or SHA | Defaults to `main` |
 | `test_command` | *(leave default)* | See [Architecture](/developer/architecture/) |
 
@@ -32,9 +32,9 @@ on:
 
 jobs:
   cross-platform:
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
+    uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/test-matrix.yml@main
     with:
-      repository: HELIX-Origin-Dev/nh-reader
+      repository: HELIX-Origin-Dev/NH-Reader
       ref: ${{ github.sha }}
       profile: electron
     secrets: inherit

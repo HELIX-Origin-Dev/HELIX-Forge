@@ -79,13 +79,13 @@ describe('cleanup-runs selection', () => {
 
   it('filterSlugs returns the shared projects registry and honors an explicit --repo', () => {
     const all = [
-      'HELIX-Origin-Dev/nh-reader',
-      'HELIX-Origin-Dev/taurifier',
-      'HELIX-Origin-Dev/helix-test-lab',
-      'HELIX-Origin-Dev/lz-launcher',
+      'HELIX-Origin-Dev/NH-Reader',
+      'HELIX-Origin-Dev/Taurifier',
+      'HELIX-Origin-Dev/HELIX-Forge',
+      'HELIX-Origin-Dev/LZ-Launcher',
     ];
     assert.deepEqual(filterSlugs(all), all);
-    assert.deepEqual(filterSlugs(all, 'HELIX-Origin-Dev/nh-reader'), ['HELIX-Origin-Dev/nh-reader']);
+    assert.deepEqual(filterSlugs(all, 'HELIX-Origin-Dev/NH-Reader'), ['HELIX-Origin-Dev/NH-Reader']);
     assert.deepEqual(filterSlugs(all, 'HELIX-Origin-Dev/nope'), []);
   });
 

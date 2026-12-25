@@ -1,0 +1,92 @@
+# iOS Simulator Sandbox — on-demand manual macOS runner that boots a
+# headless iOS Simulator and captures visual snapshots via
+# `xcrun simctl io booted screenshot` (`xplat_snap <name>`).
+# Manual dispatch ONLY: never call from other workflows or PR triggers.
+name: iOS Sandbox
+run-name: "iOS Sandbox · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Shell command to run with the booted iOS Simulator"
+        required: true
+        default: "xcrun simctl list devices booted; xplat_snap ios-home"
+      device:
+        description: "iOS Simulator device name (first matching available device boots)"
+        required: true
+        default: "iPhone 16"
+      runner:
+        description: "macOS runner"
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+        default: macos-15
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: iOS Sandbox
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    steps:
+      - name: Boot headless iOS Simulator
+        shell: bash
+        env:
+          SIM_DEVICE: ${{ inputs.device }}
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, sys
+          target = os.environ["SIM_DEVICE"]
+          data = json.load(sys.stdin)["devices"]
+          for rt, devs in sorted(data.items(), reverse=True):
+              if "iOS" not in rt:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and target in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          for rt, devs in sorted(data.items(), reverse=True):
+              if "iOS" not in rt:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Run command
+        shell: bash
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+        run: |
+          set -x
+          export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+          mkdir -p "$SNAPSHOT_DIR"
+          xplat_snap() {
+            local name="${1:-snapshot}"
+            xcrun simctl io booted screenshot "$SNAPSHOT_DIR/${name%.png}.png"
+          }
+          export -f xplat_snap
+          eval "$SANDBOX_COMMAND"
+
+      - name: Shutdown simulator
+        if: always()
+        shell: bash
+        run: xcrun simctl shutdown booted || true
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

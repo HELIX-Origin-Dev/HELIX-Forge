@@ -9,7 +9,7 @@
 # HELIX Test Lab
 
 <p>
-  <a href="https://github.com/HELIX-Origin-Dev/helix-test-lab/actions/workflows/test-matrix.yml"><img src="https://img.shields.io/github/actions/workflow/status/HELIX-Origin-Dev/helix-test-lab/test-matrix.yml?branch=main&amp;label=CI&amp;style=plastic&amp;labelColor=090b12" alt="CI" height="22" /></a>
+  <a href="https://github.com/HELIX-Origin-Dev/HELIX-Forge/actions/workflows/test-matrix.yml"><img src="https://img.shields.io/github/actions/workflow/status/HELIX-Origin-Dev/HELIX-Forge/test-matrix.yml?branch=main&amp;label=CI&amp;style=plastic&amp;labelColor=090b12" alt="CI" height="22" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8?style=plastic&amp;labelColor=090b12" alt="License: MIT" height="22" /></a>
 </p>
 
@@ -30,7 +30,7 @@ Extensive docs live in [`docs/`](docs/README.md) — [getting started](docs/gett
 
 **Ad-hoc run against any repo/branch:**
 
-Actions → *test-matrix* → *Run workflow* → `HELIX-Origin-Dev/nh-reader` + ref.
+Actions → *test-matrix* → *Run workflow* → `HELIX-Origin-Dev/NH-Reader` + ref.
 
 **From an app repo (thin trigger, no test logic duplicated):**
 
@@ -43,9 +43,9 @@ on:
 
 jobs:
   cross-platform:
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
+    uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/test-matrix.yml@main
     with:
-      repository: HELIX-Origin-Dev/nh-reader
+      repository: HELIX-Origin-Dev/NH-Reader
       ref: ${{ github.sha }}
       profile: electron
     secrets: inherit

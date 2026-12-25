@@ -242,6 +242,17 @@ async function main() {
   const socialDir = path.join(kit, 'social');
   const dmgDir = path.join(kit, 'dmg');
   for (const d of [pngDir, bannerDir, socialDir, dmgDir]) mkdirp(d);
+  // Kit images are tracked in Git LFS (the kit folder itself is
+  // never gitignored; the staged kit under out/ is tracked in
+  // this repo as the recovery copy).
+  fs.writeFileSync(path.join(kit, '.gitattributes'), [
+    '*.png filter=lfs diff=lfs merge=lfs -text',
+    '*.jpg filter=lfs diff=lfs merge=lfs -text',
+    '*.jpeg filter=lfs diff=lfs merge=lfs -text',
+    '*.ico filter=lfs diff=lfs merge=lfs -text',
+    '*.webp filter=lfs diff=lfs merge=lfs -text',
+    '',
+  ].join('\n'));
 
 
   log(`targeted sections: ${[...sections].join(', ')} | variants: ${variants.join(', ')}`);
@@ -328,6 +339,8 @@ async function main() {
       log('note: no drop-in social preview generated in this targeted run — existing repo social-preview.png untouched');
     }
     log(`copied → ${finalKit}`);
+    // The staged kit under out/<repo>/ is tracked in this repo
+    // (LFS images) as the recovery backup — out/ is not ignored.
   }
   log(`done → staging ${stageRoot}`);
 }
