@@ -353,7 +353,7 @@ jobs:
           WINM=$(matrix_for windows "$ARCH_WINDOWS" windows-latest windows-11-arm)
           echo "windows_matrix=$WINM" >> "$GITHUB_OUTPUT"
           echo "has_windows=$(echo "$WINM" | jq -r '.include | length > 0')" >> "$GITHUB_OUTPUT"
-          LINM=$(matrix_for linux "$ARCH_LINUX" ubuntu-latest ubuntu-24.04-arm)
+          LINM=$(matrix_for linux "$ARCH_LINUX" ubuntu-22.04 ubuntu-24.04-arm)
           echo "linux_matrix=$LINM" >> "$GITHUB_OUTPUT"
           echo "has_linux=$(echo "$LINM" | jq -r '.include | length > 0')" >> "$GITHUB_OUTPUT"
           MACM=$(matrix_for macos "$ARCH_MACOS" macos-15-intel macos-15)
