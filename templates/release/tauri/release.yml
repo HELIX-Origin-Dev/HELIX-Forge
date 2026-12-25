@@ -1,11 +1,16 @@
 # Canonical Tauri v2 release workflow template (copy into a repo's
-# .github/workflows/release.yml alongside release-scan.yml and adapt the
-# __DISPLAY_NAME__ / __APP_SLUG__ markers).
+# .github/workflows/release.yml alongside pre-release.yml and adapt the
+# __DISPLAY_NAME__ / __APP_SLUG__ / __REQUIRE_IOS__ markers).
+#
+# Hourly schedule (at :47 UTC, staggered 30 min from pre-release.yml at :17):
+# - PROMOTE: evaluates the newest unpromoted vX.Y.Z-rc.N pre-release (never
+#   -alpha.* / -beta.*). Once 100% of expected assets + SHA256SUMS.txt are
+#   attached and all checks pass (0-step runner-capacity cancels tolerated),
+#   creates stable tag vX.Y.Z at the exact same commit and publishes it as
+#   Latest with rewritten latest.json, recomputed SHA256SUMS.txt, and clean notes.
+# - CHECK: inspects the Latest stable release and backfills any missing assets.
 #
 # Adaptation checklist:
-# - Publish-first combined workflow: publishes notes-only with preset
-#   per-arch slots, then per-platform packaging jobs build and attach
-#   assets as each platform finishes (no cross-platform waiting).
 # - Builds run the Tauri CLI (npx tauri build / tauri android build) over
 #   the repo's graduated src-tauri app — stock Tauri bundle installers
 #   only (Windows NSIS+MSI, macOS DMG, Linux deb/AppImage/rpm, Android
@@ -25,178 +30,174 @@
 # - Keep probe legs, slot protocol, SHA256SUMS recompute, and the
 #   genuine-failure report job intact when adapting.
 name: Release
-run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"
+run-name: "Release · ${{ github.event_name }} · ${{ inputs.rc_tag || github.ref_name }}"
 
 on:
-  push:
-    tags:
-      - 'v*'
+  schedule:
+    - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag (e.g. v0.1.0)'
-        required: true
+      rc_tag:
+        description: 'Optional specific -rc.N tag to promote (e.g. v0.1.0-rc.2)'
+        required: false
         type: string
+        default: ''
+      dry_run:
+        description: 'Check eligibility and print plan without creating tags/releases'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   actions: read
+  checks: read
+  statuses: read
   issues: write
   pull-requests: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-hourly
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish GitHub Release
+  promote:
+    name: Promote verified RC pre-release to stable
     runs-on: ubuntu-latest
+    env:
+      DISPLAY_NAME: '__DISPLAY_NAME__'
+      REQUIRE_IOS: '__REQUIRE_IOS__'
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      INPUT_RC_TAG: ${{ inputs.rc_tag || '' }}
     steps:
-      - name: Checkout (for CHANGELOG release-notes rendering)
-        uses: actions/checkout@v7
-        with:
-          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
-      # Release notes are rendered automatically from the matching
-      # CHANGELOG.md section into the org release-notes template
-      # (emoji headings, at-a-glance table, highlights, upgrade table,
-      # verification, links). Keep changelog sections in that shape:
-      # '## [x.y.z] - YYYY-MM-DD' with '### Added/Changed/...' bodies.
-      - name: Render release notes from CHANGELOG.md
-        env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-        run: |
-          set -euo pipefail
-          VERSION="${TAG#v}"
-          SECTION=".release-section.md"
-          awk -v ver="$VERSION" '
-            $0 ~ "^## \\[" ver "\\]" { insec = 1; next }
-            /^## \[/ { if (insec) exit }
-            insec { print }
-          ' CHANGELOG.md > "$SECTION"
-          test -s "$SECTION"
-          DATE=$(grep -oE "^## \[$VERSION\] - [0-9]{4}-[0-9]{2}-[0-9]{2}" CHANGELOG.md | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}" || true)
-          PREV=$(grep -oE "^## \[[0-9]+\.[0-9]+\.[0-9]+\]" CHANGELOG.md | sed -E 's/^## \[([^]]+)\].*/\1/' | awk -v ver="$VERSION" 'found { print; exit } $0 == ver { found = 1 }')
-          PREV_TAG="${PREV:+v$PREV}"
-          if grep -q '^### Breaking' "$SECTION"; then BUMP="breaking (minor in 0.x)"; \
-          elif grep -q '^### Added' "$SECTION"; then BUMP="minor"; else BUMP="patch"; fi
-          sed -E \
-            -e 's/^### Added/### 🆕 Added/' \
-            -e 's/^### Changed/### 🧭 Changed/' \
-            -e 's/^### Fixed/### 🛠 Fixed/' \
-            -e 's/^### Security/### 🔐 Security/' \
-            -e 's/^### Deprecated/### ⏳ Deprecated/' \
-            -e 's/^### Removed/### 🗑 Removed/' \
-            -e 's/^### Breaking changes/### ⚠️ Breaking changes/' \
-            "$SECTION" > .release-section-rendered.md
-          # Unwrap hard-wrapped list continuations (changelog source is
-          # wrapped for readability; notes must reflow with the window
-          # instead of locking to the source column width).
-          awk 'NR>1 && /^  \S/ && prev != "" && prev !~ /^#/ { printf " %s", substr($0, 3); next } { if (NR>1) print ""; printf "%s", $0 } { prev = $0 } END { print "" }' .release-section-rendered.md > .release-section-unwrapped.md
-          mv .release-section-unwrapped.md .release-section-rendered.md
-          SUMMARY=$(awk '/^### /{exit} /^- /{exit} NF{print}' .release-section-rendered.md | head -3 | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')
-          {
-            echo "# 🎉 __DISPLAY_NAME__ $TAG"
-            echo ""
-            if [ -n "$SUMMARY" ]; then
-              echo "> $SUMMARY"
-            else
-              echo "> __DISPLAY_NAME__ $TAG — see What changed below."
-            fi
-            echo ""
-            echo "## 📊 Release at a glance"
-            echo ""
-            echo "| Field | Value |"
-            echo "|---|---|"
-            echo "| Version | \`$TAG\` |"
-            echo "| Released | \`${DATE:-unknown}\` |"
-            echo "| Previous version | \`${PREV_TAG:-—}\` |"
-            echo "| Bump | \`$BUMP\` |"
-            echo "| Reason | SemVer — see the CHANGELOG.md $VERSION section |"
-            if [ -n "$PREV_TAG" ]; then echo "| Comparison | \`$PREV_TAG...$TAG\` |"; fi
-            echo ""
-            echo "## 🔎 What changed"
-            echo ""
-            cat .release-section-rendered.md
-            echo ""
-            echo "## 🧭 Upgrade and action required"
-            echo ""
-            echo "| Audience | Action | Why |"
-            echo "|---|---|---|"
-            echo "| All users | Install $TAG | See What changed below; each platform packaging runner fills its own slot at the bottom of these notes |"
-            echo ""
-            echo "## ✅ Verification"
-            echo ""
-            echo "| Check | Result | Evidence |"
-            echo "|---|---|---|"
-            echo "| Release notes | passed | Rendered from the CHANGELOG.md $VERSION section by this workflow |"
-            echo "| Platform assets | see slots below | Attached by the standalone packaging runners (windows/linux/macos), each verifying its own build |"
-            echo "| Secret hygiene | passed | No secrets/local paths in tracked notes |"
-            echo ""
-            echo "## 🔗 Links"
-            echo ""
-            if [ -n "$PREV_TAG" ]; then echo "- Comparison: https://github.com/${{ github.repository }}/compare/$PREV_TAG...$TAG"; fi
-            echo "- Changelog: https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md"
-            echo ""
-            echo "## 🙏 Thanks"
-            echo ""
-            echo "Thanks to everyone who contributed."
-            echo ""
-            echo "## 🪟 Windows builds"
-            echo ""
-            echo "<!-- slot:windows-x64 -->"
-            echo '**x64**: *`Pending package upload.`*'
-            echo "<!-- /slot:windows-x64 -->"
-            echo ""
-            echo "<!-- slot:windows-arm64 -->"
-            echo '**arm64**: *`Pending package upload.`*'
-            echo "<!-- /slot:windows-arm64 -->"
-            echo ""
-            echo "## 🐧 Linux builds"
-            echo ""
-            echo "<!-- slot:linux-x64 -->"
-            echo '**x64**: *`Pending package upload.`*'
-            echo "<!-- /slot:linux-x64 -->"
-            echo ""
-            echo "<!-- slot:linux-arm64 -->"
-            echo '**arm64**: *`Pending package upload.`*'
-            echo "<!-- /slot:linux-arm64 -->"
-            echo ""
-            echo "## 🍎 macOS builds"
-            echo ""
-            echo "<!-- slot:macos-x64 -->"
-            echo '**x64**: *`Pending package upload.`*'
-            echo "<!-- /slot:macos-x64 -->"
-            echo ""
-            echo "<!-- slot:macos-arm64 -->"
-            echo '**arm64**: *`Pending package upload.`*'
-            echo "<!-- /slot:macos-arm64 -->"
-            echo ""
-            echo "## 🤖 Android builds"
-            echo ""
-            echo "<!-- slot:android-apk -->"
-            echo '**apk/aab**: *`Pending package upload.`*'
-            echo "<!-- /slot:android-apk -->"
-
-          } > .release-notes.md
-      - name: Publish GitHub Release (notes only — assets by packaging runners)
+      - name: Find and promote eligible -rc.N pre-release
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG_PUSH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — leaving notes and assets untouched."
-            echo "Re-running cannot mangle filled packaging slots; the standalone packaging runners own all assets."
+          set -euo pipefail
+          REPO="${{ github.repository }}"
+          if [ -n "$INPUT_RC_TAG" ]; then
+            RC_TAG="$INPUT_RC_TAG"
+            if ! [[ "$RC_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+              echo "Refusing to promote non-rc tag '$RC_TAG' (only vX.Y.Z-rc.N is eligible)."
+              exit 0
+            fi
           else
-            gh release create "$TAG" --repo "${{ github.repository }}" \
-              --title "__DISPLAY_NAME__ $TAG" \
-              --latest \
-              --notes-file .release-notes.md
+            RELS=$(gh release list -R "$REPO" --limit 20 --json tagName,isDraft,isPrerelease,publishedAt)
+            RC_TAG=$(echo "$RELS" | jq -r '[.[] | select(.isDraft==false and .isPrerelease==true and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+$")))] | sort_by(.publishedAt) | reverse | .[].tagName' | while IFS= read -r cand; do
+              [ -n "$cand" ] || continue
+              base="${cand%%-*}"
+              if ! gh release view "$base" -R "$REPO" >/dev/null 2>&1 && ! gh api "repos/$REPO/git/ref/tags/$base" >/dev/null 2>&1; then
+                echo "$cand"
+                break
+              fi
+            done)
           fi
+          if [ -z "${RC_TAG:-}" ]; then
+            echo "No unpromoted -rc.N pre-release found."
+            exit 0
+          fi
+          STABLE_TAG="${RC_TAG%%-*}"
+          STABLE_VER="${STABLE_TAG#v}"
+          echo "Evaluating candidate: $RC_TAG -> $STABLE_TAG"
+          if gh release view "$STABLE_TAG" -R "$REPO" >/dev/null 2>&1 || gh api "repos/$REPO/git/ref/tags/$STABLE_TAG" >/dev/null 2>&1; then
+            echo "Stable release/tag $STABLE_TAG already exists — nothing to do."
+            exit 0
+          fi
+          BODY=$(gh release view "$RC_TAG" -R "$REPO" --json body --jq .body)
+          ASSETS=$(gh release view "$RC_TAG" -R "$REPO" --json assets --jq '.assets[].name')
+          has() { printf '%s\n' "$ASSETS" | grep -qE -- "$1"; }
+          SLOT_PLATS=$(printf '%s\n' "$BODY" | grep -oE 'slot:(windows|linux|macos)-' | sed 's/slot://; s/-$//' | sort -u | paste -sd ',' - || true)
+          want_plat() { [ -z "$SLOT_PLATS" ] && return 0; case ",$SLOT_PLATS," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+          MISSING=()
+          if want_plat windows; then
+            has '-windows-x64-setup\.exe$' || MISSING+=('windows-x64-setup.exe')
+            has '-windows-x64\.msi$' || MISSING+=('windows-x64.msi')
+            has '-windows-arm64-setup\.exe$' || MISSING+=('windows-arm64-setup.exe')
+            has '-windows-arm64\.msi$' || MISSING+=('windows-arm64.msi')
+          fi
+          if want_plat linux; then
+            has '-linux-x64\.deb$' || MISSING+=('linux-x64.deb')
+            has '-linux-x64\.AppImage$' || MISSING+=('linux-x64.AppImage')
+            has '-linux-x64\.rpm$' || MISSING+=('linux-x64.rpm')
+            has '-linux-arm64\.deb$' || MISSING+=('linux-arm64.deb')
+            has '-linux-arm64\.AppImage$' || MISSING+=('linux-arm64.AppImage')
+            has '-linux-arm64\.rpm$' || MISSING+=('linux-arm64.rpm')
+          fi
+          if want_plat macos; then
+            has '-macos-x64\.dmg$' || MISSING+=('macos-x64.dmg')
+            has '-macos-arm64\.dmg$' || MISSING+=('macos-arm64.dmg')
+          fi
+          if [ -z "$SLOT_PLATS" ]; then
+            has '-android\.apk$' || MISSING+=('android.apk')
+            has '-android\.aab$' || MISSING+=('android.aab')
+            if [ "$REQUIRE_IOS" = "true" ]; then has '-ios\.ipa$' || MISSING+=('ios.ipa'); fi
+          fi
+          has '^SHA256SUMS\.txt$' || MISSING+=('SHA256SUMS.txt')
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "Not ready yet — $RC_TAG is missing asset(s): ${MISSING[*]}"
+            exit 0
+          fi
+          REF_JSON=$(gh api "repos/$REPO/git/ref/tags/$RC_TAG")
+          OBJ_TYPE=$(echo "$REF_JSON" | jq -r '.object.type')
+          OBJ_SHA=$(echo "$REF_JSON" | jq -r '.object.sha')
+          if [ "$OBJ_TYPE" = "tag" ]; then RC_SHA=$(gh api "repos/$REPO/git/tags/$OBJ_SHA" --jq '.object.sha'); else RC_SHA="$OBJ_SHA"; fi
+          echo "Resolved $RC_TAG -> commit $RC_SHA"
+          RUNS=$(gh run list -R "$REPO" --workflow pre-release.yml --limit 20 --json databaseId,headBranch,headSha,status,conclusion 2>/dev/null || echo '[]')
+          TARGET_RUN_IDS=$(echo "$RUNS" | jq -r --arg tag "$RC_TAG" --arg sha "$RC_SHA" '.[] | select(.headBranch==$tag or .headSha==$sha) | "\(.databaseId)|\(.status)|\(.conclusion)"')
+          while IFS='|' read -r rid rstat rconc; do
+            [ -n "${rid:-}" ] || continue
+            if [ "$rstat" != "completed" ]; then echo "Pre-release run $rid for $RC_TAG is still $rstat — waiting."; exit 0; fi
+            if [ "$rconc" != "success" ]; then
+              BAD_JOBS=$(gh run view "$rid" -R "$REPO" --json jobs --jq '[.jobs[] | select(.conclusion=="failure" and ((.steps | length) > 0)) | .name] | join(", ")')
+              if [ -n "$BAD_JOBS" ]; then echo "Refusing promotion — run $rid has genuine failed job(s): $BAD_JOBS"; exit 0; fi
+            fi
+          done <<< "$TARGET_RUN_IDS"
+          CHECK_BAD=$(gh api "repos/$REPO/commits/$RC_SHA/check-runs" --jq '[.check_runs[] | select(.status != "completed" or (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required")) | "\(.name)(\(.status)/\(.conclusion // "none"))"] | join(", ")')
+          if [ -n "$CHECK_BAD" ]; then
+            echo "Refusing promotion — commit $RC_SHA has pending/failed check-runs: $CHECK_BAD"
+            exit 0
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "DRY RUN: $RC_TAG @ $RC_SHA is eligible for promotion to $STABLE_TAG."
+            exit 0
+          fi
+          TAG_OBJ_SHA=$(gh api -X POST "repos/$REPO/git/tags" -f tag="$STABLE_TAG" -f message="Release $STABLE_TAG (promoted from $RC_TAG)" -f object="$RC_SHA" -f type="commit" --jq '.sha')
+          GH_TOKEN="$TAG_PUSH_TOKEN" gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$STABLE_TAG" -f sha="$TAG_OBJ_SHA" >/dev/null
+          mkdir -p promo-assets
+          gh release download "$RC_TAG" -R "$REPO" -D promo-assets --clobber
+          rm -f promo-assets/SHA256SUMS.txt
+          if [ -f promo-assets/latest.json ]; then
+            python3 - "$RC_TAG" "$STABLE_TAG" "$STABLE_VER" <<'PYEOF'
+          import json, sys
+          rc_tag, stable_tag, stable_ver = sys.argv[1], sys.argv[2], sys.argv[3]
+          path = "promo-assets/latest.json"
+          data = json.load(open(path, encoding="utf-8"))
+          data["version"] = stable_ver
+          raw = json.dumps(data, indent=2).replace(f"/download/{rc_tag}/", f"/download/{stable_tag}/")
+          open(path, "w", encoding="utf-8").write(raw + "\n")
+          PYEOF
+          fi
+          (cd promo-assets && sha256sum ./* > SHA256SUMS.txt)
+          printf '%s\n' "$BODY" > rc-notes.md
+          python3 - "$RC_TAG" "$STABLE_TAG" <<'PYEOF'
+          import re, sys
+          rc_tag, stable_tag = sys.argv[1], sys.argv[2]
+          text = open("rc-notes.md", encoding="utf-8").read()
+          text = re.sub(r'## ⚠️ Pre-release\b.*?(?=\n## )', '', text, flags=re.S)
+          text = text.replace(rc_tag, stable_tag)
+          text = re.sub(r'\n{3,}', '\n\n', text).strip() + '\n'
+          open("stable-notes.md", "w", encoding="utf-8").write(text)
+          PYEOF
+          gh release create "$STABLE_TAG" -R "$REPO" --title "$DISPLAY_NAME $STABLE_TAG" --latest --notes-file stable-notes.md
+          gh release upload "$STABLE_TAG" promo-assets/* -R "$REPO" --clobber
+          echo "Promoted $RC_TAG -> $STABLE_TAG (Latest)."
 
   check:
     name: Check latest release for missing platform assets
-    needs: publish
+    needs: [promote]
+    if: always() && inputs.dry_run != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.check.outputs.tag }}
@@ -215,18 +216,18 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
-          TAG_IN: ${{ inputs.tag }}
         run: |
           set -uo pipefail
-          # Tag pushes resolve to THAT tag (github.ref_name) — never the
-          # latest release by date, which can be a different release
-          # whose assets/commitish would leak into this run (skipped
-          # legs that succeeded on the previous release, stale checkouts
-          # after a tag move). Dispatch without input falls back to latest.
-          if [ -n "$TAG_IN" ]; then TAG="$TAG_IN";
-          elif [ "${{ github.event_name }}" = "push" ]; then TAG="${{ github.ref_name }}";
-          else TAG=$(gh release view -R "${{ github.repository }}" --json tagName --jq .tagName); fi
-          echo "target release: $TAG"
+          TAG=$(gh release view -R "${{ github.repository }}" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "$TAG" ]; then
+            echo "no published stable release yet — skipping backfill."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            for k in need_windows need_linux need_macos need_android; do echo "$k=false" >> "$GITHUB_OUTPUT"; done
+            for k in matrix_windows matrix_linux matrix_macos matrix_android matrix; do echo "$k={\"include\":[]}" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          echo "checking latest stable release: $TAG"
           ASSETS=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets --jq '.assets[].name')
           echo "$ASSETS"
           has() { echo "$ASSETS" | grep -q -- "$1"; }
@@ -244,7 +245,7 @@ jobs:
           # macOS: DMG per arch
           has '-macos-x64\.dmg$' || add_leg macos x64 macos-15-intel mac x86_64-apple-darwin
           has '-macos-arm64\.dmg$' || add_leg macos arm64 macos-15 mac aarch64-apple-darwin
-          # Android: APK + AAB
+          # Android: APK + AAB (only if repository tag ships the Tauri app)
           { has '-android\.apk$' && has '-android\.aab$'; } || add_leg android apk ubuntu-latest android ''
           MATRIX=$(echo "$LEGS" | jq -c '{include: .}')
           echo "matrix: $MATRIX"
@@ -1133,24 +1134,37 @@ jobs:
           ref: ${{ needs.check.outputs.tag }}
           token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
 
+      - name: Check Android project presence on tag
+        id: has_android
+        run: |
+          if [ -f src-tauri/tauri.conf.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Node.js
+        if: steps.has_android.outputs.present == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
 
       - name: Setup Java 21
+        if: steps.has_android.outputs.present == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Rust (Tauri v2, Android targets)
+        if: steps.has_android.outputs.present == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
       - name: Accept Android SDK licenses
+        if: steps.has_android.outputs.present == 'true'
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_DIR"
@@ -1163,15 +1177,18 @@ jobs:
           fi
 
       - name: Install dependencies
+        if: steps.has_android.outputs.present == 'true'
         env:
           npm_config_cache: ${{ github.workspace }}/.npm-cache
         run: npm ci
 
       - name: Init Android project and patch manifest (permissions, queries, FileProvider)
+        if: steps.has_android.outputs.present == 'true'
         shell: bash
         run: node scripts/android/patch-manifest.mjs
 
       - name: Build & Package Android APK
+        if: steps.has_android.outputs.present == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           HELIX_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -1204,6 +1221,7 @@ jobs:
           ls -la release-assets
 
       - name: Upload Android Artifacts
+        if: steps.has_android.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: android-${{ matrix.label }}
@@ -1224,7 +1242,7 @@ jobs:
           set -uo pipefail
           mkdir -p all-artifacts
           gh run download "${{ github.run_id }}" -R "${{ github.repository }}" -D all-artifacts -p 'android-*' \
-            || echo "::warning::no artifacts for android-* (leg may have capacity-cancelled)"
+            || echo "::warning::no artifacts for android-* (leg skipped or capacity-cancelled)"
           find all-artifacts -type f | sort || true
           if ! gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
             echo "::error::release $TAG is not published — attach-only: refusing to create a packaging-only release."

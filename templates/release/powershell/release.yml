@@ -1,202 +1,203 @@
-# Canonical PowerShell release workflow template (copy into a repo's
-# .github/workflows/release.yml and adapt the REPLACE blocks).
+# Canonical PowerShell release & promotion workflow template (copy into a
+# repo's .github/workflows/release.yml alongside pre-release.yml and adapt
+# REPLACE blocks).
 #
-# Org standard (helix-test-lab/templates/release/powershell/):
-# - Tag-triggered (v*.*.*) + workflow_dispatch with a tag input.
-# - PUBLISH FIRST: notes-only release rendered from CHANGELOG.md into
-#   the org release-notes template (emoji headings, at-a-glance table,
-#   What changed, upgrade table, Verification, Links, Thanks) with ONE
-#   preset slot at the bottom ('## 🪟 Windows builds' +
-#   '<!-- slot:windows-x64 -->' pending line). Re-running never
-#   rewrites an existing release.
-# - Verify (test suite on PS 5.1 + 7+) → package (stage payload, zip) →
-#   attach (upload zip + recompute SHA256SUMS + fill ONLY the windows
-#   slot) — attach-as-built: the asset lands the moment packaging
-#   finishes, no platform waits on another (single-platform here).
-# - Report: final SHA256SUMS recompute + slot sweep (missing arch →
-#   manual-build line); genuine failures (legs that ran and failed)
-#   open ONE issue per run from the lab template
-#   (templates/release-failure-issue.md). Zero-step legs are capacity
-#   skips: no issue, the hourly release-scan retries missing assets.
-# - Asset filenames: <slug>-<tag>-win.zip (PowerShell trio pattern).
+# Hourly schedule (at :47 UTC, staggered 30 min from pre-release.yml at :17):
+# - PROMOTE: evaluates the newest unpromoted vX.Y.Z-rc.N pre-release (never
+#   -alpha.* / -beta.*). Once __SLUG__-<rc>-win.zip + SHA256SUMS.txt are
+#   attached and all checks pass (0-step runner-capacity cancels tolerated),
+#   creates stable tag vX.Y.Z at the exact same commit, renames the zip to
+#   __SLUG__-<stable>-win.zip, recomputes SHA256SUMS.txt, and publishes it
+#   as Latest.
+# - CHECK: inspects the Latest stable release and backfills its zip asset
+#   if missing. Genuine failures open one issue per run from the lab template.
 #
 # REPLACE markers: __DISPLAY_NAME__, __SLUG__, __MANUAL_CMD__
-# (manual-build hint shown when the zip cannot be attached).
 
 name: Release
-run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"
+run-name: "Release · ${{ github.event_name }} · ${{ inputs.rc_tag || github.ref_name }}"
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
+  schedule:
+    - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag (e.g. v0.1.0)'
-        required: true
+      rc_tag:
+        description: 'Optional specific -rc.N tag to promote (e.g. v0.2.0-rc.1)'
+        required: false
         type: string
+        default: ''
+      dry_run:
+        description: 'Check eligibility and print plan without creating tags/releases'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   actions: read
+  checks: read
+  statuses: read
   issues: write
   pull-requests: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-hourly
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish GitHub Release
+  promote:
+    name: Promote verified RC pre-release to stable
     runs-on: ubuntu-latest
+    env:
+      DISPLAY_NAME: '__DISPLAY_NAME__'
+      SLUG: '__SLUG__'
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      INPUT_RC_TAG: ${{ inputs.rc_tag || '' }}
     steps:
-      - name: Checkout (for CHANGELOG release-notes rendering)
-        uses: actions/checkout@v7
-        with:
-          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
-      # Notes rendered from the matching CHANGELOG.md section into the
-      # org template. Keep changelog sections in that shape:
-      # '## [x.y.z] - YYYY-MM-DD' with '### Added/Changed/...' bodies.
-      - name: Render release notes from CHANGELOG.md
-        env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-        run: |
-          set -euo pipefail
-          VERSION="${TAG#v}"
-          SECTION=".release-section.md"
-          awk -v ver="$VERSION" '
-            $0 ~ "^## \\[" ver "\\]" { insec = 1; next }
-            /^## \[/ { if (insec) exit }
-            insec { print }
-          ' CHANGELOG.md > "$SECTION"
-          test -s "$SECTION"
-          DATE=$(grep -oE "^## \[$VERSION\] - [0-9]{4}-[0-9]{2}-[0-9]{2}" CHANGELOG.md | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}" || true)
-          PREV=$(grep -oE "^## \[[0-9]+\.[0-9]+\.[0-9]+\]" CHANGELOG.md | sed -E 's/^## \[([^]]+)\].*/\1/' | awk -v ver="$VERSION" 'found { print; exit } $0 == ver { found = 1 }')
-          PREV_TAG="${PREV:+v$PREV}"
-          if grep -q '^### Breaking' "$SECTION"; then BUMP="breaking (minor in 0.x)"; \
-          elif grep -q '^### Added' "$SECTION"; then BUMP="minor"; else BUMP="patch"; fi
-          sed -E \
-            -e 's/^### Added/### 🆕 Added/' \
-            -e 's/^### Changed/### 🧭 Changed/' \
-            -e 's/^### Fixed/### 🛠 Fixed/' \
-            -e 's/^### Security/### 🔐 Security/' \
-            -e 's/^### Deprecated/### ⏳ Deprecated/' \
-            -e 's/^### Removed/### 🗑 Removed/' \
-            -e 's/^### Breaking changes/### ⚠️ Breaking changes/' \
-            "$SECTION" > .release-section-rendered.md
-          awk 'NR>1 && /^  \S/ && prev != "" && prev !~ /^#/ { printf " %s", substr($0, 3); next } { if (NR>1) print ""; printf "%s", $0 } { prev = $0 } END { print "" }' .release-section-rendered.md > .release-section-unwrapped.md
-          mv .release-section-unwrapped.md .release-section-rendered.md
-          SUMMARY=$(awk '/^### /{exit} /^- /{exit} NF{print}' .release-section-rendered.md | head -3 | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')
-          {
-            echo "# 🎉 __DISPLAY_NAME__ $TAG"
-            echo ""
-            if [ -n "$SUMMARY" ]; then
-              echo "> $SUMMARY"
-            else
-              echo "> __DISPLAY_NAME__ $TAG — see What changed below."
-            fi
-            echo ""
-            echo "## 📊 Release at a glance"
-            echo ""
-            echo "| Field | Value |"
-            echo "|---|---|"
-            echo "| Version | \`$TAG\` |"
-            echo "| Released | \`${DATE:-unknown}\` |"
-            echo "| Previous version | \`${PREV_TAG:-—}\` |"
-            echo "| Bump | \`$BUMP\` |"
-            echo "| Reason | SemVer — see the CHANGELOG.md $VERSION section |"
-            if [ -n "$PREV_TAG" ]; then echo "| Comparison | \`$PREV_TAG...$TAG\` |"; fi
-            echo ""
-            echo "## 🔎 What changed"
-            echo ""
-            cat .release-section-rendered.md
-            echo ""
-            echo "## 🧭 Upgrade and action required"
-            echo ""
-            echo "| Audience | Action | Why |"
-            echo "|---|---|---|"
-            echo "| All users | Install $TAG | See What changed below; the packaging runner fills its slot at the bottom of these notes |"
-            echo ""
-            echo "## ✅ Verification"
-            echo ""
-            echo "| Check | Result | Evidence |"
-            echo "|---|---|---|"
-            echo "| Release notes | passed | Rendered from the CHANGELOG.md $VERSION section by this workflow |"
-            echo "| Platform assets | see slot below | Attached by the packaging runner, verifying its own build |"
-            echo "| Secret hygiene | passed | No secrets/local paths in tracked notes |"
-            echo ""
-            echo "## 🔗 Links"
-            echo ""
-            if [ -n "$PREV_TAG" ]; then echo "- Comparison: https://github.com/${{ github.repository }}/compare/$PREV_TAG...$TAG"; fi
-            echo "- Changelog: https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md"
-            echo ""
-            echo "## 🙏 Thanks"
-            echo ""
-            echo "Thanks to everyone who contributed."
-            echo ""
-            echo "## 🪟 Windows builds"
-            echo ""
-            echo "<!-- slot:windows-x64 -->"
-            echo '**x64**: *`Pending package upload.`*'
-            echo "<!-- /slot:windows-x64 -->"
-          } > .release-notes.md
-      - name: Publish GitHub Release (notes only — zip attached by the packaging runner)
+      - name: Find and promote eligible -rc.N pre-release
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          TAG_PUSH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — leaving notes and assets untouched."
-            echo "Re-running cannot mangle the filled packaging slot; the attach job owns all assets."
+          set -euo pipefail
+          REPO="${{ github.repository }}"
+          if [ -n "$INPUT_RC_TAG" ]; then
+            RC_TAG="$INPUT_RC_TAG"
+            if ! [[ "$RC_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+              echo "Refusing to promote non-rc tag '$RC_TAG' (only vX.Y.Z-rc.N is eligible)."
+              exit 0
+            fi
           else
-            gh release create "$TAG" --repo "${{ github.repository }}" \
-              --title "__DISPLAY_NAME__ $TAG" \
-              --latest \
-              --notes-file .release-notes.md
+            RELS=$(gh release list -R "$REPO" --limit 20 --json tagName,isDraft,isPrerelease,publishedAt)
+            RC_TAG=$(echo "$RELS" | jq -r '[.[] | select(.isDraft==false and .isPrerelease==true and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[0-9]+$")))] | sort_by(.publishedAt) | reverse | .[].tagName' | while IFS= read -r cand; do
+              [ -n "$cand" ] || continue
+              base="${cand%%-*}"
+              if ! gh release view "$base" -R "$REPO" >/dev/null 2>&1 && ! gh api "repos/$REPO/git/ref/tags/$base" >/dev/null 2>&1; then
+                echo "$cand"
+                break
+              fi
+            done)
           fi
+          if [ -z "${RC_TAG:-}" ]; then
+            echo "No unpromoted -rc.N pre-release found."
+            exit 0
+          fi
+          STABLE_TAG="${RC_TAG%%-*}"
+          echo "Evaluating candidate: $RC_TAG -> $STABLE_TAG"
+          if gh release view "$STABLE_TAG" -R "$REPO" >/dev/null 2>&1 || gh api "repos/$REPO/git/ref/tags/$STABLE_TAG" >/dev/null 2>&1; then
+            echo "Stable release/tag $STABLE_TAG already exists — nothing to do."
+            exit 0
+          fi
+          BODY=$(gh release view "$RC_TAG" -R "$REPO" --json body --jq .body)
+          ASSETS=$(gh release view "$RC_TAG" -R "$REPO" --json assets --jq '.assets[].name')
+          RC_ZIP="${SLUG}-${RC_TAG}-win.zip"
+          STABLE_ZIP="${SLUG}-${STABLE_TAG}-win.zip"
+          MISSING=()
+          printf '%s\n' "$ASSETS" | grep -Fxq "$RC_ZIP" || MISSING+=("$RC_ZIP")
+          printf '%s\n' "$ASSETS" | grep -Fxq 'SHA256SUMS.txt' || MISSING+=('SHA256SUMS.txt')
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "Not ready yet — $RC_TAG is missing asset(s): ${MISSING[*]}"
+            exit 0
+          fi
+          REF_JSON=$(gh api "repos/$REPO/git/ref/tags/$RC_TAG")
+          OBJ_TYPE=$(echo "$REF_JSON" | jq -r '.object.type')
+          OBJ_SHA=$(echo "$REF_JSON" | jq -r '.object.sha')
+          if [ "$OBJ_TYPE" = "tag" ]; then RC_SHA=$(gh api "repos/$REPO/git/tags/$OBJ_SHA" --jq '.object.sha'); else RC_SHA="$OBJ_SHA"; fi
+          echo "Resolved $RC_TAG -> commit $RC_SHA"
+          RUNS=$(gh run list -R "$REPO" --workflow pre-release.yml --limit 20 --json databaseId,headBranch,headSha,status,conclusion 2>/dev/null || echo '[]')
+          TARGET_RUN_IDS=$(echo "$RUNS" | jq -r --arg tag "$RC_TAG" --arg sha "$RC_SHA" '.[] | select(.headBranch==$tag or .headSha==$sha) | "\(.databaseId)|\(.status)|\(.conclusion)"')
+          while IFS='|' read -r rid rstat rconc; do
+            [ -n "${rid:-}" ] || continue
+            if [ "$rstat" != "completed" ]; then echo "Pre-release run $rid for $RC_TAG is still $rstat — waiting."; exit 0; fi
+            if [ "$rconc" != "success" ]; then
+              BAD_JOBS=$(gh run view "$rid" -R "$REPO" --json jobs --jq '[.jobs[] | select(.conclusion=="failure" and ((.steps | length) > 0)) | .name] | join(", ")')
+              if [ -n "$BAD_JOBS" ]; then echo "Refusing promotion — run $rid has genuine failed job(s): $BAD_JOBS"; exit 0; fi
+            fi
+          done <<< "$TARGET_RUN_IDS"
+          CHECK_BAD=$(gh api "repos/$REPO/commits/$RC_SHA/check-runs" --jq '[.check_runs[] | select(.status != "completed" or (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required")) | "\(.name)(\(.status)/\(.conclusion // "none"))"] | join(", ")')
+          if [ -n "$CHECK_BAD" ]; then
+            echo "Refusing promotion — commit $RC_SHA has pending/failed check-runs: $CHECK_BAD"
+            exit 0
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "DRY RUN: $RC_TAG @ $RC_SHA is eligible for promotion to $STABLE_TAG."
+            exit 0
+          fi
+          TAG_OBJ_SHA=$(gh api -X POST "repos/$REPO/git/tags" -f tag="$STABLE_TAG" -f message="Release $STABLE_TAG (promoted from $RC_TAG)" -f object="$RC_SHA" -f type="commit" --jq '.sha')
+          GH_TOKEN="$TAG_PUSH_TOKEN" gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$STABLE_TAG" -f sha="$TAG_OBJ_SHA" >/dev/null
+          mkdir -p promo-assets
+          gh release download "$RC_TAG" -R "$REPO" -D promo-assets --clobber
+          rm -f promo-assets/SHA256SUMS.txt
+          mv "promo-assets/$RC_ZIP" "promo-assets/$STABLE_ZIP"
+          (cd promo-assets && sha256sum ./* > SHA256SUMS.txt)
+          printf '%s\n' "$BODY" > rc-notes.md
+          python3 - "$RC_TAG" "$STABLE_TAG" <<'PYEOF'
+          import re, sys
+          rc_tag, stable_tag = sys.argv[1], sys.argv[2]
+          text = open("rc-notes.md", encoding="utf-8").read()
+          text = re.sub(r'## ⚠️ Pre-release\b.*?(?=\n## )', '', text, flags=re.S)
+          text = text.replace(rc_tag, stable_tag)
+          text = re.sub(r'\n{3,}', '\n\n', text).strip() + '\n'
+          open("stable-notes.md", "w", encoding="utf-8").write(text)
+          PYEOF
+          gh release create "$STABLE_TAG" -R "$REPO" --title "$DISPLAY_NAME $STABLE_TAG" --latest --notes-file stable-notes.md
+          gh release upload "$STABLE_TAG" promo-assets/* -R "$REPO" --clobber
+          echo "Promoted $RC_TAG -> $STABLE_TAG (Latest)."
 
-  verify:
-    name: Verify (${{ matrix.shell }})
-    runs-on: windows-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        shell:
-          - powershell
-          - pwsh
+  check:
+    name: Check latest release for missing zip asset
+    needs: [promote]
+    if: always() && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      need_package: ${{ steps.check.outputs.need_package }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Run automated test suite (${{ matrix.shell }})
-        shell: pwsh
+      - name: Resolve target release and detect a missing zip asset
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          SLUG: '__SLUG__'
         run: |
-          & ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          set -uo pipefail
+          TAG=$(gh release view -R "${{ github.repository }}" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "$TAG" ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "need_package=false" >> "$GITHUB_OUTPUT"
+            echo "No published stable release yet — skipping backfill."
+            exit 0
+          fi
+          WANT="${SLUG}-${TAG}-win.zip"
+          ASSETS=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if echo "$ASSETS" | grep -Fxq "$WANT"; then
+            echo "need_package=false" >> "$GITHUB_OUTPUT"
+            echo "Latest stable release $TAG already has $WANT."
+          else
+            echo "need_package=true" >> "$GITHUB_OUTPUT"
+            echo "Latest stable release $TAG is missing $WANT — building and attaching it."
+          fi
 
   package:
     name: Package
-    needs: verify
+    needs: check
+    if: needs.check.outputs.need_package == 'true'
     runs-on: windows-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - name: Checkout repository
+      - name: Checkout release tag
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.check.outputs.tag }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
 
       - name: Resolve release tag
         id: meta
         shell: pwsh
         run: |
-          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
-            '${{ inputs.tag }}'
-          } else {
-            '${{ github.ref_name }}'
-          }
+          $tag = '${{ needs.check.outputs.tag }}'
           if ([string]::IsNullOrWhiteSpace($tag)) {
             throw 'Release tag could not be determined.'
           }
@@ -272,8 +273,8 @@ jobs:
 
   attach:
     name: Attach Windows assets and fill windows slot
-    needs: [publish, package]
-    if: always() && needs.package.result == 'success' && needs.publish.result == 'success'
+    needs: [check, package]
+    if: always() && needs.check.outputs.need_package == 'true' && needs.package.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Download packaged zip and verify target release (attach-only)
@@ -396,8 +397,8 @@ jobs:
 
   report:
     name: Report genuine packaging failures (one issue per run)
-    needs: [publish, verify, package, attach]
-    if: always()
+    needs: [check, package, attach]
+    if: always() && needs.check.outputs.need_package == 'true'
     outputs:
       issue_number: ${{ steps.issue.outputs.issue_number }}
       tag: ${{ steps.issue.outputs.tag }}
@@ -415,7 +416,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
-          TAG: ${{ needs.package.outputs.tag || (github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name) }}
+          TAG: ${{ needs.package.outputs.tag || needs.check.outputs.tag }}
           MANUAL_CMD: '__MANUAL_CMD__'
         run: |
           set -uo pipefail
@@ -507,14 +508,10 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
-          TAG: ${{ needs.package.outputs.tag || (github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name) }}
+          TAG: ${{ needs.package.outputs.tag || needs.check.outputs.tag }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
-          # Runner-failed-start probe: a leg with zero steps never ran
-          # (capacity/startup skip) — no issue; the hourly scan retries.
-          # A leg that ran and failed is genuine: one issue per run from
-          # the lab template; the published release is left intact.
           node lab-templates/scripts/render-release-failure-issue.mjs \
             --repo "${{ github.repository }}" \
             --run-id "${{ github.run_id }}" \
