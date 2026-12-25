@@ -55,7 +55,7 @@ site:
 # automatically; entries here layer display name, featuring,
 # category, docs/icon/preview, platforms, and topics on top.
 catalog:
-  excluded_repos: [.github, helix-test-lab]
+  excluded_repos: [.github, helix-forge]
   excluded_health_hosts: []
 
 # Shared top-bar (header) overrides for this site.

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    PowerShell framework entrypoint for helix-test-lab modular test suites.
+    PowerShell framework entrypoint for helix-forge modular test suites.
 #>
 [CmdletBinding()]
 param(

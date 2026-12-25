@@ -59,7 +59,7 @@ describe('org-scan report building', () => {
     assert.match(body, /Security & dependency alerts/);
     assert.match(body, /CodeQL code-scanning \| 1 \| 1 \| 1 \| 0 \| 3/);
     assert.match(body, /branches on process\.platform/);
-    assert.match(body, /org-scan: helix-test-lab global suite/);
+    assert.match(body, /org-scan: helix-forge global suite/);
     assert.match(body, /How to reproduce/);
   });
 

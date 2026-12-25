@@ -162,7 +162,7 @@ for (const dir of ['banners', 'social']) {
 console.log('legacy .png.stamped.png strays removed');
 
 // Mirror the stamped kit + drop-in social preview back into out/<repo>/
-// so the preserved recovery copy in helix-test-lab matches the repo.
+// so the preserved recovery copy in helix-forge matches the repo.
 const stageGithub = path.join(here, 'out', path.basename(repoRoot), '.github');
 const stageKit = path.join(stageGithub, 'branding');
 fs.mkdirSync(stageGithub, { recursive: true });

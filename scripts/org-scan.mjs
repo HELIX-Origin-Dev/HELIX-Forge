@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 
 const LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITE = path.join(LAB_ROOT, 'tests', 'shared', 'core', 'audit.mjs');
-const MARKER = '<!-- org-scan: helix-test-lab global suite -->';
+const MARKER = '<!-- org-scan: helix-forge global suite -->';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -327,7 +327,7 @@ function syncIssue(scan, isoDate) {
     console.log(`[dry-run] ${slug}: failures=${failures.length} actionable=${actionableCount} existingIssue=${openNumber ?? 'none'} action=${actionableCount ? (openNumber ? 'comment' : 'create') : (openNumber ? 'close-resolved' : 'none')}`);
     return;
   }
-  run('gh', ['label', 'create', 'org-scan', '--repo', slug, '--color', 'D93F0B', '--description', 'Automated org-scan findings (helix-test-lab global suite)', '--force']);
+  run('gh', ['label', 'create', 'org-scan', '--repo', slug, '--color', 'D93F0B', '--description', 'Automated org-scan findings (helix-forge global suite)', '--force']);
   if (actionableCount === 0) {
     if (openNumber) {
       run('gh', ['issue', 'close', String(openNumber), '-R', slug, '-c', `Resolved: global suite passes as of ${isoDate}. Closing this org-scan issue.`]);

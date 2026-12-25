@@ -18,7 +18,7 @@
     {
       "slug": "HELIX-Origin-Dev/HELIX-Forge",
       "protected": true,
-      "dir": "helix-test-lab"
+      "dir": "helix-forge"
     },
     {
       "slug": "HELIX-Origin-Dev/HELIX-TUI",

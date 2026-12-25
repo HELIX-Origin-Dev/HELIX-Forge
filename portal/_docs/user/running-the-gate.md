@@ -11,15 +11,15 @@ weight: 2
 With the lab checked out as a sibling of your project clone:
 
 ```bash
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root .
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile powershell --root . --shell pwsh
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile node --root .
+node ../helix-forge/tests/shared/core/gate.mjs --profile electron --root .
+node ../helix-forge/tests/shared/core/gate.mjs --profile powershell --root . --shell pwsh
+node ../helix-forge/tests/shared/core/gate.mjs --profile node --root .
 
 # Direct framework runners:
-node ../helix-test-lab/tests/node/test.mjs --root .
-node ../helix-test-lab/tests/electron/test.mjs --root .
-node ../helix-test-lab/tests/powershell/test.mjs --root . --shell pwsh
-powershell -NoProfile -ExecutionPolicy Bypass -File ../helix-test-lab/tests/powershell/test.ps1 -Root .
+node ../helix-forge/tests/node/test.mjs --root .
+node ../helix-forge/tests/electron/test.mjs --root .
+node ../helix-forge/tests/powershell/test.mjs --root . --shell pwsh
+powershell -NoProfile -ExecutionPolicy Bypass -File ../helix-forge/tests/powershell/test.ps1 -Root .
 ```
 
 - `--list` prints the resolved plan without executing anything.
@@ -31,7 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ../helix-test-lab/tests/powe
 Run cross-project benchmark and behavioral checks against any local repo checkout:
 
 ```bash
-node ../helix-test-lab/tests/shared/modules/bench.mjs --root . [--only <ids>] [--list] [--json]
+node ../helix-forge/tests/shared/modules/bench.mjs --root . [--only <ids>] [--list] [--json]
 ```
 
 This discovers applicable benches (`portal-build`, `typecheck`, `lint`, `feed-backfill`, `installer-split`, `powershell-bench`) without mutating the repository or user profile.

@@ -11,10 +11,10 @@ Secrets are **org-wide** — GitHub org secrets with visibility *all repositorie
 
 | Thing | Location | Tracked? |
 |---|---|---|
-| Secret **names** (documentation) | `helix-test-lab/.env.example` | yes |
+| Secret **names** (documentation) | `helix-forge/.env.example` | yes |
 | Secret **values** | `<org-root>/.env` (untracked org folder root) | **never** |
 | Key/certificate material | `<org-root>/signing/certs/` (untracked org signing folder) | **never** |
-| Sync tool | `helix-test-lab/scripts/sync-org-secrets.mjs` | yes |
+| Sync tool | `helix-forge/scripts/sync-org-secrets.mjs` | yes |
 
 The `.env` uses **path indirection** for file-backed material: keys like `WINDOWS_CODESIGN_PFX_BASE64_PATH` hold a path, and the sync tool resolves the file contents into the corresponding GitHub secret. This is exactly the mapping of the legacy `upload-helix-origin-secrets.ps1`, kept identical on purpose.
 

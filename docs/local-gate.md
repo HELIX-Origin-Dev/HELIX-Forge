@@ -16,15 +16,15 @@ The former local Linux VM leg (QEMU via xplat-lab) is **retired** from the gate:
 Against any clone, with the lab checked out as a sibling:
 
 ```
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root .
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile powershell --root . --shell pwsh
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile node --root .
+node ../helix-forge/tests/shared/core/gate.mjs --profile electron --root .
+node ../helix-forge/tests/shared/core/gate.mjs --profile powershell --root . --shell pwsh
+node ../helix-forge/tests/shared/core/gate.mjs --profile node --root .
 
 # Direct framework runners (also accept --list / --only):
-node ../helix-test-lab/tests/node/test.mjs --root .
-node ../helix-test-lab/tests/electron/test.mjs --root .
-node ../helix-test-lab/tests/powershell/test.mjs --root . --shell pwsh
-powershell -NoProfile -ExecutionPolicy Bypass -File ../helix-test-lab/tests/powershell/test.ps1 -Root .
+node ../helix-forge/tests/node/test.mjs --root .
+node ../helix-forge/tests/electron/test.mjs --root .
+node ../helix-forge/tests/powershell/test.mjs --root . --shell pwsh
+powershell -NoProfile -ExecutionPolicy Bypass -File ../helix-forge/tests/powershell/test.ps1 -Root .
 ```
 
 `--list` prints the resolved plan without executing anything. `--only <ids>` runs a subset of steps.

@@ -76,10 +76,10 @@ export function checkWorkflows(ctx) {
   // dependabot-auto-merge.yml are required-suite files, not retired.
   // Org-scan issues complement them for vulnerability signals.
 
-  if (exists('.github/workflows/cleanup-runs.yml') && pkg?.name !== 'helix-test-lab') {
+  if (exists('.github/workflows/cleanup-runs.yml') && pkg?.name !== 'helix-forge') {
     fail(
       'workflows',
-      '.github/workflows/cleanup-runs.yml: retired per-repo — org cleanup is owned by the helix-test-lab daily sweep (scripts/cleanup-runs.mjs); delete this workflow',
+      '.github/workflows/cleanup-runs.yml: retired per-repo — org cleanup is owned by the helix-forge daily sweep (scripts/cleanup-runs.mjs); delete this workflow',
     );
   }
 

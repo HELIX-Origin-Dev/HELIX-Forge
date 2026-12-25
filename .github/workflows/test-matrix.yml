@@ -65,7 +65,7 @@ on:
         type: string
         default: ''
       lab_ref:
-        description: 'Ref of helix-test-lab to check out for the gate runner'
+        description: 'Ref of helix-forge to check out for the gate runner'
         required: false
         type: string
         default: 'main'
@@ -132,7 +132,7 @@ on:
         type: string
         default: ''
       lab_ref:
-        description: 'Ref of helix-test-lab to check out for the gate runner'
+        description: 'Ref of helix-forge to check out for the gate runner'
         required: false
         type: string
         default: 'main'

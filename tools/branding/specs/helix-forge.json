@@ -1,7 +1,7 @@
 {
   "name": "helix-forge",
   "abbreviation": "HF",
-  "brandingDir": "../../../helix-test-lab/.github/branding",
+  "brandingDir": "../../../helix-forge/.github/branding",
   "profile": {
     "name": "helix-origin"
   },

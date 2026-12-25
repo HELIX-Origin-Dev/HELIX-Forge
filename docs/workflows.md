@@ -37,8 +37,8 @@ The `setup` job resolves the profile into a matrix (`tests/shared/core/matrix.mj
 Running the same gate locally against a clone is the same command:
 
 ```
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root .
-node ../helix-test-lab/tests/shared/core/gate.mjs --profile electron --root . --list   # plan only
+node ../helix-forge/tests/shared/core/gate.mjs --profile electron --root .
+node ../helix-forge/tests/shared/core/gate.mjs --profile electron --root . --list   # plan only
 ```
 
 ## Tokens and checkout

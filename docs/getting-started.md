@@ -4,7 +4,7 @@ Two ways to run the gate. Both execute the same command on all three operating s
 
 ## 1. Ad-hoc run against any repo (no setup)
 
-GitHub → **helix-test-lab** → *Actions* → **test-matrix** → *Run workflow*:
+GitHub → **helix-forge** → *Actions* → **test-matrix** → *Run workflow*:
 
 | Input | Example | Notes |
 |---|---|---|

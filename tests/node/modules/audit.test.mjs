@@ -479,7 +479,7 @@ describe('repo audit', () => {
     });
     const { status, out } = runSuite(root);
     assert.equal(status, 1, out);
-    assert.match(out, /retired per-repo — org cleanup is owned by the helix-test-lab/);
+    assert.match(out, /retired per-repo — org cleanup is owned by the helix-forge/);
   });
 
   it('fails gate calls naming an unknown profile', () => {

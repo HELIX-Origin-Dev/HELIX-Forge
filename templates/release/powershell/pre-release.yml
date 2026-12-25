@@ -1,7 +1,7 @@
 # Canonical PowerShell release workflow template (copy into a repo's
 # .github/workflows/release.yml and adapt the REPLACE blocks).
 #
-# Org standard (helix-test-lab/templates/release/powershell/):
+# Org standard (helix-forge/templates/release/powershell/):
 # - Tag-triggered (v*.*.*) + workflow_dispatch with a tag input.
 # - PUBLISH FIRST: notes-only release rendered from CHANGELOG.md into
 #   the org release-notes template (emoji headings, at-a-glance table,
@@ -464,7 +464,7 @@ jobs:
       tag: ${{ steps.issue.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout lab issue template (canonical format in helix-test-lab)
+      - name: Checkout lab issue template (canonical format in helix-forge)
         if: always()
         uses: actions/checkout@v7
         with:
