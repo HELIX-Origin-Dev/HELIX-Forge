@@ -36,7 +36,7 @@ on:
   workflow_call:
     inputs:
       repository:
-        description: 'Target repo, e.g. HELIX-Origin-Dev/nh-reader'
+        description: 'Target repo, e.g. HELIX-Origin-Dev/NH-Reader'
         required: true
         type: string
       ref:
@@ -103,7 +103,7 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        description: 'Target repo, e.g. HELIX-Origin-Dev/nh-reader'
+        description: 'Target repo, e.g. HELIX-Origin-Dev/NH-Reader'
         required: true
         type: string
       ref:
@@ -197,7 +197,7 @@ jobs:
       - name: Check out the lab (gate definitions)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
@@ -246,7 +246,7 @@ jobs:
       - name: Check out the lab (gate runner)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
@@ -338,10 +338,10 @@ jobs:
           ARCH_MACOS: ${{ inputs.build_arch_macos }}
         run: |
           set -euo pipefail
+          want() { [ "$PLATFORMS" = "all" ] && return 0; case ",$PLATFORMS," in *",$plat,"*) return 0;; esac; return 1; }
           matrix_for() {
             plat="$1"; arch="${2:-$ARCH_ALL}"; [ -n "$arch" ] || arch="$ARCH_ALL"
             inc='[]'
-            want() { [ "$PLATFORMS" = "all" ] && return 0; case ",$PLATFORMS," in *",$plat,"*) return 0;; esac; return 1; }
             if want && { [ "$arch" = "all" ] || [ "$arch" = "x64" ]; }; then
               inc=$(echo "$inc" | jq -c --arg os "$3" --arg label x64 --arg arch x64 '. + [{label:$label, os:$os, arch:$arch}]')
             fi
@@ -369,7 +369,7 @@ jobs:
   build-windows:
     name: Build Windows
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_windows == 'true' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_windows == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -379,7 +379,7 @@ jobs:
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
@@ -401,7 +401,7 @@ jobs:
   build-linux:
     name: Build Linux
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_linux == 'true' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_linux == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -411,7 +411,7 @@ jobs:
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
@@ -431,7 +431,7 @@ jobs:
   build-macos:
     name: Build macOS
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_macos == 'true' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_macos == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -441,7 +441,7 @@ jobs:
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
@@ -460,7 +460,7 @@ jobs:
   build-mobile:
     name: Build Mobile
     needs: resolve-builds
-    if: ${{ inputs.repository != 'HELIX-Origin-Dev/taurifier' && needs.resolve-builds.outputs.has_mobile == 'true' }}
+    if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_mobile == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -470,7 +470,7 @@ jobs:
       - name: Check out the lab (composite actions)
         uses: actions/checkout@v7
         with:
-          repository: HELIX-Origin-Dev/helix-test-lab
+          repository: HELIX-Origin-Dev/HELIX-Forge
           ref: ${{ inputs.lab_ref }}
           token: ${{ secrets.PAT_TOKEN || github.token }}
           path: lab
