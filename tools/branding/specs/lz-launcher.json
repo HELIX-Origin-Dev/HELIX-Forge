@@ -22,7 +22,7 @@
     "macOS",
     "Linux"
   ],
-  "panelTitle": "ELECTRON APP FOR LEWDZONE",
+  "panelTitle": "TAURI APP FOR LEWDZONE",
   "features": [
     {
       "title": "Dashboard",
@@ -49,7 +49,7 @@
       "sub": "Ad & popup blocking"
     }
   ],
-  "strip": "Open Source  •  Smart Install  •  Safe Download View  •  AdShield",
+  "strip": "Open Source  \u2022  Smart Install  \u2022  Safe Download View  \u2022  AdShield",
   "domain": "lz-launcher.helix-origin.club",
   "footer": "HELIX Origin   |   lz-launcher.helix-origin.club",
   "glyphBox": {
