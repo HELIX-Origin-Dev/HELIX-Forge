@@ -79,6 +79,16 @@ runs:
         if [ -n "$SDKMANAGER" ]; then
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
         fi
+        # API 37 platform trap (runner-images#13859): Google publishes
+        # platforms;android-37.0 which installs to android-37.0/, but
+        # AGP looks up the 'android-37' hash for compileSdk 37 (the
+        # current Tauri template default). Alias minor-suffixed dirs
+        # to the canonical name when the canonical one is absent.
+        for d in "$SDK_DIR"/platforms/android-*.0; do
+          [ -d "$d" ] || continue
+          canon="${d%.0}"
+          if [ ! -e "$canon" ]; then ln -sfn "$d" "$canon"; echo "aliased $d -> $canon"; fi
+        done
       shell: bash
 
     - name: Install dependencies
@@ -101,7 +111,11 @@ runs:
       working-directory: target
       shell: bash
       env:
-        RUSTFLAGS: -D warnings
+        # 16 KB page alignment (Play requirement for targetSdk 35+):
+        # NDK r28+ aligns by default, the runner-default r27 does not.
+        # Must ride the RUSTFLAGS env var (Tauri CLI appends to it);
+        # .cargo/config rustflags would be silently overridden.
+        RUSTFLAGS: "-D warnings -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
         KEYSTORE_B64: ${{ inputs.keystore_b64 }}
         ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore_password }}
         ANDROID_KEY_PASSWORD: ${{ inputs.key_password }}
