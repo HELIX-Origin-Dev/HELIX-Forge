@@ -89,9 +89,9 @@ runs:
           mkdir -p "build-test-assets/$arch"
           # Builder CLI vocabulary: darwin (not macos — yargs rejects it).
           if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p darwin -a "$arch" --bundle-targets dmg
+            HELIX_BUILD_OUT="$OUT" NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" R34V_BUILD_OUT="$OUT" R34G_BUILD_OUT="$OUT" node scripts/build-app.mjs -p darwin -a "$arch" --bundle-targets dmg
           elif [ -f scripts/build-app.mjs ]; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
+            HELIX_BUILD_OUT="$OUT" NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" R34V_BUILD_OUT="$OUT" R34G_BUILD_OUT="$OUT" node scripts/build-app.mjs
           else
             npx tauri build --target "$triple" --bundles dmg
           fi

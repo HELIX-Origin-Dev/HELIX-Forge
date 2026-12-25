@@ -150,9 +150,9 @@ runs:
             unset PKG_CONFIG_ALLOW_CROSS PKG_CONFIG_PATH APPIMAGE_EXTRACT_AND_RUN
           fi
           if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs -p linux -a "$arch" --bundle-targets deb,appimage,rpm
+            HELIX_BUILD_OUT="$OUT" NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" R34V_BUILD_OUT="$OUT" R34G_BUILD_OUT="$OUT" node scripts/build-app.mjs -p linux -a "$arch" --bundle-targets deb,appimage,rpm
           elif [ -f scripts/build-app.mjs ]; then
-            NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" node scripts/build-app.mjs
+            HELIX_BUILD_OUT="$OUT" NH_BUILD_OUT="$OUT" LZ_BUILD_OUT="$OUT" R34V_BUILD_OUT="$OUT" R34G_BUILD_OUT="$OUT" node scripts/build-app.mjs
           else
             npx tauri build --target "$triple" --bundles deb,appimage,rpm
           fi
