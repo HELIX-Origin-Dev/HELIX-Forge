@@ -1,0 +1,65 @@
+{
+  "name": "edge-services",
+  "abbreviation": "ES",
+  "brandingDir": "../../../edge-services/.github/branding",
+  "profile": {
+    "name": "helix-origin"
+  },
+  "bannerTitle": "Edge Services",
+  "titleLines": [
+    "Edge",
+    "Services"
+  ],
+  "titleOneLine": true,
+  "tagline": "Cloudflare Workers, Health Monitoring & Edge Routing",
+  "socialLines": [
+    "Modular Cloudflare Workers, live",
+    "DNS health monitoring, uptime KV",
+    "and declarative zone rules."
+  ],
+  "platforms": [
+    "Cloudflare",
+    "GitHub"
+  ],
+  "panelTitle": "MODULAR EDGE INFRASTRUCTURE",
+  "features": [
+    {
+      "title": "Health",
+      "sub": "DNS & 90d uptime"
+    },
+    {
+      "title": "Cloud Index",
+      "sub": "Repo aggregation"
+    },
+    {
+      "title": "Zone Sync",
+      "sub": "Rules & routes"
+    },
+    {
+      "title": "Cache Control",
+      "sub": "5s error TTL"
+    },
+    {
+      "title": "Observability",
+      "sub": "Logs & traces"
+    },
+    {
+      "title": "CI/CD",
+      "sub": "GitHub Actions"
+    }
+  ],
+  "strip": "Cloudflare Workers  \u2022  Health Probes  \u2022  Zone Sync  \u2022  Cache Rules",
+  "domain": "health.helix-origin.club",
+  "footer": "HELIX Origin   |   health.helix-origin.club",
+  "glyphBox": {
+    "x": 24,
+    "y": 24,
+    "w": 80,
+    "h": 80
+  },
+  "logoOps": {
+    "dark": [],
+    "light": []
+  },
+  "logoImage": "../../../../../holiday-icons/edge-services-icon-master.png"
+}

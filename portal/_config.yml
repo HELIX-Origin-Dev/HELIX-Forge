@@ -1,11 +1,11 @@
-# HELIX Test Lab documentation — configuration for the Obsidian theme.
+# HELIX Forge documentation — configuration for the Obsidian theme.
 # Docs-only site: content lives in _docs/; configuration is per site,
 # here in _config.yml.
 # Consumed at build time by scripts/build-pages.mjs and at runtime by
 # assets/js/site-config.js (merged over assets/js/config.js defaults).
 
-title: "HELIX Test Lab Documentation"
-description: "Documentation for HELIX Test Lab — the org's reusable cross-platform test gate (Windows/macOS/Linux), gate profiles, global standards suite, and secrets model."
+title: "HELIX Forge Documentation"
+description: "Documentation for HELIX Forge — the org's reusable cross-platform test gate (Windows/macOS/Linux), gate profiles, global standards suite, and secrets model."
 logo: /assets/img/logo.svg
 color_scheme: dark
 
@@ -60,7 +60,7 @@ catalog:
 
 # Shared top-bar (header) overrides for this site.
 header:
-  brand_label: "HELIX Test Lab"
+  brand_label: "HELIX Forge"
   # status_url / news_url default to portal.hub_url (the hub);
   # brand_href / github_org_url / discussions_url can be overridden here too.
 
@@ -76,7 +76,7 @@ collections:
   docs:
     label: Documentation
     index_label: Docs
-    book_title: "HELIX Test Lab Documentation"
+    book_title: "HELIX Forge Documentation"
     layout: docs
     source: _docs
     output: true
