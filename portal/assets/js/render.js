@@ -125,7 +125,9 @@ export function classifyWorkflowStatus(run) {
 }
 
 function summarizeRepoCI(repo) {
-  const runs = repo.workflows || [];
+  const runs = (repo.workflows || []).filter(
+    (r) => r.conclusion !== 'skipped' && r.conclusion !== 'cancelled'
+  );
   if (runs.length === 0) return { tone: 'neutral', label: 'No CI' };
   if (runs.some((r) => r.status === 'in_progress' || r.status === 'queued')) {
     return { tone: 'warn', label: 'CI Running' };
@@ -133,7 +135,7 @@ function summarizeRepoCI(repo) {
   if (runs.some((r) => r.conclusion === 'failure' || r.conclusion === 'timed_out')) {
     return { tone: 'fail', label: 'CI Failing' };
   }
-  if (runs.every((r) => r.conclusion === 'success' || r.conclusion === 'skipped')) {
+  if (runs.every((r) => r.conclusion === 'success')) {
     return { tone: 'ok', label: 'CI Passing' };
   }
   return { tone: 'neutral', label: 'CI Mixed' };

@@ -54,8 +54,13 @@ async function ghGet(url) {
 }
 
 function summarizeRuns(runs) {
+  // Keep latest non-skipped, non-cancelled run per unique workflow.
+  const sorted = [...(runs || [])].sort(
+    (a, b) => Date.parse(b.created_at || b.updated_at || 0) - Date.parse(a.created_at || a.updated_at || 0)
+  );
   const byWf = new Map();
-  for (const run of runs || []) {
+  for (const run of sorted) {
+    if (run.conclusion === 'skipped' || run.conclusion === 'cancelled') continue;
     const key = run.path || String(run.workflow_id) || run.name;
     if (!byWf.has(key)) {
       const started = run.run_started_at ? Date.parse(run.run_started_at) : Date.parse(run.created_at);
@@ -151,7 +156,7 @@ async function main() {
 
     try {
       const runs = await ghGet(
-        `${API_BASE}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo.name)}/actions/runs?per_page=15`
+        `${API_BASE}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo.name)}/actions/runs?per_page=40`
       );
       workflows = summarizeRuns(runs.workflow_runs || []);
     } catch (err) {

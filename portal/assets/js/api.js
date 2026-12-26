@@ -257,9 +257,13 @@ function writeClientCache(payload) {
 }
 
 function summarizeWorkflowRuns(runs) {
-  // Keep latest run per unique workflow name
+  // Keep latest non-skipped, non-cancelled run per unique workflow name.
+  const sorted = [...(runs || [])].sort(
+    (a, b) => Date.parse(b.created_at || b.updated_at || 0) - Date.parse(a.created_at || a.updated_at || 0)
+  );
   const byWorkflow = new Map();
-  for (const run of runs || []) {
+  for (const run of sorted) {
+    if (run.conclusion === 'skipped' || run.conclusion === 'cancelled') continue;
     const key = run.name || run.path || String(run.workflow_id);
     if (!byWorkflow.has(key)) {
       const started = run.run_started_at ? Date.parse(run.run_started_at) : Date.parse(run.created_at);
@@ -385,7 +389,7 @@ export async function fetchLiveOrgStatus({ force = false, signal, fallbackRepos 
 
       try {
         const runsRes = await fetchJson(
-          `${API_BASE}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo.name)}/actions/runs?per_page=15`,
+          `${API_BASE}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo.name)}/actions/runs?per_page=40`,
           signal
         );
         noteRate(runsRes.rateLimit);

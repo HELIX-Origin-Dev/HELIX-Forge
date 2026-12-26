@@ -47,6 +47,7 @@ import { fileURLToPath } from 'node:url';
 export const TARGET_CONCLUSIONS = new Set([
   'failure',
   'cancelled',
+  'skipped',
   'timed_out',
   'startup_failure',
   'action_required',
@@ -87,7 +88,7 @@ export function selectTargets(runs, currentRunId = 0, options = {}) {
     if (Number(run.id) === Number(currentRunId)) return false;
     if (run.status !== 'completed') return false;
     if (!TARGET_CONCLUSIONS.has(run.conclusion)) return false;
-    if (options.includeAllCancelled && run.conclusion === 'cancelled') return true;
+    if (options.includeAllCancelled && (run.conclusion === 'cancelled' || run.conclusion === 'skipped')) return true;
     if (activeWorkflowIds && run.workflow_id != null && !activeWorkflowIds.has(Number(run.workflow_id))) {
       return true; // retired workflow: no successor can ever arrive
     }
