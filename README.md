@@ -22,6 +22,16 @@ The apps ship to **Windows, macOS and Linux**, and tests have already caught bug
 - Locally, the gate runs against your clone on the host OS (fast loop).
 - Here, every run is **tri-platform**: `windows-latest`, `ubuntu-latest`, `macos-latest`. The macOS leg is the one nothing local can replace (macOS may only be virtualized on Apple hardware).
 
+## Cloning without branding assets
+
+Org branding recovery copies (`tools/branding/out/`) and org-specific specs (`tools/branding/specs/*.json`) remain tracked in this repository via Git LFS so they are never lost. To clone the tooling without downloading or checking out those assets, use a partial clone with sparse checkout:
+
+```bash
+git clone --filter=blob:none --no-checkout https://github.com/HELIX-Origin-Dev/HELIX-Forge.git
+git -C HELIX-Forge sparse-checkout set --no-cone '/*' '!/tools/branding/out/' '!/tools/branding/specs/*.json' '/tools/branding/specs/example.json.example'
+git -C HELIX-Forge checkout
+```
+
 ## Documentation
 
 Extensive docs live in [`docs/`](docs/README.md) — [getting started](docs/getting-started.md), [workflow anatomy](docs/workflows.md), the [secrets model](docs/secrets.md), and the [local gate](docs/local-gate.md). This repository deliberately ships **no portal site**; the docs folder is the documentation surface. The standard root set (README, LICENSE, CHANGELOG, SECURITY, CODE_OF_CONDUCT, .gitignore) is present per the org's repo standards.
