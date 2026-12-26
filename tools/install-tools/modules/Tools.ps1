@@ -1,4 +1,4 @@
-# Tools.ps1 — tool catalogue (specs, target dirs) and shared helpers.
+﻿# Tools.ps1 — tool catalogue (specs, target dirs) and shared helpers.
 # Dot-sourced by app.ps1 after Config.ps1 and Process.ps1. Per-toolchain
 # install/download/place/config methods live in modules/profiles/<tool>.ps1;
 # generic actions over all toolchains live in modules/Lifecycle.ps1.

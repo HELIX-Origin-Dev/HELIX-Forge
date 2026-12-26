@@ -1,4 +1,4 @@
-# ToolState.ps1 — detect what is actually installed on this machine.
+﻿# ToolState.ps1 — detect what is actually installed on this machine.
 # Dot-sourced by app.ps1 after Tools.ps1. Sources, in order: the mirrored
 # target dir's own probe, the pre-migration C: default / known portable
 # locations, and the uninstall registry. Powers -List, TUI detail panes,

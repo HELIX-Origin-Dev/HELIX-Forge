@@ -1,4 +1,4 @@
-# Process.ps1 — status logging, checked process runs, and downloads.
+﻿# Process.ps1 — status logging, checked process runs, and downloads.
 # Dot-sourced by app.ps1. Write-Status mirrors every line to the console,
 # the retained log file, and (in TUI mode) the HELIX TUI console pane.
 

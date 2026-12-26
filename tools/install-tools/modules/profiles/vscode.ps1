@@ -1,4 +1,4 @@
-# vscode.ps1 — VS Code toolchain profile (see profiles/vscode.md).
+﻿# vscode.ps1 — VS Code toolchain profile (see profiles/vscode.md).
 
 function Get-VsCodeArchiveInfo {
     return @{ FileName = 'VSCode-win32-x64.zip'; Url = 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' }

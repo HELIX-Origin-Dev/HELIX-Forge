@@ -1,4 +1,4 @@
-# rustup.ps1 — Rustup toolchain profile (see profiles/rustup.md).
+﻿# rustup.ps1 — Rustup toolchain profile (see profiles/rustup.md).
 # No portable zip exists upstream; the official rustup-init payload is
 # placed/run with RUSTUP_HOME/CARGO_HOME pointed at the correct homes.
 

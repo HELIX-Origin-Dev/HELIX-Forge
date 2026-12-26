@@ -1,4 +1,4 @@
-# python.ps1 — Python toolchain profile (see profiles/python.md).
+﻿# python.ps1 — Python toolchain profile (see profiles/python.md).
 
 function Get-PythonArchiveInfo {
     $version = Resolve-LatestPythonVersion

@@ -1,4 +1,4 @@
-# gh.ps1 — GitHub CLI toolchain profile (see profiles/gh.md).
+﻿# gh.ps1 — GitHub CLI toolchain profile (see profiles/gh.md).
 
 function Get-GhArchiveInfo {
     $asset = Get-GhReleaseAsset 'cli/cli' 'gh_*_windows_amd64.zip'

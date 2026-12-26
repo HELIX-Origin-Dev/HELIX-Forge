@@ -1,4 +1,4 @@
-# git-lfs.ps1 — Git LFS toolchain profile (see profiles/git-lfs.md).
+﻿# git-lfs.ps1 — Git LFS toolchain profile (see profiles/git-lfs.md).
 
 function Get-GitLfsArchiveInfo {
     $asset = Get-GhReleaseAsset 'git-lfs/git-lfs' 'git-lfs-windows-amd64-*.zip'

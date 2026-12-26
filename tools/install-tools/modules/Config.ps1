@@ -1,4 +1,4 @@
-# Config.ps1 — ini configuration and path mirroring for install-tools.
+﻿# Config.ps1 — ini configuration and path mirroring for install-tools.
 # Dot-sourced by app.ps1. Globals set here: $DriveLetter, $InstallerDir,
 # $LogDir, $ConfigIni (hashtable), $DryRun, $Force, $ForceDownload, $Yes.
 

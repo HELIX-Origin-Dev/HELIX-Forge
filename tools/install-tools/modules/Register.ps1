@@ -1,4 +1,4 @@
-# Register.ps1 — registration for portable installs.
+﻿# Register.ps1 — registration for portable installs.
 # Dot-sourced by app.ps1. Portable ZIPs are simply placed at the
 # target dir; "registered correctly" means the same surfaces an
 # installer would touch, written per-user (no admin):

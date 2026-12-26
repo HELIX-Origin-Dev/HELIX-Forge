@@ -1,4 +1,4 @@
-# imagemagick.ps1 — ImageMagick toolchain profile (see profiles/imagemagick.md).
+﻿# imagemagick.ps1 — ImageMagick toolchain profile (see profiles/imagemagick.md).
 
 function Get-ImageMagickArchiveInfo {
     $asset = Get-GhReleaseAsset 'ImageMagick/ImageMagick' 'ImageMagick-*-portable-Q16-HDRI-x64.7z'

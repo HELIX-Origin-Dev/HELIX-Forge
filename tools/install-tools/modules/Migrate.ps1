@@ -1,4 +1,4 @@
-# Migrate.ps1 — relocation: existing/portable installs and cache/appdata.
+﻿# Migrate.ps1 — relocation: existing/portable installs and cache/appdata.
 # Dot-sourced by app.ps1 after ToolState.ps1.
 #
 # Two kinds of migration, both ending in a junction so every existing

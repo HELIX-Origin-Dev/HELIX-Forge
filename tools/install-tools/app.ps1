@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     install-tools — DevBox tool manager (install / update / repair /
     uninstall per tool; migration runs automatically on install), on

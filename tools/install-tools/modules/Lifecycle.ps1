@@ -1,4 +1,4 @@
-# Lifecycle.ps1 — toolchain-wide actions over all profiles.
+﻿# Lifecycle.ps1 — toolchain-wide actions over all profiles.
 # Dot-sourced by app.ps1 after Migrate.ps1 and modules/profiles/*.ps1.
 #
 # Top-level actions (main menu / headless -Action):

@@ -1,4 +1,4 @@
-# node.ps1 — Node.js LTS toolchain profile (see profiles/node.md).
+﻿# node.ps1 — Node.js LTS toolchain profile (see profiles/node.md).
 
 function Get-NodeArchiveInfo {
     $index = Invoke-RestMethod -Uri 'https://nodejs.org/dist/index.json'

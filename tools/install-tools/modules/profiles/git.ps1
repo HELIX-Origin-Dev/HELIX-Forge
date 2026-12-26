@@ -1,4 +1,4 @@
-# git.ps1 — Git toolchain profile (see profiles/git.md for the proven manual method).
+﻿# git.ps1 — Git toolchain profile (see profiles/git.md for the proven manual method).
 
 function Get-GitArchiveInfo {
     $asset = Get-GhReleaseAsset 'git-for-windows/git' 'PortableGit-*-64-bit.7z.exe'

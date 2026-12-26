@@ -1,4 +1,4 @@
-# Paging.ps1 — pure list-window paging math for the TUI menus.
+﻿# Paging.ps1 — pure list-window paging math for the TUI menus.
 # Dot-sourced by app.ps1. No console/IO dependencies: given a count,
 # visible row count, selection, and current offset, decide the offset
 # that keeps the selection visible or pages by one screenful.

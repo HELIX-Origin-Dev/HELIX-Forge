@@ -1,4 +1,4 @@
-# ripgrep.ps1 — RipGrep toolchain profile (see profiles/ripgrep.md).
+﻿# ripgrep.ps1 — RipGrep toolchain profile (see profiles/ripgrep.md).
 
 function Get-RipgrepArchiveInfo {
     $asset = Get-GhReleaseAsset 'BurntSushi/ripgrep' 'ripgrep-*-x86_64-pc-windows-msvc.zip'
