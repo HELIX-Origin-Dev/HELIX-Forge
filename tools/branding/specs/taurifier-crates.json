@@ -1,0 +1,65 @@
+{
+  "name": "taurifier-crates",
+  "abbreviation": "TC",
+  "brandingDir": "../../../taurifier-crates/.github/branding",
+  "profile": {
+    "name": "helix-origin"
+  },
+  "bannerTitle": "Taurifier Crates",
+  "titleLines": [
+    "Taurifier Crates"
+  ],
+  "titleOneLine": true,
+  "tagline": "Companion Rust Crates Extending Tauri v2 Apps",
+  "socialLines": [
+    "Reusable Rust crates providing opt-in",
+    "capabilities beyond upstream Tauri v2",
+    "for Taurifier and custom desktop apps."
+  ],
+  "platforms": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "panelTitle": "TAURI V2 COMPANION CRATES",
+  "features": [
+    {
+      "title": "Adblock",
+      "sub": "EasyList & EasyPrivacy"
+    },
+    {
+      "title": "Icon Switching",
+      "sub": "Scheduled & event swaps"
+    },
+    {
+      "title": "Cross-OS",
+      "sub": "cfg-gated platform APIs"
+    },
+    {
+      "title": "Pure Core",
+      "sub": "Headlessly unit-tested"
+    },
+    {
+      "title": "Zero Warnings",
+      "sub": "deny(warnings) enforced"
+    },
+    {
+      "title": "Opt-In",
+      "sub": "Install via --crate"
+    }
+  ],
+  "strip": "Open Source  •  Rust  •  Tauri v2  •  Windows  •  macOS  •  Linux",
+  "domain": "taurifier-crates.helix-origin.club",
+  "footer": "HELIX Origin   |   taurifier-crates.helix-origin.club",
+  "glyphBox": {
+    "x": 20,
+    "y": 22,
+    "w": 88,
+    "h": 96
+  },
+  "logoOps": {
+    "dark": [],
+    "light": []
+  },
+  "logoImage": "../../../../../holiday-icons/taurifier-icon-master.png"
+}
