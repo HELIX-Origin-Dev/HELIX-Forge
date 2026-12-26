@@ -47,7 +47,7 @@ jobs:
         working-directory: portal
         run: |
           node scripts/build-pages.mjs _site
-          printf '{"status":"ok","service":"helix-test-lab-docs","domain":"helix-test-lab.helix-origin.club"}\n' > _site/health
+          printf '{"status":"ok","service":"helix-forge-docs","domain":"helix-forge.helix-origin.club"}\n' > _site/health
           touch _site/.nojekyll
 
       - name: Upload Pages artifact

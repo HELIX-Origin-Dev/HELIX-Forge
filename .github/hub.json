@@ -6,7 +6,7 @@
   "fallback_description": "HELIX Origin's own internal test infrastructure \u2014 the shared cross-platform test gate every org repo runs through (one gate definition executed identically on Windows, macOS, and Linux in CI and locally). Org-internal only: excluded from the org hub catalog by design.",
   "featured": false,
   "docs_title": "HELIX Test Lab Docs",
-  "docs_url": "https://helix-test-lab.helix-origin.club/",
+  "docs_url": "https://helix-forge.helix-origin.club/",
   "icon": ".github/branding/logo/png/helix-test-lab-256x256-dark.png",
   "icon_light": ".github/branding/logo/png/helix-test-lab-256x256-light.png",
   "preview_image": ".github/branding/social/github-social-preview-1280x640-dark.png",

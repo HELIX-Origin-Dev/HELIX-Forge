@@ -17,7 +17,7 @@ org:
   display_name: HELIX Origin
 
 portal:
-  domain: helix-test-lab.helix-origin.club
+  domain: helix-forge.helix-origin.club
   hub_url: https://www.helix-origin.club
   health_worker_url: https://health.helix-origin.club/health
   health_dashboard_url: https://health.helix-origin.club/
@@ -65,7 +65,7 @@ header:
   # brand_href / github_org_url / discussions_url can be overridden here too.
 
 footer:
-  content: HELIX Origin — helix-test-lab.helix-origin.club
+  content: HELIX Origin — helix-forge.helix-origin.club
 
 search:
   enabled: false
