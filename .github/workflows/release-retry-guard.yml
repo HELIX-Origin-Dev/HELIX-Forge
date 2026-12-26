@@ -4,7 +4,7 @@
 # runner-capacity cancellations (`cancelled`), dispatches a fresh attempt=1 run.
 # Genuine compile/test failures are never retried.
 name: Release Retry Guard
-run-name: "Release Retry Guard · ${{ github.event_name }}"
+run-name: "Release Retry Guard · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   schedule:
