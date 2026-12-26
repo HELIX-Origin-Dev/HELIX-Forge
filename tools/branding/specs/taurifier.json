@@ -1,7 +1,7 @@
 {
   "name": "taurifier",
   "abbreviation": "TF",
-  "brandingDir": "../../../nativefier/.github/branding",
+  "brandingDir": "../../../taurifier/.github/branding",
   "dmg": true,
   "profile": {
     "name": "helix-origin"
