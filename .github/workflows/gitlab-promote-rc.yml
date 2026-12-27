@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GITLAB_GROUP_PATH: HELIX-Origin/Taurifier-Catalogue
+  GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
 
 jobs:
   promote-rc:
@@ -37,7 +37,7 @@ jobs:
           import json, os, re, urllib.error, urllib.parse, urllib.request
 
           token = os.environ.get("GL_PAT_TOKEN", "").strip()
-          group_path = os.environ.get("GITLAB_GROUP_PATH", "HELIX-Origin/Taurifier-Catalogue").strip()
+          group_path = os.environ.get("GITLAB_GROUP_PATH", "HELIX-Origin/Taurifier/Catalogue").strip()
           dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
           if not token:
               raise SystemExit("GL_PAT_TOKEN is missing")

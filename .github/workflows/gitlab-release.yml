@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       slug:
-        description: "GitLab repo slug under HELIX-Origin/Taurifier-Catalogue (e.g. youtube, lewdzone, nh-reader)"
+        description: "GitLab repo slug under HELIX-Origin/Taurifier/Catalogue (e.g. youtube, lewdzone, nh-reader)"
         required: true
         type: string
       tag:
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GITLAB_GROUP_PATH: HELIX-Origin/Taurifier-Catalogue
+  GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
   RUSTFLAGS: "-D warnings"
 
 jobs:
