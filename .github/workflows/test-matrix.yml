@@ -184,6 +184,11 @@ on:
         required: false
         type: boolean
         default: false
+      attempt:
+        description: 'Auto-retry attempt counter (internal; max 3)'
+        required: false
+        type: string
+        default: '1'
 
 permissions:
   contents: read
@@ -535,3 +540,51 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
+  # Bounded auto-retry for capacity-cancelled macOS/iOS legs
+  # (org standard, 2026-12-26): re-dispatches ONLY the cancelled
+  # platform(s) — max 3 attempts, never on genuine failures
+  # (outcome == 'failure' is not retried and stays visible in the
+  # leg logs). Manual dispatches only; workflow_call callers retry
+  # via their own release auto-retry. Legs are continue-on-error, so
+  # a capacity-cancelled run still concludes green; the retry exists
+  # to give scarce-pool builds enough chances to actually run.
+  auto-retry-capacity:
+    name: Auto-retry capacity legs
+    needs: [build-macos, build-ios]
+    if: |
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.attempt || '1') != '3' &&
+      (needs.build-macos.outcome == 'cancelled' || needs.build-ios.outcome == 'cancelled')
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-dispatch capacity-cancelled macOS/iOS legs (max 3 attempts)
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          CURRENT: ${{ inputs.attempt || '1' }}
+          MACOS_OUTCOME: ${{ needs.build-macos.outcome }}
+          IOS_OUTCOME: ${{ needs.build-ios.outcome }}
+        run: |
+          set -euo pipefail
+          NEXT=$((CURRENT + 1))
+          dispatch() {
+            gh workflow run test-matrix.yml --repo "${{ github.repository }}" --ref "${{ inputs.lab_ref || 'main' }}" \
+              -f repository="${{ inputs.repository }}" \
+              -f ref="${{ inputs.ref }}" \
+              -f profile="${{ inputs.profile }}" \
+              -f build_platforms="$1" \
+              -f build_arch="${{ inputs.build_arch }}" \
+              -f build_arch_macos="${{ inputs.build_arch_macos }}" \
+              -f skip_tests=true \
+              -f attempt="$NEXT"
+          }
+          if [ "$MACOS_OUTCOME" = "cancelled" ]; then
+            echo "macOS leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT..."
+            dispatch macos
+          fi
+          if [ "$IOS_OUTCOME" = "cancelled" ]; then
+            echo "iOS leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT..."
+            dispatch ios
+          fi
