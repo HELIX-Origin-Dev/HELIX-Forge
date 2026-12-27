@@ -28,14 +28,12 @@
     {
       "slug": "HELIX-Origin-Dev/LZ-Launcher",
       "protected": true,
-      "dir": "lz-launcher",
-      "ci": { "profile": "tauri" }
+      "dir": "lz-launcher"
     },
     {
       "slug": "HELIX-Origin-Dev/NH-Reader",
       "protected": true,
-      "dir": "nh-reader",
-      "ci": { "profile": "tauri" }
+      "dir": "nh-reader"
     },
     {
       "slug": "HELIX-Origin-Dev/R34V-Player",
