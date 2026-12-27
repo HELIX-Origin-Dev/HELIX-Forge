@@ -31,14 +31,12 @@ jobs:
       - name: Scan GitLab group and promote verified -rc.N tags
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
-          GH_PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess, tempfile, urllib.error, urllib.parse, urllib.request
 
           API_BASE = "https://gitlab.com/api/v4"
-          GH_API_BASE = "https://api.github.com"
 
           token = os.environ.get("GL_PAT_TOKEN", "").strip()
           group_path = os.environ.get("GITLAB_GROUP_PATH", "HELIX-Origin/Taurifier/Catalogue").strip()
@@ -108,28 +106,45 @@ jobs:
                       return False
                   raise
 
-          def dispatch_stable_build(slug, stable_tag):
-              """Rebuild at the stable tag via the Forge GitLab
-              release workflow. Promotion must REBUILD, not
-              re-publish rc assets: rc binaries carry rc-internal
-              versions, so the stable release is produced by a
-              fresh build at the stable tag (same commit) whose
-              assets stamp the stable version throughout."""
-              gh_token = os.environ.get("GH_PAT_TOKEN", "").strip()
-              if not gh_token:
-                  raise RuntimeError("GH_PAT_TOKEN is required to dispatch the stable rebuild")
-              url = f"{GH_API_BASE}/repos/HELIX-Origin-Dev/HELIX-Forge/actions/workflows/gitlab-release.yml/dispatches"
-              payload = json.dumps({"ref": "main", "inputs": {"slug": slug, "tag": stable_tag}}).encode()
-              req = urllib.request.Request(url, data=payload, method="POST")
-              req.add_header("Authorization", f"Bearer {gh_token}")
-              req.add_header("Accept", "application/vnd.github+json")
-              req.add_header("Content-Type", "application/json")
-              req.add_header("User-Agent", "helix-forge-promote-rc")
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as resp:
-                      return resp.status
-              except urllib.error.HTTPError as e:
-                  raise RuntimeError(f"dispatch failed HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:200]}") from e
+          def republish_under_stable(pid, path, stable_tag, links):
+              """Re-upload every rc asset under the stable package
+              version so the stable release is a real new release
+              (not links into -rc.N package versions). Promotion
+              updates versions: files are downloaded from the rc
+              links and PUT to packages/generic/<slug>/<stable>/<file>.
+              Returns asset links pointing at the stable-version URLs.
+              Idempotent: generic PUT overwrites the same path."""
+              enc_project = q(f"{group_path}/{path}")
+              new_links = []
+              with tempfile.TemporaryDirectory() as tmp:
+                  for l in links:
+                      raw_name = str(l["name"])
+                      file_name = raw_name.replace(" ", "-")
+                      download_url = l["url"]
+                      local = os.path.join(tmp, file_name)
+                      r = subprocess.run(
+                          ["curl", "--fail", "--silent", "--show-error", "-L",
+                           "--header", f"PRIVATE-TOKEN: {token}",
+                           "-o", local, download_url],
+                          capture_output=True, text=True, timeout=600,
+                      )
+                      if r.returncode != 0:
+                          raise RuntimeError(f"download failed for {raw_name}: {r.stderr.strip()[:200]}")
+                      pkg_url = (
+                          f"{API_BASE}/projects/{enc_project}/packages/generic/"
+                          f"{q(path)}/{q(stable_tag)}/{q(file_name)}"
+                      )
+                      r = subprocess.run(
+                          ["curl", "--fail", "--silent", "--show-error",
+                           "--header", f"PRIVATE-TOKEN: {token}",
+                           "--upload-file", local, pkg_url],
+                          capture_output=True, text=True, timeout=900,
+                      )
+                      if r.returncode != 0:
+                          raise RuntimeError(f"upload failed for {file_name}: {r.stderr.strip()[:200]}")
+                      new_links.append({"name": file_name, "url": pkg_url, "link_type": "package"})
+                      print(f"  republished {file_name} under {stable_tag}")
+              return new_links
 
           rc_re = re.compile(r"^(v)(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$")
 
@@ -182,17 +197,29 @@ jobs:
                       print(f"DRY_RUN promote {path}: {tag} -> {stable_tag} ({commit_sha[:7]}, {len(links)} assets)")
                       promoted += 1
                       continue
+                  # Re-publish assets under the stable version first
+                  # (idempotent PUTs; a crash here leaves no stable
+                  # release behind and the next hourly run retries).
+                  asset_links = republish_under_stable(pid, path, stable_tag, links)
                   if not tag_exists(pid, stable_tag):
                       api("POST", f"projects/{pid}/repository/tags", {"tag_name": stable_tag, "ref": commit_sha})
-                  # Rebuild at the stable tag (same commit): the
-                  # Forge GitLab release workflow produces the
-                  # stable release with stable-stamped assets.
-                  # Idempotent: if the build already created the
-                  # release, the candidate filter skips it above;
-                  # while it runs, the per slug+tag concurrency
-                  # group serializes any duplicate dispatch.
-                  dispatch_stable_build(path, stable_tag)
-                  print(f"PROMOTED {path}: {tag} -> {stable_tag} (stable rebuild dispatched)")
+                  try:
+                      api(
+                          "POST",
+                          f"projects/{pid}/releases",
+                          {
+                              "name": f"{path} {stable_tag}",
+                              "tag_name": stable_tag,
+                              "description": f"Promoted from verified pre-release `{tag}` ({commit_sha[:7]}); assets re-published under `{stable_tag}`. Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
+                              "assets": {"links": asset_links},
+                          },
+                      )
+                  except ApiError as e:
+                      if e.code == 409:
+                          print(f"SKIP {path} {stable_tag}: stable release already exists (race)")
+                          continue
+                      raise
+                  print(f"PROMOTED {path}: {tag} -> {stable_tag} ({len(asset_links)} assets)")
                   promoted += 1
               except ApiError as e:
                   failures += 1
