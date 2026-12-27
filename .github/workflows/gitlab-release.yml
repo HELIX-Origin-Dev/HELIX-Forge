@@ -1,5 +1,5 @@
 name: GitLab Catalogue Release
-run-name: "GitLab Release · ${{ inputs.slug }} · ${{ inputs.tag }}"
+run-name: "GitLab Release · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.slug }} · ${{ inputs.tag }}"
 
 on:
   workflow_dispatch:
