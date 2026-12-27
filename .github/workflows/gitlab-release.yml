@@ -82,7 +82,7 @@ jobs:
           ls -la ../out-linux-${{ matrix.arch }}
 
       - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: out-linux-${{ matrix.arch }}/*
@@ -144,7 +144,7 @@ jobs:
           Get-ChildItem -Path $out
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-${{ matrix.arch }}
           path: out-windows-${{ matrix.arch }}/*
@@ -204,22 +204,145 @@ jobs:
           ls -la ../out-android
 
       - name: Upload Android artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: out-android/*
           if-no-files-found: warn
           retention-days: 7
 
+  # macOS/iOS legs restored 2026-12-27: scarce macOS runners are
+  # handled by the standardized retry logic (continue-on-error +
+  # bounded auto-retry on capacity cancels in test-matrix dispatch
+  # mode; release legs attach whatever succeeded). A capacity-
+  # cancelled mac leg never bars the release.
+  build-macos:
+    name: Build macOS package
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+            triple: x86_64-apple-darwin
+          - runner: macos-15
+            arch: arm64
+            triple: aarch64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS when package.json exists
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build macOS bundles
+        working-directory: app
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+        run: |
+          npm ci
+          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
+            node scripts/build-app.mjs -p darwin -a ${{ matrix.arch }} --bundle-targets dmg
+          else
+            npx tauri build --target ${{ matrix.triple }} --bundles dmg
+          fi
+          mkdir -p ../out-macos-${{ matrix.arch }}
+          find src-tauri/target -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
+          ls -la ../out-macos-${{ matrix.arch }}
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: out-macos-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-ios:
+    name: Build iOS package
+    continue-on-error: true
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
+
+      - name: Install Rust stable and iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build iOS IPA (no-sign)
+        working-directory: app
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+        run: |
+          npm ci
+          [ -d src-tauri/gen/apple ] || npx tauri ios init
+          if [ -f scripts/ios/patch-info-plist.mjs ]; then node scripts/ios/patch-info-plist.mjs; fi
+          npx tauri ios build --target aarch64 --no-sign
+          mkdir -p ../out-ios
+          IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
+          if [ -n "$IPA" ]; then
+            cp "$IPA" ../out-ios/
+          else
+            APP=$(find src-tauri/gen/apple -name '*.app' -type d 2>/dev/null | head -n 1)
+            test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; exit 1; }
+            rm -rf Payload
+            mkdir -p Payload
+            cp -R "$APP" Payload/
+            zip -qr "../out-ios/${{ inputs.slug }}-ios.ipa" Payload
+          fi
+          ls -la ../out-ios
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: out-ios/*
+          if-no-files-found: warn
+          retention-days: 7
+
   publish-gitlab-release:
     name: Publish artifacts to GitLab Release
-    needs: [build-linux, build-windows, build-android]
-    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success')
+    needs: [build-linux, build-windows, build-android, build-macos, build-ios]
+    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-macos.result == 'success' || needs.build-ios.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Download all succeeded build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: collected
 
@@ -266,7 +389,7 @@ jobs:
           PAYLOAD="$(jq -n \
             --arg name "${SLUG} ${TAG}" \
             --arg tag "$TAG" \
-            --arg desc "Built by HELIX-Forge GitHub Actions (Linux x64/arm64, Windows x64/arm64, Android APK; no macOS/iOS)." \
+            --arg desc "Built by HELIX-Forge GitHub Actions (Linux x64/arm64, Windows x64/arm64, Android APK, macOS x64/arm64 + iOS when runners available)." \
             --argjson links "$LINKS_JSON" \
             '{name: $name, tag_name: $tag, description: $desc, assets: {links: $links}}')"
 
