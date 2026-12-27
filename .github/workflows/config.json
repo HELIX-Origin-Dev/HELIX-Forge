@@ -6,11 +6,6 @@
       "dir": ".github"
     },
     {
-      "slug": "HELIX-Origin-Dev/HELIX-Origin-Dev.github.io",
-      "protected": true,
-      "dir": "HELIX-Origin-Dev.github.io"
-    },
-    {
       "slug": "HELIX-Origin-Dev/HELIX-Standards",
       "protected": true,
       "dir": "helix-standards"
@@ -24,21 +19,6 @@
       "slug": "HELIX-Origin-Dev/HELIX-TUI",
       "protected": true,
       "dir": "helix-tui"
-    },
-    {
-      "slug": "HELIX-Origin-Dev/LZ-Launcher",
-      "protected": true,
-      "dir": "lz-launcher"
-    },
-    {
-      "slug": "HELIX-Origin-Dev/NH-Reader",
-      "protected": true,
-      "dir": "nh-reader"
-    },
-    {
-      "slug": "HELIX-Origin-Dev/R34V-Player",
-      "protected": true,
-      "dir": "r34v-player"
     },
     {
       "slug": "HELIX-Origin-Dev/Taurifier",
