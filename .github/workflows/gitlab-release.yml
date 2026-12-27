@@ -258,11 +258,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
         run: |
           npm ci
-          if [ -f scripts/build-app.mjs ] && grep -q "bundle-targets" scripts/build-app.mjs; then
-            node scripts/build-app.mjs -p darwin -a ${{ matrix.arch }} --bundle-targets dmg
-          else
-            npx tauri build --target ${{ matrix.triple }} --bundles dmg
-          fi
+          npx tauri build --target ${{ matrix.triple }} --bundles dmg
           mkdir -p ../out-macos-${{ matrix.arch }}
           find src-tauri/target -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
           ls -la ../out-macos-${{ matrix.arch }}
