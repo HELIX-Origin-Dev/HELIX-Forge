@@ -95,6 +95,7 @@ jobs:
           UPTIME_KV_NAMESPACE_ID: ${{ vars.UPTIME_KV_NAMESPACE_ID || '901da71f9e35430981c505c1af0955c5' }}
           GITLAB_GROUP_ID: ${{ vars.GITLAB_GROUP_ID || '' }}
           GITLAB_GROUP_PATH: ${{ vars.GITLAB_GROUP_PATH || '' }}
+          CATALOG_REFRESH_SECRET: ${{ secrets.CATALOG_REFRESH_SECRET || '' }}
         run: |
           node -e '
             const fs = require("node:fs");
@@ -119,6 +120,7 @@ jobs:
               ...(process.env.CLOUD_WORKER_NAME ? { CLOUD_WORKER_NAME: process.env.CLOUD_WORKER_NAME } : {}),
               ...(process.env.GITLAB_GROUP_ID ? { GITLAB_GROUP_ID: process.env.GITLAB_GROUP_ID } : {}),
               ...(process.env.GITLAB_GROUP_PATH ? { GITLAB_GROUP_PATH: process.env.GITLAB_GROUP_PATH } : {}),
+              ...(process.env.CATALOG_REFRESH_SECRET ? { CATALOG_REFRESH_SECRET: process.env.CATALOG_REFRESH_SECRET } : {}),
             };
             fs.writeFileSync("workers/health/wrangler.local.jsonc", JSON.stringify(cfg, null, 2));
           '
