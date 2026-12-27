@@ -106,13 +106,14 @@ jobs:
                       return False
                   raise
 
-          def republish_under_stable(pid, path, stable_tag, links):
-              """Re-upload every rc asset under the stable package
-              version so the stable release is a real new release
-              (not links into -rc.N package versions). Promotion
-              updates versions: files are downloaded from the rc
-              links and PUT to packages/generic/<slug>/<stable>/<file>.
-              Returns asset links pointing at the stable-version URLs.
+          def republish_assets(pid, path, target_tag, links):
+              """Re-upload every source asset under the target
+              package version so the target release is a real new
+              release carrying its own assets (not links into the
+              source channel's package versions). Files are
+              downloaded from the source links and PUT to
+              packages/generic/<slug>/<target>/<file>.
+              Returns asset links pointing at the target URLs.
               Idempotent: generic PUT overwrites the same path."""
               enc_project = q(f"{group_path}/{path}")
               new_links = []
@@ -132,7 +133,7 @@ jobs:
                           raise RuntimeError(f"download failed for {raw_name}: {r.stderr.strip()[:200]}")
                       pkg_url = (
                           f"{API_BASE}/projects/{enc_project}/packages/generic/"
-                          f"{q(path)}/{q(stable_tag)}/{q(file_name)}"
+                          f"{q(path)}/{q(target_tag)}/{q(file_name)}"
                       )
                       r = subprocess.run(
                           ["curl", "--fail", "--silent", "--show-error",
@@ -143,14 +144,33 @@ jobs:
                       if r.returncode != 0:
                           raise RuntimeError(f"upload failed for {file_name}: {r.stderr.strip()[:200]}")
                       new_links.append({"name": file_name, "url": pkg_url, "link_type": "package"})
-                      print(f"  republished {file_name} under {stable_tag}")
+                      print(f"  republished {file_name} under {target_tag}")
               return new_links
 
-          rc_re = re.compile(r"^(v)(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$")
+          # Channel chain (2026-12-27): alpha (volatile,
+          # experimental — most likely buggy) -> beta (stable
+          # candidate, bugs nearly none) -> rc (asset attach
+          # verification) -> release. Only these transitions are
+          # automated; alpha/beta never jump straight to release.
+          # Each hop requires the source release's asset set to be
+          # complete (has_complete_assets), creates the next
+          # channel's .1 at the same commit, and re-publishes the
+          # verified assets under it. One hop per project per run;
+          # the next hourly run continues the chain.
+          tag_re = re.compile(r"^(v)(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$")
+          CHANNELS = ("alpha", "beta", "rc")
 
-          def rc_key(tag):
-              m = rc_re.match(tag)
-              return tuple(int(x) for x in m.groups()[1:]) if m else None
+          def parse_tag(tag):
+              m = tag_re.match(tag or "")
+              if not m:
+                  return None
+              base = f"v{m.group(2)}.{m.group(3)}.{m.group(4)}"
+              channel = m.group(5)  # None = stable release
+              num = int(m.group(6)) if m.group(6) else 0
+              return (base, channel, num)
+
+          def base_key(base):
+              return tuple(int(x) for x in base[1:].split("."))
 
           group = q(group_path)
           projects = get_all(f"groups/{group}/projects")
@@ -165,62 +185,88 @@ jobs:
                   continue
               try:
                   releases = get_all(f"projects/{pid}/releases", per_page=20, max_pages=3)
-                  candidates = []
+                  # Group by base version: base -> {channel: [(num, tag, links)]}, stable flag.
+                  by_base = {}
                   for rel in releases:
-                      tag = rel.get("tag_name", "")
-                      key = rc_key(tag)
-                      if not key:
+                      parsed = parse_tag(rel.get("tag_name", ""))
+                      if not parsed:
                           continue
-                      stable_tag = f"v{key[0]}.{key[1]}.{key[2]}"
+                      base, channel, num = parsed
                       links = ((rel.get("assets") or {}).get("links") or [])
                       links = [l for l in links if l.get("name") and l.get("url")]
-                      if not has_complete_assets(links):
-                          print(f"SKIP {path} {tag}: incomplete assets ({len(links)} links)")
-                          continue
-                      if release_exists(pid, stable_tag):
-                          print(f"SKIP {path} {stable_tag}: stable release already exists")
-                          continue
-                      candidates.append((key, tag, stable_tag, links))
-                  if not candidates:
+                      entry = by_base.setdefault(base, {"stable": False, "alpha": [], "beta": [], "rc": []})
+                      if channel is None:
+                          entry["stable"] = True
+                      else:
+                          entry[channel].append((num, rel.get("tag_name", ""), links))
+                  if not by_base:
                       continue
-                  # Promote only the highest complete -rc.N per project per run;
-                  # the next hourly run re-scans for any remaining candidates.
-                  candidates.sort(key=lambda c: c[0])
-                  _, tag, stable_tag, links = candidates[-1]
 
-                  rc_tag_info = api("GET", f"projects/{pid}/repository/tags/{q(tag)}")
-                  commit_sha = (rc_tag_info.get("commit") or {}).get("id")
-                  if not commit_sha:
-                      print(f"SKIP {path} {tag}: missing commit SHA")
-                      continue
-                  if dry_run:
-                      print(f"DRY_RUN promote {path}: {tag} -> {stable_tag} ({commit_sha[:7]}, {len(links)} assets)")
-                      promoted += 1
-                      continue
-                  # Re-publish assets under the stable version first
-                  # (idempotent PUTs; a crash here leaves no stable
-                  # release behind and the next hourly run retries).
-                  asset_links = republish_under_stable(pid, path, stable_tag, links)
-                  if not tag_exists(pid, stable_tag):
-                      api("POST", f"projects/{pid}/repository/tags", {"tag_name": stable_tag, "ref": commit_sha})
-                  try:
-                      api(
-                          "POST",
-                          f"projects/{pid}/releases",
-                          {
-                              "name": f"{path} {stable_tag}",
-                              "tag_name": stable_tag,
-                              "description": f"Promoted from verified pre-release `{tag}` ({commit_sha[:7]}); assets re-published under `{stable_tag}`. Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
-                              "assets": {"links": asset_links},
-                          },
-                      )
-                  except ApiError as e:
-                      if e.code == 409:
-                          print(f"SKIP {path} {stable_tag}: stable release already exists (race)")
+                  def try_promote(src_tag, dst_tag, links, kind):
+                      """One chain hop: src release -> dst tag/release
+                      at the same commit with re-published assets.
+                      Returns True when a promotion was performed
+                      (or dry-run logged)."""
+                      rc_tag_info = api("GET", f"projects/{pid}/repository/tags/{q(src_tag)}")
+                      commit_sha = (rc_tag_info.get("commit") or {}).get("id")
+                      if not commit_sha:
+                          print(f"SKIP {path} {src_tag}: missing commit SHA")
+                          return False
+                      if release_exists(pid, dst_tag):
+                          print(f"SKIP {path} {dst_tag}: target release already exists")
+                          return False
+                      if dry_run:
+                          print(f"DRY_RUN promote {path}: {src_tag} -> {dst_tag} ({commit_sha[:7]}, {len(links)} assets) [{kind}]")
+                          return True
+                      asset_links = republish_assets(pid, path, dst_tag, links)
+                      if not tag_exists(pid, dst_tag):
+                          api("POST", f"projects/{pid}/repository/tags", {"tag_name": dst_tag, "ref": commit_sha})
+                      try:
+                          api(
+                              "POST",
+                              f"projects/{pid}/releases",
+                              {
+                                  "name": f"{path} {dst_tag}",
+                                  "tag_name": dst_tag,
+                                  "description": f"Promoted from verified pre-release `{src_tag}` ({commit_sha[:7]}); assets re-published under `{dst_tag}`. Channel chain: alpha (volatile/testing) -> beta (stable candidate) -> rc (asset verification) -> release. Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
+                                  "assets": {"links": asset_links},
+                              },
+                          )
+                      except ApiError as e:
+                          if e.code == 409:
+                              print(f"SKIP {path} {dst_tag}: target release already exists (race)")
+                              return False
+                          raise
+                      print(f"PROMOTED {path}: {src_tag} -> {dst_tag} ({len(asset_links)} assets) [{kind}]")
+                      return True
+
+                  hopped = False
+                  for base in sorted(by_base.keys(), key=base_key, reverse=True):
+                      if hopped:
+                          break
+                      entry = by_base[base]
+                      if entry["stable"]:
                           continue
-                      raise
-                  print(f"PROMOTED {path}: {tag} -> {stable_tag} ({len(asset_links)} assets)")
-                  promoted += 1
+                      # rc -> release: highest complete rc for this base.
+                      complete_rcs = sorted(c for c in entry["rc"] if has_complete_assets(c[2]))
+                      if complete_rcs:
+                          _num, src_tag, links = complete_rcs[-1]
+                          hopped = try_promote(src_tag, base, links, "rc->release")
+                          continue
+                      # beta -> rc.1: latest beta complete, no rc exists yet for this base.
+                      if entry["beta"] and not entry["rc"]:
+                          _num, src_tag, links = sorted(entry["beta"])[-1]
+                          if has_complete_assets(links):
+                              hopped = try_promote(src_tag, f"{base}-rc.1", links, "beta->rc")
+                          continue
+                      # alpha -> beta.1: latest alpha complete, no beta exists yet for this base.
+                      if entry["alpha"] and not entry["beta"]:
+                          _num, src_tag, links = sorted(entry["alpha"])[-1]
+                          if has_complete_assets(links):
+                              hopped = try_promote(src_tag, f"{base}-beta.1", links, "alpha->beta")
+                          continue
+                  if hopped:
+                      promoted += 1
               except ApiError as e:
                   failures += 1
                   print(f"WARN {path}: {e}")
