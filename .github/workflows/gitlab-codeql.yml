@@ -62,6 +62,7 @@ jobs:
         with:
           languages: ${{ inputs.languages || 'javascript-typescript' }}
           build-mode: none
+          source-root: target
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
@@ -69,10 +70,16 @@ jobs:
           output: codeql-results
           upload: never
 
+      - name: Compute artifact name
+        id: artifact-name
+        env:
+          PROJECT: ${{ inputs.project || 'HELIX-Origin/Taurifier/taurifier' }}
+        run: echo "name=codeql-$(printf '%s' "$PROJECT" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
       - name: Upload SARIF artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: codeql-${{ inputs.project || 'HELIX-Origin/Taurifier/taurifier' }}
+          name: ${{ steps.artifact-name.outputs.name }}
           path: codeql-results/*.sarif
           if-no-files-found: warn
           retention-days: 30
