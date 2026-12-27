@@ -1,0 +1,279 @@
+name: GitLab Catalogue Release
+run-name: "GitLab Release · ${{ inputs.slug }} · ${{ inputs.tag }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "GitLab repo slug under HELIX-Origin/Taurifier-Catalogue (e.g. youtube, lewdzone, nh-reader)"
+        required: true
+        type: string
+      tag:
+        description: "Git tag to build and publish (e.g. v0.1.0-rc.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitlab-release-${{ inputs.slug }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  GITLAB_GROUP_PATH: HELIX-Origin/Taurifier-Catalogue
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  build-linux:
+    name: Build Linux package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
+
+      - name: Install Linux Tauri build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file pkg-config libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS when package.json exists
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Linux bundles
+        working-directory: app
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+            npx tauri build --bundles deb,appimage
+          else
+            cargo install tauri-cli --version "^2" --locked
+            (cd src-tauri && cargo tauri build --bundles deb,appimage)
+          fi
+          mkdir -p ../out-linux-${{ matrix.arch }}
+          find src-tauri/target/release/bundle -type f \( -name "*.deb" -o -name "*.AppImage" \) \
+            -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
+          ls -la ../out-linux-${{ matrix.arch }}
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out-linux-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-windows:
+    name: Build Windows package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private GitLab repo at tag
+        shell: pwsh
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GL_PAT_TOKEN)) {
+            Write-Error "GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          }
+          git clone --depth 1 --branch "${{ inputs.tag }}" `
+            "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/$($env:GITLAB_GROUP_PATH)/${{ inputs.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/$($env:GITLAB_GROUP_PATH)/${{ inputs.slug }}.git"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Windows bundles
+        shell: pwsh
+        working-directory: app
+        run: |
+          if (Test-Path "package.json") {
+            npm ci
+            npx tauri build --bundles nsis,msi
+          } else {
+            cargo install tauri-cli --version "^2" --locked
+            Push-Location src-tauri
+            cargo tauri build --bundles nsis,msi
+            Pop-Location
+          }
+          $out = "..\out-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Get-ChildItem -Path "src-tauri\target\release\bundle" -Recurse -File |
+            Where-Object { $_.Extension -in ".exe", ".msi" } |
+            Copy-Item -Destination $out
+          Get-ChildItem -Path $out
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: out-windows-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
+
+      - name: Setup Java 17 and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27c
+
+      - name: Install Rust stable and Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Android APK
+        working-directory: app
+        env:
+          NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+            [ -d src-tauri/gen/android ] || npx tauri android init --ci
+            npx tauri android build --apk
+          else
+            cargo install tauri-cli --version "^2" --locked
+            (cd src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
+          fi
+          mkdir -p ../out-android
+          find src-tauri/gen/android -type f -name "*.apk" -exec cp {} ../out-android/ \;
+          ls -la ../out-android
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: out-android/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish-gitlab-release:
+    name: Publish artifacts to GitLab Release
+    needs: [build-linux, build-windows, build-android]
+    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download all succeeded build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: collected
+
+      - name: Upload to GitLab Generic Package Registry and publish Release
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          SLUG: ${{ inputs.slug }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          find collected -type f -exec cp {} release-assets/ \;
+          if [ -z "$(ls -A release-assets)" ]; then
+            echo "::error::No release assets found to upload"
+            exit 1
+          fi
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          ls -la
+
+          PROJECT_ENCODED="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["GITLAB_GROUP_PATH"] + "/" + os.environ["SLUG"], safe=""))')"
+          PKG_BASE="https://gitlab.com/api/v4/projects/${PROJECT_ENCODED}/packages/generic/${SLUG}/${TAG}"
+
+          LINKS_JSON="[]"
+          for file in *; do
+            [ -f "$file" ] || continue
+            echo "Uploading ${file}..."
+            curl --fail --silent --show-error \
+              --header "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
+              --upload-file "$file" \
+              "${PKG_BASE}/${file}" >/dev/null
+            LINKS_JSON="$(echo "$LINKS_JSON" | jq --arg n "$file" --arg u "${PKG_BASE}/${file}" '. + [{name: $n, url: $u, link_type: "package"}]')"
+          done
+
+          PAYLOAD="$(jq -n \
+            --arg name "${SLUG} ${TAG}" \
+            --arg tag "$TAG" \
+            --arg desc "Built by HELIX-Forge GitHub Actions (Linux x64/arm64, Windows x64/arm64, Android APK; no macOS/iOS)." \
+            --argjson links "$LINKS_JSON" \
+            '{name: $name, tag_name: $tag, description: $desc, assets: {links: $links}}')"
+
+          HTTP_CODE="$(curl -sS -o /tmp/gl-rel.json -w "%{http_code}" \
+            -X POST "https://gitlab.com/api/v4/projects/${PROJECT_ENCODED}/releases" \
+            -H "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD")"
+          echo "Create release HTTP=${HTTP_CODE}"
+          if [ "$HTTP_CODE" = "409" ]; then
+            HTTP_CODE="$(curl -sS -o /tmp/gl-rel.json -w "%{http_code}" \
+              -X PUT "https://gitlab.com/api/v4/projects/${PROJECT_ENCODED}/releases/${TAG}" \
+              -H "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD")"
+            echo "Update release HTTP=${HTTP_CODE}"
+          fi
+          cat /tmp/gl-rel.json
+          test "$HTTP_CODE" -ge 200 -a "$HTTP_CODE" -lt 300
