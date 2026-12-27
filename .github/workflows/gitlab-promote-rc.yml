@@ -152,11 +152,19 @@ jobs:
           # candidate, bugs nearly none) -> rc (asset attach
           # verification) -> release. Only these transitions are
           # automated; alpha/beta never jump straight to release.
-          # Each hop requires the source release's asset set to be
-          # complete (has_complete_assets), creates the next
-          # channel's .1 at the same commit, and re-publishes the
-          # verified assets under it. One hop per project per run;
-          # the next hourly run continues the chain.
+          # EVERY hop requires the source release's asset set to
+          # be complete (has_complete_assets). Additionally,
+          # alpha->beta and beta->rc require a maintainer pass:
+          # the source release description must contain the
+          # token <!-- helix-approved --> (added by a maintainer
+          # after verifying all bugs are worked out and all
+          # features are implemented and working). Alpha/beta
+          # NEVER auto-promote without it. rc->release is
+          # completeness-gated only (rc exists to prove assets).
+          # Each hop creates the next channel's .1 at the same
+          # commit and re-publishes the verified assets under
+          # it. One hop per project per run; the next hourly run
+          # continues the chain.
           tag_re = re.compile(r"^(v)(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$")
           CHANNELS = ("alpha", "beta", "rc")
 
@@ -198,15 +206,20 @@ jobs:
                       if channel is None:
                           entry["stable"] = True
                       else:
-                          entry[channel].append((num, rel.get("tag_name", ""), links))
+                          entry[channel].append((num, rel.get("tag_name", ""), links, rel.get("description") or ""))
                   if not by_base:
                       continue
 
-                  def try_promote(src_tag, dst_tag, links, kind):
+                  def try_promote(src_tag, dst_tag, links, kind, src_description=""):
                       """One chain hop: src release -> dst tag/release
                       at the same commit with re-published assets.
                       Returns True when a promotion was performed
-                      (or dry-run logged)."""
+                      (or dry-run logged). Alpha->beta and beta->rc
+                      hops additionally require the maintainer
+                      approval token in the source description."""
+                      if kind in ("alpha->beta", "beta->rc") and "<!-- helix-approved -->" not in src_description:
+                          print(f"SKIP {path} {src_tag}: awaiting maintainer approval (add <!-- helix-approved --> to the {src_tag} release description after verifying bugs/features)")
+                          return False
                       rc_tag_info = api("GET", f"projects/{pid}/repository/tags/{q(src_tag)}")
                       commit_sha = (rc_tag_info.get("commit") or {}).get("id")
                       if not commit_sha:
@@ -250,20 +263,20 @@ jobs:
                       # rc -> release: highest complete rc for this base.
                       complete_rcs = sorted(c for c in entry["rc"] if has_complete_assets(c[2]))
                       if complete_rcs:
-                          _num, src_tag, links = complete_rcs[-1]
-                          hopped = try_promote(src_tag, base, links, "rc->release")
+                          _num, src_tag, links, _desc = complete_rcs[-1]
+                          hopped = try_promote(src_tag, base, links, "rc->release", _desc)
                           continue
                       # beta -> rc.1: latest beta complete, no rc exists yet for this base.
                       if entry["beta"] and not entry["rc"]:
-                          _num, src_tag, links = sorted(entry["beta"])[-1]
+                          _num, src_tag, links, desc = sorted(entry["beta"])[-1]
                           if has_complete_assets(links):
-                              hopped = try_promote(src_tag, f"{base}-rc.1", links, "beta->rc")
+                              hopped = try_promote(src_tag, f"{base}-rc.1", links, "beta->rc", desc)
                           continue
                       # alpha -> beta.1: latest alpha complete, no beta exists yet for this base.
                       if entry["alpha"] and not entry["beta"]:
-                          _num, src_tag, links = sorted(entry["alpha"])[-1]
+                          _num, src_tag, links, desc = sorted(entry["alpha"])[-1]
                           if has_complete_assets(links):
-                              hopped = try_promote(src_tag, f"{base}-beta.1", links, "alpha->beta")
+                              hopped = try_promote(src_tag, f"{base}-beta.1", links, "alpha->beta", desc)
                           continue
                   if hopped:
                       promoted += 1
