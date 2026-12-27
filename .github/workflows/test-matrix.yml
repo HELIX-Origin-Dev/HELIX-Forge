@@ -579,8 +579,10 @@ jobs:
       github.event_name == 'workflow_dispatch' &&
       (inputs.attempt || '1') != '3' &&
       (needs.build-windows.outcome == 'cancelled' || needs.build-linux.outcome == 'cancelled' || needs.build-macos.outcome == 'cancelled' || needs.build-android.outcome == 'cancelled' || needs.build-ios.outcome == 'cancelled')
-    permissions:
-      actions: write
+    # No job-level permissions here: reusable-workflow callers cap
+    # the token (ci.yml grants contents:read), and declaring
+    # actions:write made GitHub reject the caller at startup.
+    # Dispatch mode still works via the PAT fallback below.
     runs-on: ubuntu-latest
     steps:
       - name: Re-dispatch capacity-cancelled platform/arch legs (max 3 attempts)
