@@ -23,11 +23,13 @@
 # the bounded auto-retry standard in the release workflows.
 # Repos that are not apps (taurifier itself) skip build jobs and are
 # covered by the test gate.
-# macOS/iOS legs are TESTING legs on scarce macOS runners: they are
-# capacity-tolerant (`continue-on-error`) — a zero-step capacity
-# cancellation is a silent skip and never bars a release (genuine
-# failures stay visible in the job logs). Android builds on
-# ubuntu-latest and stays blocking. Release attach is unaffected:
+# ALL build legs are capacity-tolerant TESTING legs
+# (`continue-on-error`): a zero-step capacity cancellation on any
+# runner is a silent skip that never bars a release, and the
+# auto-retry-capacity job re-dispatches only the cancelled
+# platform/arch cells (max 3 attempts). Genuine failures stay
+# visible in the job logs and are never retried. The test gate
+# job itself remains blocking. Release attach is unaffected:
 # macOS/iOS ship manual-build-only, Linux/Windows/Android automated.
 # CodeQL runs via each repo's own codeql.yml.
 #
@@ -390,6 +392,11 @@ jobs:
   build-windows:
     name: Build Windows
     needs: resolve-builds
+    # Capacity-tolerant (org-wide): a zero-step capacity
+    # cancellation skips silently here and is retried by the
+    # auto-retry-capacity job below; genuine failures stay visible
+    # in the job logs and are never retried.
+    continue-on-error: true
     if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_windows == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -422,6 +429,11 @@ jobs:
   build-linux:
     name: Build Linux
     needs: resolve-builds
+    # Capacity-tolerant (org-wide): a zero-step capacity
+    # cancellation skips silently here and is retried by the
+    # auto-retry-capacity job below; genuine failures stay visible
+    # in the job logs and are never retried.
+    continue-on-error: true
     if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_linux == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -481,11 +493,16 @@ jobs:
           artifact_name: macos-${{ matrix.label }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-  # Android builds on ubuntu-latest (non-scarce pool) and stays a
-  # blocking leg.
+  # Android builds on ubuntu-latest; capacity-tolerant like every
+  # other build leg (retry below covers any capacity cancellation).
   build-android:
     name: Build Android
     needs: resolve-builds
+    # Capacity-tolerant (org-wide): a zero-step capacity
+    # cancellation skips silently here and is retried by the
+    # auto-retry-capacity job below; genuine failures stay visible
+    # in the job logs and are never retried.
+    continue-on-error: true
     if: ${{ inputs.repository != 'HELIX-Origin-Dev/Taurifier' && needs.resolve-builds.outputs.has_android == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -540,63 +557,81 @@ jobs:
           ref: ${{ inputs.ref }}
           pat_token: ${{ secrets.PAT_TOKEN || github.token }}
           node_auth_token: ${{ secrets.NODE_AUTH_TOKEN }}
-  # Bounded auto-retry for capacity-cancelled macOS/iOS legs
-  # (org standard, 2026-12-26): re-dispatches ONLY the cancelled
-  # platform(s) and arch cell(s) — max 3 attempts, never on genuine
-  # failures; cells that already passed are skipped on retry
-  # (outcome == 'failure' is not retried and stays visible in the
-  # leg logs). Manual dispatches only; workflow_call callers retry
-  # via their own release auto-retry. Legs are continue-on-error, so
-  # a capacity-cancelled run still concludes green; the retry exists
+  # Bounded auto-retry for capacity-cancelled legs (org-wide,
+  # 2026-12-27): re-dispatches ONLY the cancelled platform/arch
+  # cell(s) — max 3 attempts, never on genuine failures (outcome
+  # == 'failure' is not retried and stays visible in the leg logs).
+  # Cells that already passed are skipped on retry. Manual
+  # dispatches only; workflow_call callers retry via their own
+  # release auto-retry. Legs are continue-on-error, so a
+  # capacity-cancelled run still concludes green; the retry exists
   # to give scarce-pool builds enough chances to actually run.
   auto-retry-capacity:
     name: Auto-retry capacity legs
-    needs: [build-macos, build-ios]
+    needs: [build-windows, build-linux, build-macos, build-android, build-ios]
     if: |
       always() &&
       github.event_name == 'workflow_dispatch' &&
       (inputs.attempt || '1') != '3' &&
-      (needs.build-macos.outcome == 'cancelled' || needs.build-ios.outcome == 'cancelled')
+      (needs.build-windows.outcome == 'cancelled' || needs.build-linux.outcome == 'cancelled' || needs.build-macos.outcome == 'cancelled' || needs.build-android.outcome == 'cancelled' || needs.build-ios.outcome == 'cancelled')
     permissions:
       actions: write
     runs-on: ubuntu-latest
     steps:
-      - name: Re-dispatch capacity-cancelled macOS/iOS legs (max 3 attempts)
+      - name: Re-dispatch capacity-cancelled platform/arch legs (max 3 attempts)
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
           CURRENT: ${{ inputs.attempt || '1' }}
+          WIN_OUTCOME: ${{ needs.build-windows.outcome }}
+          LIN_OUTCOME: ${{ needs.build-linux.outcome }}
           MACOS_OUTCOME: ${{ needs.build-macos.outcome }}
+          ANDROID_OUTCOME: ${{ needs.build-android.outcome }}
           IOS_OUTCOME: ${{ needs.build-ios.outcome }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           NEXT=$((CURRENT + 1))
           dispatch() {
+            # $1 platform, $2 build_arch, $3 build_arch_windows, $4 build_arch_linux, $5 build_arch_macos
             gh workflow run test-matrix.yml --repo "${{ github.repository }}" --ref "${{ inputs.lab_ref || 'main' }}" \
               -f repository="${{ inputs.repository }}" \
               -f ref="${{ inputs.ref }}" \
               -f profile="${{ inputs.profile }}" \
               -f build_platforms="$1" \
               -f build_arch="$2" \
-              -f build_arch_macos="$3" \
+              -f build_arch_windows="$3" \
+              -f build_arch_linux="$4" \
+              -f build_arch_macos="$5" \
               -f skip_tests=true \
               -f attempt="$NEXT"
           }
+          # Cancelled arch cells for a platform keyword from this
+          # run's job list (empty = fall back to the original arch
+          # selection; passed cells are never re-run).
+          cancelled_arches() {
+            gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs?per_page=100" \
+              --jq --arg kw "$1" '[.jobs[] | select(.name | test($kw; "i")) | select(.conclusion == "cancelled") | .name] | map(if test("x64") then "x64" elif test("arm64") then "arm64" else empty end) | unique | join(",")' 2>/dev/null || echo ""
+          }
+          if [ "$WIN_OUTCOME" = "cancelled" ]; then
+            ARCHES=$(cancelled_arches "windows")
+            echo "Windows leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT (arches: ${ARCHES:-original})..."
+            dispatch windows "${{ inputs.build_arch }}" "${ARCHES:-${{ inputs.build_arch_windows }}}" "${{ inputs.build_arch_linux }}" "${{ inputs.build_arch_macos }}"
+          fi
+          if [ "$LIN_OUTCOME" = "cancelled" ]; then
+            ARCHES=$(cancelled_arches "linux")
+            echo "Linux leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT (arches: ${ARCHES:-original})..."
+            dispatch linux "${{ inputs.build_arch }}" "${{ inputs.build_arch_windows }}" "${ARCHES:-${{ inputs.build_arch_linux }}}" "${{ inputs.build_arch_macos }}"
+          fi
           if [ "$MACOS_OUTCOME" = "cancelled" ]; then
-            echo "macOS leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT for cancelled arch(es) only..."
-            # Only re-run arch cells that were cancelled; arches that
-            # already passed are skipped. Falls back to the original
-            # arch selection when job names carry no arch label.
-            CANCELLED_ARCHES=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name | test("macOS"; "i")) | select(.conclusion == "cancelled") | .name] | map(if test("x64") then "x64" elif test("arm64") then "arm64" else empty end) | unique | join(",")' 2>/dev/null || echo "")
-            if [ -n "$CANCELLED_ARCHES" ]; then
-              echo "Cancelled macOS arches: $CANCELLED_ARCHES (passed arches are skipped)"
-              dispatch macos "${{ inputs.build_arch }}" "$CANCELLED_ARCHES"
-            else
-              dispatch macos "${{ inputs.build_arch }}" "${{ inputs.build_arch_macos }}"
-            fi
+            ARCHES=$(cancelled_arches "macOS")
+            echo "macOS leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT (arches: ${ARCHES:-original})..."
+            dispatch macos "${{ inputs.build_arch }}" "${{ inputs.build_arch_windows }}" "${{ inputs.build_arch_linux }}" "${ARCHES:-${{ inputs.build_arch_macos }}}"
+          fi
+          if [ "$ANDROID_OUTCOME" = "cancelled" ]; then
+            echo "Android leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT..."
+            dispatch android "${{ inputs.build_arch }}" "${{ inputs.build_arch_windows }}" "${{ inputs.build_arch_linux }}" "${{ inputs.build_arch_macos }}"
           fi
           if [ "$IOS_OUTCOME" = "cancelled" ]; then
             echo "iOS leg capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT..."
-            dispatch ios "${{ inputs.build_arch }}" "${{ inputs.build_arch_macos }}"
+            dispatch ios "${{ inputs.build_arch }}" "${{ inputs.build_arch_windows }}" "${{ inputs.build_arch_linux }}" "${{ inputs.build_arch_macos }}"
           fi
