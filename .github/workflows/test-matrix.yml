@@ -19,8 +19,8 @@
 # and fall back to `npx tauri build`. One build job per platform
 # (.github/actions/build-* composites): the capacity-retry
 # experiment was dropped 2026-12-24 (cancelled attempts did not
-# roll forward reliably) — a capacity-cancelled leg simply stays
-# missing and the hourly release-scan backfills it.
+# roll forward reliably) — capacity-cancelled legs are recovered by
+# the bounded auto-retry standard in the release workflows.
 # Repos that are not apps (taurifier itself) skip build jobs and are
 # covered by the test gate.
 # CodeQL runs via each repo's own codeql.yml.
