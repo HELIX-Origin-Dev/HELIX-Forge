@@ -1,0 +1,180 @@
+name: Edge Services Deploy
+run-name: "Edge Services · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.target }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Worker or check to run"
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - health
+          - cloud
+          - ci
+      ref:
+        description: "Edge-Services git ref (branch, tag, or SHA)"
+        required: false
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-services-deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Edge-Services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Edge-Services
+        uses: actions/checkout@v4
+        with:
+          repository: HELIX-Origin-Dev/Edge-Services
+          ref: ${{ inputs.ref || 'main' }}
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build health styles, typecheck, and test
+        run: npm run build:health-css && npm run typecheck && npm test
+
+  deploy-health:
+    name: Deploy health worker
+    needs: verify
+    if: inputs.target == 'all' || inputs.target == 'health'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Edge-Services
+        uses: actions/checkout@v4
+        with:
+          repository: HELIX-Origin-Dev/Edge-Services
+          ref: ${{ inputs.ref || 'main' }}
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build health styles
+        run: npm run build:health-css
+
+      - name: Build deploy Wrangler config
+        env:
+          WORKER_NAME: ${{ vars.HEALTH_WORKER_NAME || 'helix-health' }}
+          CLOUD_WORKER_NAME: ${{ vars.CLOUD_WORKER_NAME || 'helix-cloud' }}
+          ORG_LOGIN: ${{ vars.ORG_LOGIN || 'HELIX-Origin-Dev' }}
+          ZONE_NAME: ${{ vars.ZONE_NAME || 'helix-origin.club' }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          HEALTH_HOST: ${{ vars.HEALTH_HOST || 'health.helix-origin.club' }}
+          CLOUD_HOST: ${{ vars.CLOUD_HOST || 'taurifier.helix-origin.club' }}
+          REPO_PREFIX: ${{ vars.REPO_PREFIX || 'taurifier' }}
+          SITE_TITLE: ${{ vars.SITE_TITLE || 'HELIX Origin' }}
+          SITE_DESCRIPTION: ${{ vars.SITE_DESCRIPTION || 'Live status and 90-day uptime for HELIX Origin services.' }}
+          PORTAL_FAVICON_URL: ${{ vars.PORTAL_FAVICON_URL || '' }}
+          REPO_OVERRIDES_JSON: ${{ vars.REPO_OVERRIDES_JSON || '' }}
+          UPTIME_KV_NAMESPACE_ID: ${{ vars.UPTIME_KV_NAMESPACE_ID || '901da71f9e35430981c505c1af0955c5' }}
+          GITLAB_GROUP_ID: ${{ vars.GITLAB_GROUP_ID || '' }}
+          GITLAB_GROUP_PATH: ${{ vars.GITLAB_GROUP_PATH || '' }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("workers/health/wrangler.jsonc", "utf8"));
+            if (process.env.WORKER_NAME) cfg.name = process.env.WORKER_NAME;
+            if (process.env.UPTIME_KV_NAMESPACE_ID) {
+              cfg.kv_namespaces = [{ binding: "UPTIME", id: process.env.UPTIME_KV_NAMESPACE_ID }];
+            }
+            cfg.vars = {
+              ...(cfg.vars || {}),
+              ...(process.env.ORG_LOGIN ? { ORG_LOGIN: process.env.ORG_LOGIN } : {}),
+              ...(process.env.ZONE_NAME ? { ZONE_NAME: process.env.ZONE_NAME } : {}),
+              ...(process.env.CF_ZONE_ID ? { CF_ZONE_ID: process.env.CF_ZONE_ID } : {}),
+              ...(process.env.HEALTH_HOST ? { HEALTH_HOST: process.env.HEALTH_HOST } : {}),
+              ...(process.env.CLOUD_HOST ? { CLOUD_HOST: process.env.CLOUD_HOST } : {}),
+              ...(process.env.REPO_PREFIX ? { REPO_PREFIX: process.env.REPO_PREFIX } : {}),
+              ...(process.env.SITE_TITLE ? { SITE_TITLE: process.env.SITE_TITLE } : {}),
+              ...(process.env.SITE_DESCRIPTION ? { SITE_DESCRIPTION: process.env.SITE_DESCRIPTION } : {}),
+              ...(process.env.PORTAL_FAVICON_URL ? { PORTAL_FAVICON_URL: process.env.PORTAL_FAVICON_URL } : {}),
+              ...(process.env.REPO_OVERRIDES_JSON ? { REPO_OVERRIDES_JSON: process.env.REPO_OVERRIDES_JSON } : {}),
+              ...(process.env.WORKER_NAME ? { HEALTH_WORKER_NAME: process.env.WORKER_NAME } : {}),
+              ...(process.env.CLOUD_WORKER_NAME ? { CLOUD_WORKER_NAME: process.env.CLOUD_WORKER_NAME } : {}),
+              ...(process.env.GITLAB_GROUP_ID ? { GITLAB_GROUP_ID: process.env.GITLAB_GROUP_ID } : {}),
+              ...(process.env.GITLAB_GROUP_PATH ? { GITLAB_GROUP_PATH: process.env.GITLAB_GROUP_PATH } : {}),
+            };
+            fs.writeFileSync("workers/health/wrangler.local.jsonc", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Deploy health worker to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config workers/health/wrangler.local.jsonc
+
+  deploy-cloud:
+    name: Deploy cloud worker
+    needs: verify
+    if: inputs.target == 'all' || inputs.target == 'cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Edge-Services
+        uses: actions/checkout@v4
+        with:
+          repository: HELIX-Origin-Dev/Edge-Services
+          ref: ${{ inputs.ref || 'main' }}
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build deploy Wrangler config
+        env:
+          WORKER_NAME: ${{ vars.CLOUD_WORKER_NAME || 'helix-cloud' }}
+          ORG_LOGIN: ${{ vars.ORG_LOGIN || 'HELIX-Origin-Dev' }}
+          REPO_PREFIX: ${{ vars.REPO_PREFIX || 'taurifier' }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("workers/cloud/wrangler.jsonc", "utf8"));
+            if (process.env.WORKER_NAME) cfg.name = process.env.WORKER_NAME;
+            cfg.vars = {
+              ...(cfg.vars || {}),
+              ...(process.env.ORG_LOGIN ? { ORG_LOGIN: process.env.ORG_LOGIN } : {}),
+              ...(process.env.REPO_PREFIX ? { REPO_PREFIX: process.env.REPO_PREFIX } : {}),
+              ...(process.env.WORKER_NAME ? { CLOUD_WORKER_NAME: process.env.WORKER_NAME } : {}),
+            };
+            fs.writeFileSync("workers/cloud/wrangler.local.jsonc", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Deploy cloud worker to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config workers/cloud/wrangler.local.jsonc
