@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Edge-Services
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: HELIX-Origin-Dev/Edge-Services
           ref: ${{ inputs.ref || 'main' }}
@@ -60,7 +60,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Edge-Services
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: HELIX-Origin-Dev/Edge-Services
           ref: ${{ inputs.ref || 'main' }}
@@ -138,7 +138,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Edge-Services
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: HELIX-Origin-Dev/Edge-Services
           ref: ${{ inputs.ref || 'main' }}
