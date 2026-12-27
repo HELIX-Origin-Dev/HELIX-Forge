@@ -12,6 +12,16 @@ on:
         description: "Git tag to build and publish (e.g. v0.1.0-rc.1)"
         required: true
         type: string
+      attempt:
+        description: 'Auto-retry attempt counter (internal; max 3)'
+        required: false
+        type: string
+        default: '1'
+      dry_run:
+        description: "Log the publish plan (asset test + carry-forward) without uploading"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -345,73 +355,266 @@ jobs:
     needs: [build-linux, build-windows, build-android, build-macos, build-ios]
     if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-macos.result == 'success' || needs.build-ios.result == 'success')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Download all succeeded build artifacts
         uses: actions/download-artifact@v7
         with:
           path: collected
 
-      - name: Upload to GitLab Generic Package Registry and publish Release
+      # Mirrors gitlab-promote-rc.yml: same asset-completeness
+      # test (has_complete_assets slots), same API helpers, same
+      # dry-run mode. Release purpose adds: carry forward missing
+      # required assets from the previous release (scoped
+      # updates), regenerate SHA256SUMS over the full set, and
+      # classify the outcome — genuine leg failures fail the job
+      # AFTER publishing what succeeded (promotion gate then
+      # skips the incomplete set); capacity cancellations only
+      # warn (auto-retry above re-dispatches). macOS/iOS are
+      # manual-build-only: included when present, never required.
+      - name: Test asset set and publish to GitLab Release
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
           SLUG: ${{ inputs.slug }}
           TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          BUILD_LINUX_OUTCOME: ${{ needs.build-linux.outcome }}
+          BUILD_WINDOWS_OUTCOME: ${{ needs.build-windows.outcome }}
+          BUILD_ANDROID_OUTCOME: ${{ needs.build-android.outcome }}
+          BUILD_MACOS_OUTCOME: ${{ needs.build-macos.outcome }}
+          BUILD_IOS_OUTCOME: ${{ needs.build-ios.outcome }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
+
+          API_BASE = "https://gitlab.com/api/v4"
+
+          token = os.environ.get("GL_PAT_TOKEN", "").strip()
+          slug = os.environ.get("SLUG", "").strip()
+          tag = os.environ.get("TAG", "").strip()
+          group_path = os.environ.get("GITLAB_GROUP_PATH", "HELIX-Origin/Taurifier/Catalogue").strip()
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+          outcomes = {
+              "linux": os.environ.get("BUILD_LINUX_OUTCOME", ""),
+              "windows": os.environ.get("BUILD_WINDOWS_OUTCOME", ""),
+              "android": os.environ.get("BUILD_ANDROID_OUTCOME", ""),
+              "macos": os.environ.get("BUILD_MACOS_OUTCOME", ""),
+              "ios": os.environ.get("BUILD_IOS_OUTCOME", ""),
+          }
+          if not token:
+              raise SystemExit("GL_PAT_TOKEN is missing")
+
+          class ApiError(Exception):
+              def __init__(self, code, path, body=""):
+                  super().__init__(f"HTTP {code} {path}: {body}")
+                  self.code = code
+                  self.path = path
+
+          def api(method, path, payload=None):
+              url = f"{API_BASE}/{path}"
+              headers = {"PRIVATE-TOKEN": token, "User-Agent": "helix-forge-gitlab-release"}
+              data = None
+              if payload is not None:
+                  data = json.dumps(payload).encode("utf-8")
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      raw = resp.read().decode("utf-8")
+                      return json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e:
+                  raise ApiError(e.code, path, e.read().decode("utf-8", "replace")[:300]) from e
+
+          def q(value):
+              return urllib.parse.quote(str(value), safe="")
+
+          def get_all(path, per_page=100, max_pages=5):
+              items, page = [], 1
+              while page <= max_pages:
+                  batch = api("GET", f"{path}?per_page={per_page}&page={page}") or []
+                  items.extend(batch)
+                  if len(batch) < per_page:
+                      break
+                  page += 1
+              return items
+
+          # Same completeness slots as gitlab-promote-rc.yml.
+          def slot_present(slot, names):
+              lowered = [str(n).lower() for n in names]
+              if slot == "linux-x64":
+                  return any(n.endswith(".deb") and ("amd64" in n or "x64" in n or "x86_64" in n) for n in lowered)
+              if slot == "linux-arm64":
+                  return any(n.endswith(".deb") and ("arm64" in n or "aarch64" in n) for n in lowered)
+              if slot == "windows-x64":
+                  return any(n.endswith((".exe", ".msi")) and ("x64" in n or "amd64" in n or "x86_64" in n) for n in lowered)
+              if slot == "windows-arm64":
+                  return any(n.endswith((".exe", ".msi")) and ("arm64" in n or "aarch64" in n) for n in lowered)
+              if slot == "android-apk":
+                  return any(n.endswith(".apk") for n in lowered)
+              raise ValueError(slot)
+
+          REQUIRED_SLOTS = ["linux-x64", "linux-arm64", "windows-x64", "windows-arm64", "android-apk"]
+
+          def missing_slots(names):
+              return [s for s in REQUIRED_SLOTS if not slot_present(s, names)]
+
+          def slot_match(slot, name):
+              return slot_present(slot, [name])
+
+          # Collect build artifacts (GitLab rejects spaces in names).
+          files = {}
+          for root, _dirs, fns in os.walk("collected"):
+              for fn in fns:
+                  if fn == "SHA256SUMS.txt":
+                      continue
+                  files[fn.replace(" ", "-")] = os.path.join(root, fn)
+          if not files:
+              print("::error::No release assets found to upload")
+              sys.exit(1)
+          print(f"Collected {len(files)} asset(s): {sorted(files)}")
+
+          enc_project = q(f"{group_path}/{slug}")
+          project = api("GET", f"projects/{enc_project}")
+          pid = project.get("id")
+
+          # Scoped-update carry-forward: fill missing required
+          # slots from the most recent other release so the set
+          # is complete without rebuilding unchanged platforms.
+          missing = missing_slots(list(files))
+          carried = []
+          if missing and pid:
+              prev_links = []
+              try:
+                  for rel in get_all(f"projects/{pid}/releases", per_page=20, max_pages=2):
+                      if rel.get("tag_name") == tag:
+                          continue
+                      prev_links = [l for l in (((rel.get("assets") or {}).get("links")) or []) if l.get("name") and l.get("url")]
+                      if prev_links:
+                          print(f"Previous release for carry-forward: {rel.get('tag_name')} ({len(prev_links)} links)")
+                          break
+              except ApiError as e:
+                  print(f"WARN carry-forward scan failed: {e}")
+              if prev_links:
+                  with tempfile.TemporaryDirectory() as tmp:
+                      for slot in list(missing):
+                          cand = next((l for l in prev_links if slot_match(slot, str(l["name"]))), None)
+                          if not cand:
+                              continue
+                          safe = str(cand["name"]).replace(" ", "-")
+                          if safe in files:
+                              continue
+                          local = os.path.join(tmp, safe)
+                          r = subprocess.run(
+                              ["curl", "--fail", "--silent", "--show-error", "-L",
+                               "--header", f"PRIVATE-TOKEN: {token}", "-o", local, cand["url"]],
+                              capture_output=True, text=True, timeout=600,
+                          )
+                          if r.returncode != 0:
+                              print(f"WARN carry-forward download failed for {cand['name']}: {r.stderr.strip()[:200]}")
+                              continue
+                          staged = os.path.join(tmp, f"carry-{safe}")
+                          shutil.copyfile(local, staged)
+                          files[safe] = staged
+                          carried.append(safe)
+                          print(f"CARRY-FORWARD {slot}: {safe}")
+                  missing = missing_slots(list(files))
+
+          # Stage final set and regenerate checksums over all of it.
+          os.makedirs("release-assets", exist_ok=True)
+          staged_paths = {}
+          for name, src in sorted(files.items()):
+              dst = os.path.join("release-assets", name)
+              shutil.copyfile(src, dst)
+              staged_paths[name] = dst
+          sum_lines = []
+          for name in sorted(staged_paths):
+              h = hashlib.sha256()
+              with open(staged_paths[name], "rb") as fh:
+                  for chunk in iter(lambda: fh.read(1 << 20), b""):
+                      h.update(chunk)
+              sum_lines.append(f"{h.hexdigest()}  {name}")
+          with open(os.path.join("release-assets", "SHA256SUMS.txt"), "w", encoding="utf-8") as fh:
+              fh.write("\n".join(sum_lines) + "\n")
+          all_names = sorted(staged_paths) + ["SHA256SUMS.txt"]
+          missing_after = missing_slots(all_names)
+          genuine = any(outcomes[k] == "failure" for k in ("linux", "windows", "android"))
+          capacity = any(v == "cancelled" for v in outcomes.values())
+          has_mac = any(n.endswith((".dmg", ".app", ".ipa", ".pkg")) or "darwin" in n.lower() or "macos" in n.lower() or "-ios" in n.lower() for n in staged_paths)
+          print(f"TEST complete={not missing_after} missing={missing_after} genuine_failure={genuine} capacity_cancelled={capacity} carried_forward={carried} mac_ios_present={has_mac}")
+          print(f"Leg outcomes: {outcomes}")
+
+          if dry_run:
+              print(f"DRY_RUN publish plan for {slug} {tag}: {len(all_names)} files, missing={missing_after}")
+              sys.exit(0)
+
+          links = []
+          for name in all_names:
+              pkg_url = f"{API_BASE}/projects/{enc_project}/packages/generic/{q(slug)}/{q(tag)}/{q(name)}"
+              r = subprocess.run(
+                  ["curl", "--fail", "--silent", "--show-error",
+                   "--header", f"PRIVATE-TOKEN: {token}",
+                   "--upload-file", staged_paths[name] if name in staged_paths else os.path.join("release-assets", name), pkg_url],
+                  capture_output=True, text=True, timeout=900,
+              )
+              if r.returncode != 0:
+                  raise RuntimeError(f"upload failed for {name}: {r.stderr.strip()[:200]}")
+              links.append({"name": name, "url": pkg_url, "link_type": "package"})
+              print(f"  uploaded {name}")
+
+          mac_note = "Includes macOS/iOS artifacts when runners were available." if has_mac else "No macOS/iOS artifacts in this set (manual builds; automated legs are best-effort)."
+          payload = {
+              "name": f"{slug} {tag}",
+              "tag_name": tag,
+              "description": f"Built by HELIX-Forge GitHub Actions ({tag}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK by default; {mac_note}",
+              "assets": {"links": links},
+          }
+          try:
+              created = api("POST", f"projects/{pid}/releases", payload)
+              print(f"Created release {created.get('tag_name') if isinstance(created, dict) else tag}")
+          except ApiError as e:
+              if e.code == 409:
+                  updated = api("PUT", f"projects/{pid}/releases/{q(tag)}", payload)
+                  print(f"Updated existing release {updated.get('tag_name') if isinstance(updated, dict) else tag}")
+              else:
+                  raise
+
+          if missing_after:
+              if genuine:
+                  print(f"::error::Incomplete required asset set published for {tag}: missing {missing_after} after genuine leg failure(s); promotion gate will skip this set")
+                  sys.exit(1)
+              print(f"::warning::Incomplete required asset set for {tag}: missing {missing_after} (capacity-cancelled legs; auto-retry re-dispatches)")
+          sys.exit(0)
+          PY
+
+  # Bounded auto-retry for capacity-cancelled legs (org-wide
+  # standard, 2026-12-27): re-dispatches the whole workflow
+  # (max 3 attempts) ONLY when a leg was capacity-cancelled
+  # (outcome == 'cancelled', zero steps) — never on genuine
+  # failures, which stay visible. Legs are continue-on-error,
+  # so the run still publishes whatever succeeded; the publish
+  # step's 409 update path makes re-runs idempotent on the
+  # GitLab release.
+  auto-retry-capacity:
+    name: Auto-retry capacity legs
+    needs: [build-linux, build-windows, build-android, build-macos, build-ios]
+    if: |
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.attempt || '1') != '3' &&
+      (needs.build-linux.outcome == 'cancelled' || needs.build-windows.outcome == 'cancelled' || needs.build-android.outcome == 'cancelled' || needs.build-macos.outcome == 'cancelled' || needs.build-ios.outcome == 'cancelled')
+    # No job-level permissions (test-matrix precedent): dispatch
+    # rides the PAT fallback below.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Re-dispatch release workflow (max 3 attempts)
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          CURRENT: ${{ inputs.attempt || '1' }}
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          find collected -type f -exec cp {} release-assets/ \;
-          if [ -z "$(ls -A release-assets)" ]; then
-            echo "::error::No release assets found to upload"
-            exit 1
-          fi
-          cd release-assets
-          # GitLab Generic Package Registry rejects spaces in filenames; normalize before hashing and uploading.
-          for file in *; do
-            [ -f "$file" ] || continue
-            safe="$(printf '%s' "$file" | tr ' ' '-')"
-            if [ "$safe" != "$file" ]; then
-              mv -- "$file" "$safe"
-            fi
-          done
-          sha256sum * > SHA256SUMS.txt
-          ls -la
-
-          PROJECT_ENCODED="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["GITLAB_GROUP_PATH"] + "/" + os.environ["SLUG"], safe=""))')"
-          PKG_BASE="https://gitlab.com/api/v4/projects/${PROJECT_ENCODED}/packages/generic/${SLUG}/${TAG}"
-
-          LINKS_JSON="[]"
-          for file in *; do
-            [ -f "$file" ] || continue
-            FILE_ENCODED="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$file")"
-            echo "Uploading ${file}..."
-            curl --fail --silent --show-error \
-              --header "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
-              --upload-file "$file" \
-              "${PKG_BASE}/${FILE_ENCODED}" >/dev/null
-            LINKS_JSON="$(echo "$LINKS_JSON" | jq --arg n "$file" --arg u "${PKG_BASE}/${FILE_ENCODED}" '. + [{name: $n, url: $u, link_type: "package"}]')"
-          done
-
-          PAYLOAD="$(jq -n \
-            --arg name "${SLUG} ${TAG}" \
-            --arg tag "$TAG" \
-            --arg desc "Built by HELIX-Forge GitHub Actions (Linux x64/arm64, Windows x64/arm64, Android APK, macOS x64/arm64 + iOS when runners available)." \
-            --argjson links "$LINKS_JSON" \
-            '{name: $name, tag_name: $tag, description: $desc, assets: {links: $links}}')"
-
-          HTTP_CODE="$(curl -sS -o /tmp/gl-rel.json -w "%{http_code}" \
-            -X POST "https://gitlab.com/api/v4/projects/${PROJECT_ENCODED}/releases" \
-            -H "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d "$PAYLOAD")"
-          echo "Create release HTTP=${HTTP_CODE}"
-          if [ "$HTTP_CODE" = "409" ]; then
-            HTTP_CODE="$(curl -sS -o /tmp/gl-rel.json -w "%{http_code}" \
-              -X PUT "https://gitlab.com/api/v4/projects/${PROJECT_ENCODED}/releases/${TAG}" \
-              -H "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
-              -H "Content-Type: application/json" \
-              -d "$PAYLOAD")"
-            echo "Update release HTTP=${HTTP_CODE}"
-          fi
-          cat /tmp/gl-rel.json
-          test "$HTTP_CODE" -ge 200 -a "$HTTP_CODE" -lt 300
+          NEXT=$((CURRENT + 1))
+          echo "A leg was capacity-cancelled on attempt $CURRENT/3 — dispatching attempt $NEXT..."
+          gh workflow run gitlab-release.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+            -f slug="${{ inputs.slug }}" \
+            -f tag="${{ inputs.tag }}" \
+            -f attempt="$NEXT"
