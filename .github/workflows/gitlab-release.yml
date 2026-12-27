@@ -237,6 +237,14 @@ jobs:
             exit 1
           fi
           cd release-assets
+          # GitLab Generic Package Registry rejects spaces in filenames; normalize before hashing and uploading.
+          for file in *; do
+            [ -f "$file" ] || continue
+            safe="$(printf '%s' "$file" | tr ' ' '-')"
+            if [ "$safe" != "$file" ]; then
+              mv -- "$file" "$safe"
+            fi
+          done
           sha256sum * > SHA256SUMS.txt
           ls -la
 
@@ -246,12 +254,13 @@ jobs:
           LINKS_JSON="[]"
           for file in *; do
             [ -f "$file" ] || continue
+            FILE_ENCODED="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$file")"
             echo "Uploading ${file}..."
             curl --fail --silent --show-error \
               --header "PRIVATE-TOKEN: ${GL_PAT_TOKEN}" \
               --upload-file "$file" \
-              "${PKG_BASE}/${file}" >/dev/null
-            LINKS_JSON="$(echo "$LINKS_JSON" | jq --arg n "$file" --arg u "${PKG_BASE}/${file}" '. + [{name: $n, url: $u, link_type: "package"}]')"
+              "${PKG_BASE}/${FILE_ENCODED}" >/dev/null
+            LINKS_JSON="$(echo "$LINKS_JSON" | jq --arg n "$file" --arg u "${PKG_BASE}/${FILE_ENCODED}" '. + [{name: $n, url: $u, link_type: "package"}]')"
           done
 
           PAYLOAD="$(jq -n \
