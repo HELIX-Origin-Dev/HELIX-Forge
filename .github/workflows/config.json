@@ -46,11 +46,6 @@
       "dir": "taurifier"
     },
     {
-      "slug": "HELIX-Origin-Dev/Taurifier-Catalog",
-      "protected": true,
-      "dir": "taurifier-catalog"
-    },
-    {
       "slug": "HELIX-Origin-Dev/Taurifier-Icons",
       "protected": true,
       "dir": "taurifier-icons"
