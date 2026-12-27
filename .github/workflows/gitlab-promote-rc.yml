@@ -152,6 +152,15 @@ jobs:
           # candidate, bugs nearly none) -> rc (asset attach
           # verification) -> release. Only these transitions are
           # automated; alpha/beta never jump straight to release.
+          # rc is the DEFAULT pre-release channel (routine
+          # cycle). Alpha/beta are the rarest cycles — never
+          # defaults: they exist only when a maintainer chose
+          # them at release time because warranted (alpha:
+          # experimental/volatile integration; beta: community
+          # trial of a stable candidate). This job originates no
+          # alpha/beta cycle on its own; it only honors
+          # maintainer-approved hops between channels that a
+          # maintainer started.
           # EVERY hop requires the source release's asset set to
           # be complete (has_complete_assets). Additionally,
           # alpha->beta and beta->rc require a maintainer pass:
