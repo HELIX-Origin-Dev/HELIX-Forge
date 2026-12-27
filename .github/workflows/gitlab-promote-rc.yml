@@ -1,0 +1,191 @@
+name: GitLab Promote RC to Stable
+run-name: "GitLab Promote RC · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Log promotions without creating stable tags/releases"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitlab-promote-rc
+  cancel-in-progress: false
+
+env:
+  GITLAB_GROUP_PATH: HELIX-Origin/Taurifier-Catalogue
+
+jobs:
+  promote-rc:
+    name: Promote complete -rc.N releases to stable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Scan GitLab group and promote verified -rc.N tags
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.error, urllib.parse, urllib.request
+
+          token = os.environ.get("GL_PAT_TOKEN", "").strip()
+          group_path = os.environ.get("GITLAB_GROUP_PATH", "HELIX-Origin/Taurifier-Catalogue").strip()
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+          if not token:
+              raise SystemExit("GL_PAT_TOKEN is missing")
+
+          def api(method, path, payload=None):
+              url = f"https://gitlab.com/api/v4/{path}"
+              headers = {"PRIVATE-TOKEN": token, "User-Agent": "helix-forge-promote-rc"}
+              data = None
+              if payload is not None:
+                  data = json.dumps(payload).encode("utf-8")
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      raw = resp.read().decode("utf-8")
+                      return json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e:
+                  raise ApiError(e.code, path, e.read().decode("utf-8", "replace")[:300]) from e
+
+          class ApiError(Exception):
+              def __init__(self, code, path, body=""):
+                  super().__init__(f"HTTP {code} {path}: {body}")
+                  self.code = code
+                  self.path = path
+
+          def q(value):
+              return urllib.parse.quote(str(value), safe="")
+
+          def get_all(path, per_page=100, max_pages=20):
+              items, page = [], 1
+              while page <= max_pages:
+                  batch = api("GET", f"{path}?per_page={per_page}&page={page}") or []
+                  items.extend(batch)
+                  if len(batch) < per_page:
+                      break
+                  page += 1
+              return items
+
+          def has_complete_assets(links):
+              names = [str(l.get("name", "")).lower() for l in links if l.get("url")]
+              has_sum = any(n == "sha256sums.txt" for n in names)
+              has_linux_x64 = any(n.endswith(".deb") and ("amd64" in n or "x64" in n or "x86_64" in n) for n in names)
+              has_linux_arm64 = any(n.endswith(".deb") and ("arm64" in n or "aarch64" in n) for n in names)
+              has_win_x64 = any(n.endswith((".exe", ".msi")) and ("x64" in n or "amd64" in n or "x86_64" in n) for n in names)
+              has_win_arm64 = any(n.endswith((".exe", ".msi")) and ("arm64" in n or "aarch64" in n) for n in names)
+              has_apk = any(n.endswith(".apk") for n in names)
+              return has_sum and has_linux_x64 and has_linux_arm64 and has_win_x64 and has_win_arm64 and has_apk
+
+          def release_exists(pid, tag):
+              try:
+                  api("GET", f"projects/{pid}/releases/{q(tag)}")
+                  return True
+              except ApiError as e:
+                  if e.code == 404:
+                      return False
+                  raise
+
+          def tag_exists(pid, tag):
+              try:
+                  api("GET", f"projects/{pid}/repository/tags/{q(tag)}")
+                  return True
+              except ApiError as e:
+                  if e.code == 404:
+                      return False
+                  raise
+
+          rc_re = re.compile(r"^(v)(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$")
+
+          def rc_key(tag):
+              m = rc_re.match(tag)
+              return tuple(int(x) for x in m.groups()[1:]) if m else None
+
+          group = q(group_path)
+          projects = get_all(f"groups/{group}/projects")
+          print(f"Scanned group {group_path}: {len(projects)} project(s)")
+
+          promoted = 0
+          failures = 0
+          for proj in projects:
+              path = proj.get("path", "")
+              pid = proj.get("id")
+              if not path or not pid:
+                  continue
+              try:
+                  releases = get_all(f"projects/{pid}/releases", per_page=20, max_pages=3)
+                  candidates = []
+                  for rel in releases:
+                      tag = rel.get("tag_name", "")
+                      key = rc_key(tag)
+                      if not key:
+                          continue
+                      stable_tag = f"v{key[0]}.{key[1]}.{key[2]}"
+                      links = ((rel.get("assets") or {}).get("links") or [])
+                      links = [l for l in links if l.get("name") and l.get("url")]
+                      if not has_complete_assets(links):
+                          print(f"SKIP {path} {tag}: incomplete assets ({len(links)} links)")
+                          continue
+                      if release_exists(pid, stable_tag):
+                          print(f"SKIP {path} {stable_tag}: stable release already exists")
+                          continue
+                      candidates.append((key, tag, stable_tag, links))
+                  if not candidates:
+                      continue
+                  # Promote only the highest complete -rc.N per project per run;
+                  # the next hourly run re-scans for any remaining candidates.
+                  candidates.sort(key=lambda c: c[0])
+                  _, tag, stable_tag, links = candidates[-1]
+
+                  rc_tag_info = api("GET", f"projects/{pid}/repository/tags/{q(tag)}")
+                  commit_sha = (rc_tag_info.get("commit") or {}).get("id")
+                  if not commit_sha:
+                      print(f"SKIP {path} {tag}: missing commit SHA")
+                      continue
+                  if dry_run:
+                      print(f"DRY_RUN promote {path}: {tag} -> {stable_tag} ({commit_sha[:7]}, {len(links)} assets)")
+                      promoted += 1
+                      continue
+                  if not tag_exists(pid, stable_tag):
+                      api("POST", f"projects/{pid}/repository/tags", {"tag_name": stable_tag, "ref": commit_sha})
+                  asset_links = [
+                      {"name": l["name"], "url": l["url"], "link_type": l.get("link_type", "package")}
+                      for l in links
+                  ]
+                  try:
+                      api(
+                          "POST",
+                          f"projects/{pid}/releases",
+                          {
+                              "name": f"{path} {stable_tag}",
+                              "tag_name": stable_tag,
+                              "description": f"Promoted from verified pre-release `{tag}` ({commit_sha[:7]}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
+                              "assets": {"links": asset_links},
+                          },
+                      )
+                  except ApiError as e:
+                      if e.code == 409:
+                          print(f"SKIP {path} {stable_tag}: stable release already exists (race)")
+                          continue
+                      raise
+                  print(f"PROMOTED {path}: {tag} -> {stable_tag} ({len(asset_links)} assets)")
+                  promoted += 1
+              except ApiError as e:
+                  failures += 1
+                  print(f"WARN {path}: {e}")
+              except Exception as e:  # one bad project must never stop the scan
+                  failures += 1
+                  print(f"WARN {path}: unexpected error: {e}")
+
+          print(f"Done. promoted={promoted} failures={failures} dry_run={dry_run}")
+          raise SystemExit(1 if failures else 0)
+          PY
