@@ -77,7 +77,6 @@ function parseArgs(argv) {
 export function extractChangelogSection(changelog, tag) {
   const version = String(tag).replace(/^v/, '').split('-')[0];
   const lines = String(changelog).replace(/\r\n/g, '\n').split('\n');
-  const headerRe = new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\](?:\\s*-\\s*(\\d{4}-\\d{2}-\\d{2}))?`);
   let capturing = false;
   let date = '';
   const body = [];
@@ -87,10 +86,10 @@ export function extractChangelogSection(changelog, tag) {
       body.push(line);
       continue;
     }
-    const match = line.match(headerRe);
-    if (match) {
+    const match = line.match(/^## \[([^\]]+)\](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?/);
+    if (match && match[1] === version) {
       capturing = true;
-      date = match[1] || '';
+      date = match[2] || '';
     }
   }
   const versions = [];
