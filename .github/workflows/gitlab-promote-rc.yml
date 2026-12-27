@@ -34,7 +34,9 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           python3 - <<'PY'
-          import json, os, re, urllib.error, urllib.parse, urllib.request
+          import json, os, re, subprocess, tempfile, urllib.error, urllib.parse, urllib.request
+
+          API_BASE = "https://gitlab.com/api/v4"
 
           token = os.environ.get("GL_PAT_TOKEN", "").strip()
           group_path = os.environ.get("GITLAB_GROUP_PATH", "HELIX-Origin/Taurifier/Catalogue").strip()
@@ -43,7 +45,7 @@ jobs:
               raise SystemExit("GL_PAT_TOKEN is missing")
 
           def api(method, path, payload=None):
-              url = f"https://gitlab.com/api/v4/{path}"
+              url = f"{API_BASE}/{path}"
               headers = {"PRIVATE-TOKEN": token, "User-Agent": "helix-forge-promote-rc"}
               data = None
               if payload is not None:
@@ -104,6 +106,46 @@ jobs:
                       return False
                   raise
 
+          def republish_under_stable(pid, path, stable_tag, links):
+              """Re-upload every rc asset under the stable package
+              version so the stable release is a real new release
+              (not links into -rc.N package versions). Promotion
+              updates versions: files are downloaded from the rc
+              links and PUT to packages/generic/<slug>/<stable>/<file>.
+              Returns asset links pointing at the stable-version URLs.
+              Idempotent: generic PUT overwrites the same path."""
+              enc_project = q(f"{group_path}/{path}")
+              new_links = []
+              with tempfile.TemporaryDirectory() as tmp:
+                  for l in links:
+                      raw_name = str(l["name"])
+                      file_name = raw_name.replace(" ", "-")
+                      download_url = l["url"]
+                      local = os.path.join(tmp, file_name)
+                      r = subprocess.run(
+                          ["curl", "--fail", "--silent", "--show-error", "-L",
+                           "--header", f"PRIVATE-TOKEN: {token}",
+                           "-o", local, download_url],
+                          capture_output=True, text=True, timeout=600,
+                      )
+                      if r.returncode != 0:
+                          raise RuntimeError(f"download failed for {raw_name}: {r.stderr.strip()[:200]}")
+                      pkg_url = (
+                          f"{API_BASE}/projects/{enc_project}/packages/generic/"
+                          f"{q(path)}/{q(stable_tag)}/{q(file_name)}"
+                      )
+                      r = subprocess.run(
+                          ["curl", "--fail", "--silent", "--show-error",
+                           "--header", f"PRIVATE-TOKEN: {token}",
+                           "--upload-file", local, pkg_url],
+                          capture_output=True, text=True, timeout=900,
+                      )
+                      if r.returncode != 0:
+                          raise RuntimeError(f"upload failed for {file_name}: {r.stderr.strip()[:200]}")
+                      new_links.append({"name": file_name, "url": pkg_url, "link_type": "package"})
+                      print(f"  republished {file_name} under {stable_tag}")
+              return new_links
+
           rc_re = re.compile(r"^(v)(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$")
 
           def rc_key(tag):
@@ -155,12 +197,12 @@ jobs:
                       print(f"DRY_RUN promote {path}: {tag} -> {stable_tag} ({commit_sha[:7]}, {len(links)} assets)")
                       promoted += 1
                       continue
+                  # Re-publish assets under the stable version first
+                  # (idempotent PUTs; a crash here leaves no stable
+                  # release behind and the next hourly run retries).
+                  asset_links = republish_under_stable(pid, path, stable_tag, links)
                   if not tag_exists(pid, stable_tag):
                       api("POST", f"projects/{pid}/repository/tags", {"tag_name": stable_tag, "ref": commit_sha})
-                  asset_links = [
-                      {"name": l["name"], "url": l["url"], "link_type": l.get("link_type", "package")}
-                      for l in links
-                  ]
                   try:
                       api(
                           "POST",
@@ -168,7 +210,7 @@ jobs:
                           {
                               "name": f"{path} {stable_tag}",
                               "tag_name": stable_tag,
-                              "description": f"Promoted from verified pre-release `{tag}` ({commit_sha[:7]}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
+                              "description": f"Promoted from verified pre-release `{tag}` ({commit_sha[:7]}); assets re-published under `{stable_tag}`. Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
                               "assets": {"links": asset_links},
                           },
                       )
