@@ -105,7 +105,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $out = "..\out-windows-${{ matrix.arch }}"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Copy-Item ../target/release/taurifier.exe "$out/taurifier-windows-${{ matrix.arch }}.exe"
+          Copy-Item target/release/taurifier.exe "$out/taurifier-windows-${{ matrix.arch }}.exe"
           Get-ChildItem -Path $out
 
       - name: Upload Windows artifact
