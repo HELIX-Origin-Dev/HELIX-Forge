@@ -90,7 +90,7 @@ jobs:
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            taurifier wrap . --path ../wrapped
+            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
             taurifier --build ../wrapped --targets deb,appimage
             BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
           elif [ -f package.json ]; then
@@ -156,13 +156,16 @@ jobs:
           $bundleDir = "src-tauri\target\release\bundle"
           if ((Test-Path "manifest.json") -and !(Test-Path "src-tauri")) {
             # Taurifier profile repo: wrap canonical template app, build with Taurifier.
+            $profileAbs = (Resolve-Path .).Path
             git clone --depth 1 --branch $env:TAURIFIER_REF `
               "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             cargo install tauri-cli --version "^2" --locked
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            taurifier wrap . --path ../wrapped
+            Push-Location ../taurifier-src
+            taurifier wrap $profileAbs --path "$profileAbs/../wrapped"
+            Pop-Location
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             taurifier --build ../wrapped --targets nsis,msi
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -239,7 +242,7 @@ jobs:
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            taurifier wrap . --path ../wrapped
+            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
             (cd ../wrapped/src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
             ANDROID_DIR=../wrapped/src-tauri/gen/android
           elif [ -f package.json ]; then
@@ -317,7 +320,7 @@ jobs:
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            taurifier wrap . --path ../wrapped
+            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
             taurifier --build ../wrapped --targets dmg
             TARGET_DIR=../wrapped/src-tauri/target
           elif [ -f package.json ]; then
@@ -380,7 +383,7 @@ jobs:
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            taurifier wrap . --path ../wrapped
+            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
             (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
             SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
           elif [ -f package.json ]; then
