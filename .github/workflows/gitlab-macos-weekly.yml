@@ -21,7 +21,7 @@ on:
         type: string
         default: ""
       tag:
-        description: "Exact tag to build when slug is given (empty = its latest stable release)"
+        description: "Exact tag to build when slug is given (empty = its latest stable or rc release)"
         required: false
         type: string
         default: ""
@@ -104,13 +104,17 @@ jobs:
                   continue
               pid = project.get("id")
               releases = get_all(f"projects/{pid}/releases", per_page=20, max_pages=2)
-              stable = [r for r in releases if re.fullmatch(r"v\d+\.\d+\.\d+", r.get("tag_name") or "")]
+              # Latest stable OR rc release (newest first from the
+              # API): rc releases get mac assets too, and promotion
+              # re-publishes every rc asset link under the stable
+              # tag — weekly builds are never orphaned by promotion.
+              eligible = [r for r in releases if re.fullmatch(r"v\d+\.\d+\.\d+(-rc\.\d+)?", r.get("tag_name") or "")]
               if only_tag:
-                  stable = [r for r in releases if r.get("tag_name") == only_tag]
-              if not stable:
-                  print(f"SKIP {slug}: no stable release")
+                  eligible = [r for r in releases if r.get("tag_name") == only_tag]
+              if not eligible:
+                  print(f"SKIP {slug}: no stable or rc release")
                   continue
-              rel = stable[0]
+              rel = eligible[0]
               tag = rel.get("tag_name")
               links = [str(l.get("name", "")).lower() for l in ((rel.get("assets") or {}).get("links") or [])]
               want_mac = not any(n.endswith(".dmg") for n in links)
