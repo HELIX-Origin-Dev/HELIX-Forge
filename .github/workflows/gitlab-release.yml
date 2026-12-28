@@ -211,7 +211,7 @@ jobs:
           git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
 
       - name: Setup Java 17 and Android SDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
