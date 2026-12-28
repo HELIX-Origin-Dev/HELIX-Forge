@@ -34,10 +34,9 @@ env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
   TAURIFIER_REF: v55.1.0
   RUSTFLAGS: "-D warnings"
-  # macOS/iOS legs are supported in this file but DISABLED until
-  # hosted-macOS runner capacity resolves (user, 2026-12-28):
-  # the build-macos/build-ios jobs carry `if: false` — remove
-  # those lines to re-enable. Slots stay manual-build-only.
+  # macOS/iOS builds live solely in gitlab-macos-weekly.yml
+  # (weekly backfill onto the latest stable-or-rc release);
+  # automated catalogue releases build Linux/Windows/Android.
 
 jobs:
   build-linux:
@@ -269,165 +268,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # macOS/iOS legs DISABLED (user, 2026-12-28): hosted-macOS
-  # runner capacity is still impairing releases despite the
-  # retry logic. Jobs remain in-file behind ENABLE_MACOS_LEGS;
-  # flip it to "true" when capacity resolves. Until then macOS/
-  # iOS assets are manual-build-only and attach via the usual
-  # slots when present.
-  build-macos:
-    name: Build macOS package
-    if: false
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15-intel
-            arch: x64
-            triple: x86_64-apple-darwin
-          - runner: macos-15
-            arch: arm64
-            triple: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - name: Checkout private GitLab repo at tag
-        env:
-          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
-        run: |
-          if [ -z "$GL_PAT_TOKEN" ]; then
-            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
-            exit 1
-          fi
-          git clone --depth 1 --branch "${{ inputs.tag }}" \
-            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
-          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Setup Node.js LTS when package.json exists
-        uses: actions/setup-node@v7
-        with:
-          node-version: 'lts/*'
-
-      - name: Build macOS bundles
-        working-directory: app
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
-        run: |
-          TARGET_DIR=src-tauri/target
-          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
-            # Taurifier profile repo: wrap, then build the scaffold DMG
-            # (host-arch runner per matrix cell).
-            git clone --depth 1 --branch "${TAURIFIER_REF}" \
-              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
-            cargo install --path ../taurifier-src/builder --locked
-            cargo install tauri-cli --version "^2" --locked
-            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
-            taurifier --build ../wrapped --targets dmg
-            TARGET_DIR=../wrapped/src-tauri/target
-          elif [ -f package.json ]; then
-            npm ci
-            npx tauri build --target ${{ matrix.triple }} --bundles dmg
-          else
-            cargo install tauri-cli --version "^2" --locked
-            (cd src-tauri && cargo tauri build --target ${{ matrix.triple }} --bundles dmg)
-          fi
-          mkdir -p ../out-macos-${{ matrix.arch }}
-          find "$TARGET_DIR" -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
-          ls -la ../out-macos-${{ matrix.arch }}
-
-      - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-${{ matrix.arch }}
-          path: out-macos-${{ matrix.arch }}/*
-          if-no-files-found: warn
-          retention-days: 7
-
-  build-ios:
-    name: Build iOS package
-    if: false
-    continue-on-error: true
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - name: Checkout private GitLab repo at tag
-        env:
-          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
-        run: |
-          if [ -z "$GL_PAT_TOKEN" ]; then
-            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
-            exit 1
-          fi
-          git clone --depth 1 --branch "${{ inputs.tag }}" \
-            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
-          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
-
-      - name: Install Rust stable and iOS target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-
-      - name: Setup Node.js LTS
-        uses: actions/setup-node@v7
-        with:
-          node-version: 'lts/*'
-
-      - name: Build iOS IPA (no-sign)
-        working-directory: app
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
-        run: |
-          SEARCH_ROOTS="src-tauri/gen/apple src-tauri/target"
-          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
-            # Taurifier profile repo: wrap, then iOS-build the scaffold.
-            git clone --depth 1 --branch "${TAURIFIER_REF}" \
-              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
-            cargo install --path ../taurifier-src/builder --locked
-            cargo install tauri-cli --version "^2" --locked
-            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
-            (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
-            SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
-          elif [ -f package.json ]; then
-            npm ci
-            [ -d src-tauri/gen/apple ] || npx tauri ios init
-            if [ -f scripts/ios/patch-info-plist.mjs ]; then node scripts/ios/patch-info-plist.mjs; fi
-            npx tauri ios build --target aarch64 --no-sign
-          else
-            cargo install tauri-cli --version "^2" --locked
-            (cd src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
-          fi
-          mkdir -p ../out-ios
-          IPA=$(find $SEARCH_ROOTS -name '*.ipa' 2>/dev/null | head -n 1 || true)
-          if [ -n "$IPA" ]; then
-            cp "$IPA" ../out-ios/
-          else
-            APP=$(find $SEARCH_ROOTS -path '*gen/apple*' -name '*.app' -type d 2>/dev/null | head -n 1)
-            test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; exit 1; }
-            rm -rf Payload
-            mkdir -p Payload
-            cp -R "$APP" Payload/
-            zip -qr "../out-ios/${{ inputs.slug }}-ios.ipa" Payload
-          fi
-          ls -la ../out-ios
-
-      - name: Upload iOS artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios
-          path: out-ios/*
-          if-no-files-found: warn
-          retention-days: 7
-
   publish-gitlab-release:
     name: Publish artifacts to GitLab Release
-    needs: [build-linux, build-windows, build-android, build-macos, build-ios]
-    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-macos.result == 'success' || needs.build-ios.result == 'success')
+    needs: [build-linux, build-windows, build-android]
+    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -455,8 +299,6 @@ jobs:
           BUILD_LINUX_OUTCOME: ${{ needs.build-linux.outcome }}
           BUILD_WINDOWS_OUTCOME: ${{ needs.build-windows.outcome }}
           BUILD_ANDROID_OUTCOME: ${{ needs.build-android.outcome }}
-          BUILD_MACOS_OUTCOME: ${{ needs.build-macos.outcome }}
-          BUILD_IOS_OUTCOME: ${{ needs.build-ios.outcome }}
         run: |
           python3 - <<'PY'
           import hashlib, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
@@ -472,8 +314,6 @@ jobs:
               "linux": os.environ.get("BUILD_LINUX_OUTCOME", ""),
               "windows": os.environ.get("BUILD_WINDOWS_OUTCOME", ""),
               "android": os.environ.get("BUILD_ANDROID_OUTCOME", ""),
-              "macos": os.environ.get("BUILD_MACOS_OUTCOME", ""),
-              "ios": os.environ.get("BUILD_IOS_OUTCOME", ""),
           }
           if not token:
               raise SystemExit("GL_PAT_TOKEN is missing")
@@ -671,12 +511,12 @@ jobs:
   # GitLab release.
   auto-retry-capacity:
     name: Auto-retry capacity legs
-    needs: [build-linux, build-windows, build-android, build-macos, build-ios]
+    needs: [build-linux, build-windows, build-android]
     if: |
       always() &&
       github.event_name == 'workflow_dispatch' &&
       (inputs.attempt || '1') != '3' &&
-      (needs.build-linux.outcome == 'cancelled' || needs.build-windows.outcome == 'cancelled' || needs.build-android.outcome == 'cancelled' || needs.build-macos.outcome == 'cancelled' || needs.build-ios.outcome == 'cancelled')
+      (needs.build-linux.outcome == 'cancelled' || needs.build-windows.outcome == 'cancelled' || needs.build-android.outcome == 'cancelled')
     # No job-level permissions (test-matrix precedent): dispatch
     # rides the PAT fallback below.
     runs-on: ubuntu-24.04
