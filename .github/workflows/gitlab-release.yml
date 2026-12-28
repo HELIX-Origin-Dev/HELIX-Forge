@@ -579,7 +579,8 @@ jobs:
                           if r.returncode != 0:
                               print(f"WARN carry-forward download failed for {cand['name']}: {r.stderr.strip()[:200]}")
                               continue
-                          staged = os.path.join(tmp, f"carry-{safe}")
+                          os.makedirs("carried-assets", exist_ok=True)
+                          staged = os.path.join("carried-assets", safe)
                           shutil.copyfile(local, staged)
                           files[safe] = staged
                           carried.append(safe)
