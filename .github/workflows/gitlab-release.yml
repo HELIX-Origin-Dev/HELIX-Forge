@@ -34,6 +34,10 @@ env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
   TAURIFIER_REF: v55.1.0
   RUSTFLAGS: "-D warnings"
+  # macOS/iOS legs are supported in this file but DISABLED until
+  # hosted-macOS runner capacity resolves (user, 2026-12-28):
+  # set to "true" to re-enable. Slots stay manual-build-only.
+  ENABLE_MACOS_LEGS: "false"
 
 jobs:
   build-linux:
@@ -265,13 +269,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # macOS/iOS legs restored 2026-12-27: scarce macOS runners are
-  # handled by the standardized retry logic (continue-on-error +
-  # bounded auto-retry on capacity cancels in test-matrix dispatch
-  # mode; release legs attach whatever succeeded). A capacity-
-  # cancelled mac leg never bars the release.
+  # macOS/iOS legs DISABLED (user, 2026-12-28): hosted-macOS
+  # runner capacity is still impairing releases despite the
+  # retry logic. Jobs remain in-file behind ENABLE_MACOS_LEGS;
+  # flip it to "true" when capacity resolves. Until then macOS/
+  # iOS assets are manual-build-only and attach via the usual
+  # slots when present.
   build-macos:
     name: Build macOS package
+    if: env.ENABLE_MACOS_LEGS == 'true'
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -344,6 +350,7 @@ jobs:
 
   build-ios:
     name: Build iOS package
+    if: env.ENABLE_MACOS_LEGS == 'true'
     continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 60
