@@ -32,6 +32,7 @@ concurrency:
 
 env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
+  TAURIFIER_REF: v55.1.0
   RUSTFLAGS: "-D warnings"
 
 jobs:
@@ -78,8 +79,21 @@ jobs:
 
       - name: Build Linux bundles
         working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
-          if [ -f package.json ]; then
+          BUNDLE_DIR=src-tauri/target/release/bundle
+          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+            # Taurifier profile repo: wrap the canonical template
+            # app from the manifest, then build with Taurifier.
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "^2" --locked
+            taurifier wrap . --path ../wrapped
+            taurifier --build ../wrapped --targets deb,appimage
+            BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
+          elif [ -f package.json ]; then
             npm ci
             npx tauri build --bundles deb,appimage
           else
@@ -87,7 +101,7 @@ jobs:
             (cd src-tauri && cargo tauri build --bundles deb,appimage)
           fi
           mkdir -p ../out-linux-${{ matrix.arch }}
-          find src-tauri/target/release/bundle -type f \( -name "*.deb" -o -name "*.AppImage" \) ! -name "linuxdeploy*" \
+          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.AppImage" \) ! -name "linuxdeploy*" \
             -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
           ls -la ../out-linux-${{ matrix.arch }}
 
@@ -136,8 +150,24 @@ jobs:
       - name: Build Windows bundles
         shell: pwsh
         working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
-          if (Test-Path "package.json") {
+          $bundleDir = "src-tauri\target\release\bundle"
+          if ((Test-Path "manifest.json") -and !(Test-Path "src-tauri")) {
+            # Taurifier profile repo: wrap canonical template app, build with Taurifier.
+            git clone --depth 1 --branch $env:TAURIFIER_REF `
+              "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cargo install tauri-cli --version "^2" --locked
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            taurifier wrap . --path ../wrapped
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            taurifier --build ../wrapped --targets nsis,msi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $bundleDir = "..\wrapped\src-tauri\target\release\bundle"
+          } elseif (Test-Path "package.json") {
             npm ci
             npx tauri build --bundles nsis,msi
           } else {
@@ -148,7 +178,7 @@ jobs:
           }
           $out = "..\out-windows-${{ matrix.arch }}"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Get-ChildItem -Path "src-tauri\target\release\bundle" -Recurse -File |
+          Get-ChildItem -Path $bundleDir -Recurse -File |
             Where-Object { $_.Extension -in ".exe", ".msi" } |
             Copy-Item -Destination $out
           Get-ChildItem -Path $out
@@ -200,8 +230,19 @@ jobs:
         working-directory: app
         env:
           NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
-          if [ -f package.json ]; then
+          ANDROID_DIR=src-tauri/gen/android
+          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+            # Taurifier profile repo: wrap, then Android-build the scaffold.
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "^2" --locked
+            taurifier wrap . --path ../wrapped
+            (cd ../wrapped/src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
+            ANDROID_DIR=../wrapped/src-tauri/gen/android
+          elif [ -f package.json ]; then
             npm ci
             [ -d src-tauri/gen/android ] || npx tauri android init --ci
             npx tauri android build --apk
@@ -210,7 +251,7 @@ jobs:
             (cd src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
           fi
           mkdir -p ../out-android
-          find src-tauri/gen/android -type f -name "*.apk" -exec cp {} ../out-android/ \;
+          find "$ANDROID_DIR" -type f -name "*.apk" -exec cp {} ../out-android/ \;
           ls -la ../out-android
 
       - name: Upload Android artifacts
@@ -266,8 +307,20 @@ jobs:
         working-directory: app
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
-          if [ -f package.json ]; then
+          TARGET_DIR=src-tauri/target
+          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+            # Taurifier profile repo: wrap, then build the scaffold DMG
+            # (host-arch runner per matrix cell).
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "^2" --locked
+            taurifier wrap . --path ../wrapped
+            taurifier --build ../wrapped --targets dmg
+            TARGET_DIR=../wrapped/src-tauri/target
+          elif [ -f package.json ]; then
             npm ci
             npx tauri build --target ${{ matrix.triple }} --bundles dmg
           else
@@ -275,7 +328,7 @@ jobs:
             (cd src-tauri && cargo tauri build --target ${{ matrix.triple }} --bundles dmg)
           fi
           mkdir -p ../out-macos-${{ matrix.arch }}
-          find src-tauri/target -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
+          find "$TARGET_DIR" -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
           ls -la ../out-macos-${{ matrix.arch }}
 
       - name: Upload macOS artifacts
@@ -318,8 +371,19 @@ jobs:
         working-directory: app
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
-          if [ -f package.json ]; then
+          SEARCH_ROOTS="src-tauri/gen/apple src-tauri/target"
+          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+            # Taurifier profile repo: wrap, then iOS-build the scaffold.
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "^2" --locked
+            taurifier wrap . --path ../wrapped
+            (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
+            SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
+          elif [ -f package.json ]; then
             npm ci
             [ -d src-tauri/gen/apple ] || npx tauri ios init
             if [ -f scripts/ios/patch-info-plist.mjs ]; then node scripts/ios/patch-info-plist.mjs; fi
@@ -329,11 +393,11 @@ jobs:
             (cd src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
           fi
           mkdir -p ../out-ios
-          IPA=$(find src-tauri/gen/apple src-tauri/target -name '*.ipa' 2>/dev/null | head -n 1 || true)
+          IPA=$(find $SEARCH_ROOTS -name '*.ipa' 2>/dev/null | head -n 1 || true)
           if [ -n "$IPA" ]; then
             cp "$IPA" ../out-ios/
           else
-            APP=$(find src-tauri/gen/apple -name '*.app' -type d 2>/dev/null | head -n 1)
+            APP=$(find $SEARCH_ROOTS -path '*gen/apple*' -name '*.app' -type d 2>/dev/null | head -n 1)
             test -n "$APP" || { echo "::error::no .ipa or .app produced by tauri ios build"; exit 1; }
             rm -rf Payload
             mkdir -p Payload
