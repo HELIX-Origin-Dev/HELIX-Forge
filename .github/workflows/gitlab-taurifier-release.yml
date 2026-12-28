@@ -58,7 +58,7 @@ jobs:
         run: |
           cargo build --release --locked
           mkdir -p ../out-linux-${{ matrix.arch }}
-          cp ../target/release/taurifier "../out-linux-${{ matrix.arch }}/taurifier-linux-${{ matrix.arch }}"
+          cp target/release/taurifier "../out-linux-${{ matrix.arch }}/taurifier-linux-${{ matrix.arch }}"
           ls -la ../out-linux-${{ matrix.arch }}
 
       - name: Upload Linux artifact
