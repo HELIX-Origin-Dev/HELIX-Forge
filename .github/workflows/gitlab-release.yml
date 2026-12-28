@@ -36,8 +36,8 @@ env:
   RUSTFLAGS: "-D warnings"
   # macOS/iOS legs are supported in this file but DISABLED until
   # hosted-macOS runner capacity resolves (user, 2026-12-28):
-  # set to "true" to re-enable. Slots stay manual-build-only.
-  ENABLE_MACOS_LEGS: "false"
+  # the build-macos/build-ios jobs carry `if: false` — remove
+  # those lines to re-enable. Slots stay manual-build-only.
 
 jobs:
   build-linux:
@@ -277,7 +277,7 @@ jobs:
   # slots when present.
   build-macos:
     name: Build macOS package
-    if: env.ENABLE_MACOS_LEGS == 'true'
+    if: false
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -350,7 +350,7 @@ jobs:
 
   build-ios:
     name: Build iOS package
-    if: env.ENABLE_MACOS_LEGS == 'true'
+    if: false
     continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 60
