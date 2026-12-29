@@ -49,6 +49,11 @@ jobs:
     timeout-minutes: 10
     outputs:
       platforms: ${{ steps.plan.outputs.platforms }}
+      linux_x64: ${{ steps.plan.outputs.linux_x64 }}
+      linux_arm64: ${{ steps.plan.outputs.linux_arm64 }}
+      windows_x64: ${{ steps.plan.outputs.windows_x64 }}
+      windows_arm64: ${{ steps.plan.outputs.windows_arm64 }}
+      android: ${{ steps.plan.outputs.android }}
     steps:
       - name: Read targetPlatforms (manifest, else catalog)
         id: plan
@@ -62,7 +67,7 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.tag }}" \
             "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
           python3 - <<'PY'
-          import json, os
+          import json, os, urllib.error, urllib.parse, urllib.request
           platforms = None
           for fname in ("app/manifest.json", "app/catalog.json"):
               try:
@@ -82,15 +87,41 @@ jobs:
                   break
           if platforms is None:
               platforms = ["linux", "windows", "macos", "android"]
+          # Arch-aware legs: inspect assets already attached to this
+          # tag's GitLab release; build only the missing platform/arch
+          # cells (daily sweep dispatches land here with most legs done).
+          # Any lookup failure defaults to building everything.
+          need = {"linux_x64": True, "linux_arm64": True, "windows_x64": True,
+                  "windows_arm64": True, "android": True}
+          try:
+              group = os.environ.get("INPUT_GROUP", "HELIX-Origin/Taurifier/Catalogue")
+              slug = "${{ inputs.slug }}"
+              tag = "${{ inputs.tag }}"
+              enc = lambda v: urllib.parse.quote(str(v), safe="")
+              req = urllib.request.Request(
+                  f"https://gitlab.com/api/v4/projects/{enc(group + '/' + slug)}/releases/{enc(tag)}",
+                  headers={"PRIVATE-TOKEN": os.environ["GL_PAT_TOKEN"]})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  rel = json.loads(resp.read().decode("utf-8") or "null")
+              names = [str(l.get("name", "")).lower() for l in ((rel.get("assets") or {}).get("links") or [])]
+              need["linux_x64"] = not any(n.endswith(".deb") and ("amd64" in n or "x64" in n or "x86_64" in n) for n in names)
+              need["linux_arm64"] = not any(n.endswith(".deb") and ("arm64" in n or "aarch64" in n) for n in names)
+              need["windows_x64"] = not any(n.endswith((".exe", ".msi")) and ("x64" in n or "amd64" in n or "x86_64" in n) for n in names)
+              need["windows_arm64"] = not any(n.endswith((".exe", ".msi")) and ("arm64" in n or "aarch64" in n) for n in names)
+              need["android"] = not any(n.endswith(".apk") for n in names)
+          except Exception as exc:
+              print(f"asset lookup failed ({exc}); building all legs")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"platforms={json.dumps(platforms)}\n")
-          print(f"targetPlatforms for ${{ inputs.slug }}: {platforms}")
+              for k, v in need.items():
+                  fh.write(f"{k}={str(v).lower()}\n")
+          print(f"targetPlatforms for ${{ inputs.slug }}: {platforms}; missing legs: {[k for k, v in need.items() if v]}")
           PY
 
   build-linux:
     name: Build Linux package
     needs: plan
-    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'linux') }}
+    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'linux') && ((matrix.arch == 'x64' && needs.plan.outputs.linux_x64 == 'true') || (matrix.arch == 'arm64' && needs.plan.outputs.linux_arm64 == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -185,7 +216,7 @@ jobs:
   build-windows:
     name: Build Windows package
     needs: plan
-    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'windows') }}
+    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'windows') && ((matrix.arch == 'x64' && needs.plan.outputs.windows_x64 == 'true') || (matrix.arch == 'arm64' && needs.plan.outputs.windows_arm64 == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -283,7 +314,7 @@ jobs:
   build-android:
     name: Build Android APK
     needs: plan
-    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'android') }}
+    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'android') && needs.plan.outputs.android == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
