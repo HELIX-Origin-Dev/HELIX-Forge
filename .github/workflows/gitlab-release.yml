@@ -27,7 +27,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: gitlab-release-${{ inputs.slug }}-${{ inputs.tag }}
+  # Buffer scheduling: catalogue releases shard into 3 concurrency
+  # groups by slug initial, so at most 3 heavy releases run at once
+  # org-wide; the rest queue as pending (holding no runners) instead
+  # of flooding every platform pool simultaneously.
+  group: "gitlab-release-${{ (startsWith(inputs.slug, 'a') || startsWith(inputs.slug, 'b') || startsWith(inputs.slug, 'c') || startsWith(inputs.slug, 'd') || startsWith(inputs.slug, 'e')) && 'shard-a' || ((startsWith(inputs.slug, 'f') || startsWith(inputs.slug, 'g') || startsWith(inputs.slug, 'h') || startsWith(inputs.slug, 'i') || startsWith(inputs.slug, 'j') || startsWith(inputs.slug, 'k') || startsWith(inputs.slug, 'l') || startsWith(inputs.slug, 'm') || startsWith(inputs.slug, 'n') || startsWith(inputs.slug, 'o')) && 'shard-b' || 'shard-c') }}"
   cancel-in-progress: false
 
 env:
