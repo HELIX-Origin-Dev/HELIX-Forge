@@ -35,11 +35,5 @@
       "protected": true,
       "dir": "xplat-lab"
     }
-  ],
-  "neverDelete": [
-    "HELIX-Origin-Dev/HELIX-Forge",
-    "HELIX-Origin-Dev/.github",
-    "HELIX-Origin-Dev/Taurifier-*",
-    "HELIX-Origin-Dev/HELIX-TUI"
   ]
 }
