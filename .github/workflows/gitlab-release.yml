@@ -234,6 +234,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout private GitLab repo at tag
+        id: checkout-profile
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
@@ -256,20 +257,27 @@ jobs:
             echo "::error::Catalogue-profile guardrail: tracked node_modules in ${{ inputs.slug }}@${{ inputs.tag }} (generated output committed; untrack it)"
             exit 1
           fi
+          # Desktop-only profiles (e.g. DRM streaming wrappers — mobile is
+          # served by the native apps) skip the Android leg entirely.
+          DESKTOP_ONLY=$(python3 -c "import json,sys; print(str(json.load(open('app/manifest.json')).get('desktopOnly', False)).lower())" 2>/dev/null || echo false)
+          echo "desktop_only=$DESKTOP_ONLY" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 17 and Android SDK
+        if: steps.checkout-profile.outputs.desktop_only != 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Android NDK
+        if: steps.checkout-profile.outputs.desktop_only != 'true'
         uses: nttld/setup-ndk@v1
         id: setup-ndk
         with:
           ndk-version: r27c
 
       - name: Install Rust stable and Android targets
+        if: steps.checkout-profile.outputs.desktop_only != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -280,6 +288,7 @@ jobs:
           node-version: 'lts/*'
 
       - name: Build Android APK
+        if: steps.checkout-profile.outputs.desktop_only != 'true'
         working-directory: app
         env:
           NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
@@ -308,6 +317,7 @@ jobs:
           ls -la ../out-android
 
       - name: Upload Android artifacts
+        if: steps.checkout-profile.outputs.desktop_only != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: android-apk
