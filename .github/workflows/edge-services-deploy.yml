@@ -33,12 +33,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Checkout Edge-Services
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/Edge-Services
-          ref: ${{ inputs.ref || 'main' }}
-          token: ${{ secrets.PAT_TOKEN }}
+      - name: Checkout Edge-Services (GitLab)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "${GL_PAT_TOKEN:-}" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          REF="${{ inputs.ref || 'main' }}"
+          REPO_URL="https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/edge-services.git"
+          if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            git clone "$REPO_URL" .
+            git checkout -q "$REF"
+          else
+            git clone --depth 1 --branch "$REF" "$REPO_URL" .
+          fi
 
       - name: Setup Node LTS
         uses: actions/setup-node@v7
@@ -59,12 +69,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Checkout Edge-Services
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/Edge-Services
-          ref: ${{ inputs.ref || 'main' }}
-          token: ${{ secrets.PAT_TOKEN }}
+      - name: Checkout Edge-Services (GitLab)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "${GL_PAT_TOKEN:-}" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          REF="${{ inputs.ref || 'main' }}"
+          REPO_URL="https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/edge-services.git"
+          if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            git clone "$REPO_URL" .
+            git checkout -q "$REF"
+          else
+            git clone --depth 1 --branch "$REF" "$REPO_URL" .
+          fi
 
       - name: Setup Node LTS
         uses: actions/setup-node@v7
@@ -139,12 +159,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Checkout Edge-Services
-        uses: actions/checkout@v7
-        with:
-          repository: HELIX-Origin-Dev/Edge-Services
-          ref: ${{ inputs.ref || 'main' }}
-          token: ${{ secrets.PAT_TOKEN }}
+      - name: Checkout Edge-Services (GitLab)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "${GL_PAT_TOKEN:-}" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          REF="${{ inputs.ref || 'main' }}"
+          REPO_URL="https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/edge-services.git"
+          if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            git clone "$REPO_URL" .
+            git checkout -q "$REF"
+          else
+            git clone --depth 1 --branch "$REF" "$REPO_URL" .
+          fi
 
       - name: Setup Node LTS
         uses: actions/setup-node@v7
