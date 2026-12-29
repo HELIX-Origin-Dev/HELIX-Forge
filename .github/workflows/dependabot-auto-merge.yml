@@ -1,4 +1,4 @@
-# Dependabot auto-merge: waits for required checks, then squash-merges
+# Dependabot auto-merge: enables GitHub native auto-merge (server-side, no runner held polling), then squash-merges
 # PATCH updates only (branch deleted). Only safe updates auto-merge:
 # minors and majors can require code changes to work against, so
 # anything above a patch is never auto-merged: its PR is left open
@@ -26,16 +26,11 @@ jobs:
     name: Auto-merge Dependabot patch-only updates
     if: github.actor == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Fetch Dependabot metadata
         id: meta
         uses: dependabot/fetch-metadata@v3
-
-      - name: Wait for required checks (patch updates only)
-        if: steps.meta.outputs.update-type == 'semver-patch'
-        env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
-        run: gh pr checks "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --watch --fail-fast
 
       - name: Comment + squash-merge patch updates
         if: steps.meta.outputs.update-type == 'semver-patch'
@@ -52,11 +47,13 @@ jobs:
 
           | Check | Result |
           |---|---|
-          | Required CI checks | passed (gate watched to completion) |
+          | Required CI checks | gated by GitHub auto-merge (no runner held) |
           | Update type | \`$UPDATE_TYPE\` (patch-only auto-merge policy) |
 
           ## 🤖 Automation
 
-          Squash-merging now and deleting the branch per org Dependabot policy."
-          gh pr merge "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --squash --delete-branch
+          Auto-merge enabled: GitHub squash-merges once required checks pass and deletes the branch, per org Dependabot policy."
+          # Native server-side auto-merge: GitHub merges once checks pass;
+          # no runner is held polling `gh pr checks --watch`.
+          gh pr merge "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --auto --squash --delete-branch
 
