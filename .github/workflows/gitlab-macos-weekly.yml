@@ -35,7 +35,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: gitlab-macos-weekly
+  # Buffer scheduling (same shard scheme as gitlab-release): at most
+  # 3 macOS backfill workflows run at once; empty slug lands in shard-c.
+  group: "gitlab-macos-weekly-${{ (startsWith(inputs.slug, 'a') || startsWith(inputs.slug, 'b') || startsWith(inputs.slug, 'c') || startsWith(inputs.slug, 'd') || startsWith(inputs.slug, 'e')) && 'shard-a' || ((startsWith(inputs.slug, 'f') || startsWith(inputs.slug, 'g') || startsWith(inputs.slug, 'h') || startsWith(inputs.slug, 'i') || startsWith(inputs.slug, 'j') || startsWith(inputs.slug, 'k') || startsWith(inputs.slug, 'l') || startsWith(inputs.slug, 'm') || startsWith(inputs.slug, 'n') || startsWith(inputs.slug, 'o')) && 'shard-b' || 'shard-c') }}"
   cancel-in-progress: false
 
 env:

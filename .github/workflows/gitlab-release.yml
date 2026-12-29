@@ -69,9 +69,16 @@ jobs:
                   data = json.load(open(fname, encoding="utf-8"))
               except Exception:
                   continue
-              tp = data.get("targetPlatforms") if isinstance(data, dict) else None
+              if not isinstance(data, dict):
+                  continue
+              tp = data.get("targetPlatforms")
               if isinstance(tp, list):
                   platforms = [str(v).lower() for v in tp]
+                  break
+              # Legacy shim for already-tagged trees predating
+              # targetPlatforms: desktopOnly:true meant no Android.
+              if data.get("desktopOnly") is True:
+                  platforms = ["linux", "windows", "macos"]
                   break
           if platforms is None:
               platforms = ["linux", "windows", "macos", "android"]
