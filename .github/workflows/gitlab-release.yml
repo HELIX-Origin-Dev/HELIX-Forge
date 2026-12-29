@@ -121,7 +121,7 @@ jobs:
   build-linux:
     name: Build Linux package
     needs: plan
-    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'linux') && ((matrix.arch == 'x64' && needs.plan.outputs.linux_x64 == 'true') || (matrix.arch == 'arm64' && needs.plan.outputs.linux_arm64 == 'true')) }}
+    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'linux') }}
     strategy:
       fail-fast: false
       matrix:
@@ -216,7 +216,7 @@ jobs:
   build-windows:
     name: Build Windows package
     needs: plan
-    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'windows') && ((matrix.arch == 'x64' && needs.plan.outputs.windows_x64 == 'true') || (matrix.arch == 'arm64' && needs.plan.outputs.windows_arm64 == 'true')) }}
+    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'windows') }}
     strategy:
       fail-fast: false
       matrix:
@@ -314,7 +314,7 @@ jobs:
   build-android:
     name: Build Android APK
     needs: plan
-    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'android') && needs.plan.outputs.android == 'true' }}
+    if: ${{ contains(fromJSON(needs.plan.outputs.platforms), 'android') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
