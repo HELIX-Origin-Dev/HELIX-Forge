@@ -9,11 +9,11 @@
 # three independent checks ALL read true immediately before the
 # DELETE call — REST `archived`, GraphQL `isArchived`, and
 # `gh repo view isArchived`. Any false, empty, or errored check
-# refuses the delete. Repositories listed in
-# config.json (same workflow directory) are
-# never deleted, archived or not — edit that JSON to update the
-# list without touching this workflow. A missing/unparseable/empty
-# list file fails the run closed.
+# refuses the delete. Repositories whose projects[] entry in
+# config.json (same workflow directory) has protected=true are
+# never deleted, archived or not — flip that flag in the JSON to
+# update protection without touching this workflow. A missing/
+# unparseable/empty config file fails the run closed.
 #
 # Cadence: GitHub cron cannot express "every 14 days", so the
 # schedule fires weekly (Wednesdays 19:00 UTC = noon US Mountain
