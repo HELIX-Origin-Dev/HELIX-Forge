@@ -24,6 +24,11 @@
       "slug": "HELIX-Origin-Dev/XPlat-Lab",
       "protected": true,
       "dir": "xplat-lab"
+    },
+    {
+      "slug": "HELIX-Origin-Dev/Taurifier-Catalog",
+      "protected": true,
+      "dir": "taurifier-catalog"
     }
   ]
 }
