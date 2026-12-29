@@ -22,7 +22,7 @@
     },
     {
       "slug": "HELIX-Origin-Dev/Taurifier",
-      "protected": true,
+      "protected": false,
       "dir": "taurifier"
     },
     {
