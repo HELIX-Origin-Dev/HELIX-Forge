@@ -122,12 +122,20 @@ jobs:
               pid = project.get("id")
               releases = get_all(f"projects/{pid}/releases", per_page=20, max_pages=2)
               eligible = [r for r in releases if re.fullmatch(r"v\d+\.\d+\.\d+(-[a-z]+\.\d+)?", r.get("tag_name") or "")]
-              if not eligible:
-                  print(f"SKIP {slug}: no versioned release")
-                  continue
-              rel = eligible[0]
-              tag = rel.get("tag_name")
-              names = [str(l.get("name", "")) for l in ((rel.get("assets") or {}).get("links") or [])]
+              if eligible:
+                  rel = eligible[0]
+                  tag = rel.get("tag_name")
+                  names = [str(l.get("name", "")) for l in ((rel.get("assets") or {}).get("links") or [])]
+              else:
+                  # No release record yet (publish never ran): fall back to
+                  # the newest versioned tag so its legs still get built.
+                  tags = get_all(f"projects/{pid}/repository/tags", per_page=50, max_pages=1)
+                  versioned = [t.get("name") for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+(-[a-z]+\.\d+)?", t.get("name") or "")]
+                  if not versioned:
+                      print(f"SKIP {slug}: no versioned release or tag")
+                      continue
+                  tag = versioned[0]
+                  names = []
               platforms = target_platforms(pid, tag)
               missing = expected_missing(platforms, names)
               if not missing:
