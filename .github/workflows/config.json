@@ -21,11 +21,6 @@
       "dir": "helix-tui"
     },
     {
-      "slug": "HELIX-Origin-Dev/Taurifier",
-      "protected": false,
-      "dir": "taurifier"
-    },
-    {
       "slug": "HELIX-Origin-Dev/Taurifier-Icons",
       "protected": true,
       "dir": "taurifier-icons"
