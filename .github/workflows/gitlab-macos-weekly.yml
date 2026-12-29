@@ -40,7 +40,7 @@ concurrency:
 
 env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
-  TAURIFIER_REF: v55.3.3
+  TAURIFIER_REF: v55.3.4
   RUSTFLAGS: "-D warnings"
 
 jobs:
