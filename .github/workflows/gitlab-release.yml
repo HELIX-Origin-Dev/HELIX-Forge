@@ -257,9 +257,10 @@ jobs:
             echo "::error::Catalogue-profile guardrail: tracked node_modules in ${{ inputs.slug }}@${{ inputs.tag }} (generated output committed; untrack it)"
             exit 1
           fi
-          # Desktop-only profiles (e.g. DRM streaming wrappers — mobile is
-          # served by the native apps) skip the Android leg entirely.
-          DESKTOP_ONLY=$(python3 -c "import json,sys; print(str(json.load(open('app/manifest.json')).get('desktopOnly', False)).lower())" 2>/dev/null || echo false)
+          # Target platforms come from the profile manifest
+          # (targetPlatforms); absent field defaults to desktop +
+          # Android. Legacy desktopOnly:true also skips Android.
+          DESKTOP_ONLY=$(python3 -c "import json; d=json.load(open('app/manifest.json')); tp=d.get('targetPlatforms'); skip = bool(d.get('desktopOnly')) or (isinstance(tp, list) and 'android' not in [str(v).lower() for v in tp]); print(str(skip).lower())" 2>/dev/null || echo false)
           echo "desktop_only=$DESKTOP_ONLY" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 17 and Android SDK

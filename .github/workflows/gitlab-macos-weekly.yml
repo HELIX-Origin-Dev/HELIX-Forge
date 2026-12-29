@@ -119,21 +119,25 @@ jobs:
               links = [str(l.get("name", "")).lower() for l in ((rel.get("assets") or {}).get("links") or [])]
               want_mac = not any(n.endswith(".dmg") for n in links)
               want_ios = not any(n.endswith(".ipa") for n in links)
-              # iOS is opt-in per profile: only slugs whose manifest
-              # mobilePlatforms includes "ios" get iOS builds. This
-              # excludes desktop-only profiles (desktopOnly) and LZ
-              # (Android planned, but LewdZone has no iOS support).
-              if want_ios:
-                  mobile_platforms = []
-                  try:
-                      manifest = api(f"projects/{pid}/repository/files/{q('manifest.json')}/raw?ref={q(tag)}")
-                      if isinstance(manifest, dict):
-                          mobile_platforms = [str(v).lower() for v in (manifest.get("mobilePlatforms") or [])]
-                  except SystemExit:
-                      mobile_platforms = []
-                  if "ios" not in mobile_platforms:
-                      print(f"SKIP iOS {slug}: mobilePlatforms={mobile_platforms} (no ios planned)")
-                      want_ios = False
+              # Target platforms come from the profile manifest
+              # (targetPlatforms). Absent field defaults to desktop +
+              # Android (no iOS): iOS is opt-in ("ios" listed), macOS
+              # desktop is opt-out ("macos" absent from a present list).
+              # This excludes desktop-only profiles and LZ (Android
+              # planned, but LewdZone has no iOS support).
+              target_platforms = None
+              try:
+                  manifest = api(f"projects/{pid}/repository/files/{q('manifest.json')}/raw?ref={q(tag)}")
+                  if isinstance(manifest, dict) and isinstance(manifest.get("targetPlatforms"), list):
+                      target_platforms = [str(v).lower() for v in manifest["targetPlatforms"]]
+              except SystemExit:
+                  target_platforms = None
+              if want_ios and (target_platforms is None or "ios" not in target_platforms):
+                  print(f"SKIP iOS {slug}: targetPlatforms={target_platforms} (no ios planned)")
+                  want_ios = False
+              if want_mac and target_platforms is not None and "macos" not in target_platforms:
+                  print(f"SKIP macOS {slug}: targetPlatforms={target_platforms} (no macos planned)")
+                  want_mac = False
               print(f"{slug} {tag}: mac_missing={want_mac} ios_missing={want_ios}")
               if want_mac:
                   for arch, runner, triple in [("x64", "macos-15-intel", "x86_64-apple-darwin"), ("arm64", "macos-15", "aarch64-apple-darwin")]:
