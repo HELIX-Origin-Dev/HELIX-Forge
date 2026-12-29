@@ -21,11 +21,6 @@
       "dir": "helix-tui"
     },
     {
-      "slug": "HELIX-Origin-Dev/Taurifier-Icons",
-      "protected": true,
-      "dir": "taurifier-icons"
-    },
-    {
       "slug": "HELIX-Origin-Dev/XPlat-Lab",
       "protected": true,
       "dir": "xplat-lab"
