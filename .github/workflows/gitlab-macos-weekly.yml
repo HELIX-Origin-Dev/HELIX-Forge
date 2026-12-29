@@ -126,12 +126,14 @@ jobs:
               # This excludes desktop-only profiles and LZ (Android
               # planned, but LewdZone has no iOS support).
               target_platforms = None
-              try:
-                  manifest = api(f"projects/{pid}/repository/files/{q('manifest.json')}/raw?ref={q(tag)}")
-                  if isinstance(manifest, dict) and isinstance(manifest.get("targetPlatforms"), list):
-                      target_platforms = [str(v).lower() for v in manifest["targetPlatforms"]]
-              except SystemExit:
-                  target_platforms = None
+              for fname in ("manifest.json", "catalog.json"):
+                  try:
+                      doc = api(f"projects/{pid}/repository/files/{q(fname)}/raw?ref={q(tag)}")
+                  except SystemExit:
+                      doc = None
+                  if isinstance(doc, dict) and isinstance(doc.get("targetPlatforms"), list):
+                      target_platforms = [str(v).lower() for v in doc["targetPlatforms"]]
+                      break
               if want_ios and (target_platforms is None or "ios" not in target_platforms):
                   print(f"SKIP iOS {slug}: targetPlatforms={target_platforms} (no ios planned)")
                   want_ios = False
