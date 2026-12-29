@@ -121,9 +121,9 @@ jobs:
                   continue
               pid = project.get("id")
               releases = get_all(f"projects/{pid}/releases", per_page=20, max_pages=2)
-              eligible = [r for r in releases if re.fullmatch(r"v\d+\.\d+\.\d+(-rc\.\d+)?", r.get("tag_name") or "")]
+              eligible = [r for r in releases if re.fullmatch(r"v\d+\.\d+\.\d+(-[a-z]+\.\d+)?", r.get("tag_name") or "")]
               if not eligible:
-                  print(f"SKIP {slug}: no stable or rc release")
+                  print(f"SKIP {slug}: no versioned release")
                   continue
               rel = eligible[0]
               tag = rel.get("tag_name")
