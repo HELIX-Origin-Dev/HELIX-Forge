@@ -14,7 +14,7 @@
 # skips and never open issues — re-run this workflow for the tag to
 # publish. No release-scan: there are no assets to backfill.
 #
-# REPLACE markers: HELIX Test Lab
+# REPLACE markers: HELIX Forge
 
 name: Release
 run-name: "Release · ${{ github.event_name }} · ${{ github.ref_name }}"
@@ -83,12 +83,12 @@ jobs:
           mv .release-section-unwrapped.md .release-section-rendered.md
           SUMMARY=$(awk '/^### /{exit} /^- /{exit} NF{print}' .release-section-rendered.md | head -3 | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')
           {
-            echo "# 🎉 HELIX Test Lab $TAG"
+            echo "# 🎉 HELIX Forge $TAG"
             echo ""
             if [ -n "$SUMMARY" ]; then
               echo "> $SUMMARY"
             else
-              echo "> HELIX Test Lab $TAG — see What changed below."
+              echo "> HELIX Forge $TAG — see What changed below."
             fi
             echo ""
             echo "## 📊 Release at a glance"
@@ -138,7 +138,7 @@ jobs:
             echo "Release $TAG already exists — leaving notes untouched."
           else
             gh release create "$TAG" --repo "${{ github.repository }}" \
-              --title "HELIX Test Lab $TAG" \
+              --title "HELIX Forge $TAG" \
               --latest \
               --notes-file .release-notes.md
           fi
