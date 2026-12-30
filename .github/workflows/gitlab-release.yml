@@ -733,14 +733,16 @@ jobs:
                   order.append("ios-ipa")
               out = []
               for slot in order:
-                  out.append(f"<!-- slot:{slot} -->")
+                  # No slot markers in GitLab notes: GitLab markdown
+                  # breaks tables around HTML-comment lines, and this
+                  # publish job is the single writer (markers exist
+                  # for the decoupled multi-runner GitHub templates).
                   if slot in rows:
                       out.extend(rows[slot])
                   else:
                       plat, arch = labels[slot]
                       for fmt in expected[slot]:
                           out.append(f"| {plat} | {arch} | `{fmt}` | Manual build required |")
-                  out.append(f"<!-- /slot:{slot} -->")
               return "\n".join(out)
 
           def render_release_notes(section, date, prev):
