@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Removed
+
+- **Branding kit generator (`tools/branding/`):** deleted — the generator is retired (its outputs already live committed in each repo's `.github/branding/` kit), along with its LFS recovery copies/specs and the README's clone-without-branding-assets instructions. HELIX Forge is internal infrastructure, not a generic public project.
+
 ## [0.7.0] - 2026-12-30
 
 ### Fixed
