@@ -1,55 +1,49 @@
 # Secrets
 
-Secrets are **org-wide** — GitHub org secrets with visibility *all repositories* — never per-repo. Values live in exactly one place on disk and never inside any repository.
+Secrets are **org-wide** — GitHub org secrets with visibility *all repositories* (and their GitLab counterparts for the catalogue workflows) — never per-repo. Values live in exactly one place on disk and never inside any repository.
 
 ## Where things live
 
 | Thing | Location | Tracked? |
 |---|---|---|
-| Secret **names** (documentation) | `helix-forge/.env.example` | yes |
-| Secret **values** | `D:\Projects\HELIX-Origin-Dev\.env` (org folder root) | **never** |
-| Key/certificate material | `D:\Projects\HELIX-Origin-Dev\certificates\certs\` | **never** |
-| Sync tool | `helix-forge/scripts/sync-org-secrets.mjs` | yes |
+| Secret **names** (documentation) | this document | yes |
+| Secret **values** | the workspace `signing/.env.secrets` at the org folder root | **never** |
+| Key/certificate material | the org folder's local signing material (path-referenced from `.env.secrets`) | **never** |
+| Sync tooling | none — values are applied per-secret (`gh secret set` / GitLab settings) when they rotate | n/a |
 
-The `.env` uses **path indirection** for file-backed material: keys like `WINDOWS_CODESIGN_PFX_BASE64_PATH` hold a path, and the sync tool resolves the file contents into the corresponding GitHub secret. This is exactly the mapping of the legacy `upload-helix-origin-secrets.ps1`, kept identical on purpose.
+There is no sync script: the former `sync-org-secrets.mjs` was deleted. When a value rotates, set it directly in each store that consumes it (GitHub org secrets; GitLab group variables for the catalogue workflows; the Cloudflare Worker secrets for `edge-services`). Documented names only ever appear in tracked files — never values, lengths, or partial values.
 
-## The mapping
+## The active secret inventory
 
-| Org secret | Source in `.env` |
+| Secret | Purpose |
 |---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | file at `TAURI_SIGNING_PRIVATE_KEY_PATH` (raw key) |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | inline value |
-| `TAURI_SIGNING_PUBLIC_KEY` | inline value, else file at `TAURI_SIGNING_PUBLIC_KEY_PATH` |
-| `WINDOWS_CERTIFICATE` | trimmed contents of file at `WINDOWS_CODESIGN_PFX_BASE64_PATH` (base64 PFX) |
-| `WINDOWS_CERTIFICATE_PASSWORD` | inline value (alias: `WINDOWS_CODESIGN_PFX_PASSWORD`) |
-| `WINDOWS_CODESIGN_CERT_THUMBPRINT` | inline value |
-| `PAT_TOKEN` | inline value — cross-repo automation (non-public checkouts, dispatch) |
-| `CLOUDFLARE_TOKEN` | inline value — `*.helix-origin.club` DNS/CDN automation |
+| `PAT_TOKEN` | GitHub cross-repo automation (non-public checkouts, dispatch) — the org's `PAT_TOKEN \|\| GITHUB_TOKEN` privileged pattern |
+| `GL_PAT_TOKEN` | GitLab API access for the catalogue workflows (Forge `gitlab-release.yml`, promotion, sweeps) |
+| `CLOUDFLARE_TOKEN` | `*.helix-origin.club` DNS/CDN automation |
+| `NODE_AUTH_TOKEN` | GitHub Packages registry PAT for npm installs in CI |
+| `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` / `WINDOWS_CODESIGN_PFX_PASSWORD` | Windows Authenticode signing material (PFX + password, staged into runner temp only and deleted after signing) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Tauri updater signing password |
+| `GEMINI_API_KEY`, `NUGET_API_KEY` | Tooling/service keys for specific lanes |
 
-## Syncing
+Retired: `CATALOG_REFRESH_SECRET` (the catalogue refresh webhook was removed; the catalogue is pull-only now).
 
-```
-node scripts/sync-org-secrets.mjs          # push resolved secrets
-node scripts/sync-org-secrets.mjs --list   # dry run: names + source kinds
-```
+## Safety properties — deliberate
 
-Safety properties — deliberate, and covered by the security policy:
-
-- Values pass to `gh` via **stdin**, never on the command line.
-- Nothing is printed — not values, not lengths of values.
-- **No deletions**: a missing or empty source is *skipped*, leaving whatever GitHub already has untouched. "Update as needed" is the whole model.
-- Secret values are set with `--visibility all`, matching the org convention.
+- Values are passed via stdin/environment, never on the command line, and never printed (not values, not lengths).
+- A missing source is skipped, never treated as a deletion — "update as needed" is the whole model.
+- Secrets are set with visibility *all*, matching the org convention.
 
 ## App credentials are local-only — never org secrets
 
-Org secrets above are *infrastructure* credentials (checkout PAT, code-signing certs, DNS). **Application account credentials are a different category and never enter GitHub at all**: e.g. nh-reader's `NH_API_KEY` / `NH_TEST_PIN` live only in the org folder's local `.env` on the dev machine. Lanes that need live account access (the CDP authenticated/pin suites) therefore run **only from the user's own clone** on the dev host. Hosted runners run the credential-free gate (unit/build/package); they are never given app credentials via secrets, dispatch inputs, or uploaded env files. (A self-hosted runner on the dev machine could read the local env by path — possible future option, deliberately not the default.)
+Org secrets above are *infrastructure* credentials (checkout PATs, code-signing certs, DNS, registry tokens). **Application account credentials are a different category and never enter GitHub or GitLab at all**: they live only in the org folder's local `.env.secrets` on the dev machine. Lanes that need live account access therefore run **only from the user's own clone** on the dev host. Hosted runners run the credential-free gate; they are never given app credentials via secrets, dispatch inputs, or uploaded env files. (A self-hosted runner on the dev machine could read the local env by path — possible future option, deliberately not the default.)
 
 ## Workflows consuming them
 
-Use the org's privileged-token pattern:
+Use the org's privileged-token patterns:
 
 ```yaml
-token: ${{ secrets.PAT_TOKEN || github.token }}
+token: ${{ secrets.PAT_TOKEN || github.token }}   # GitHub side
+# GitLab side: the GL_PAT_TOKEN org secret via PRIVATE-TOKEN header
 ```
 
 With `secrets: inherit` on the reusable-workflow call, org secrets are available to the lab's jobs without ever being copied into app repos.

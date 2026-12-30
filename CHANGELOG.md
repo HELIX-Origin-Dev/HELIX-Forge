@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Branding kit generator (`tools/branding/`):** deleted — the generator is retired (its outputs already live committed in each repo's `.github/branding/` kit), along with its LFS recovery copies/specs and the README's clone-without-branding-assets instructions. HELIX Forge is internal infrastructure, not a generic public project.
 
+### Changed
+
+- **Docs audited and rewritten:** `tauri` gate profile documented (getting-started/workflows/local-gate + profile description), GitLab catalogue workflows documented (release/promote/sweep/macOS-weekly/cleanup/deploy), secrets page rewritten (deleted sync tool and machine paths removed; current org secret inventory), macOS-leg claims corrected to the validation/packaging split, Forge (not Test Lab) naming throughout.
+
 ## [0.7.0] - 2026-12-30
 
 ### Fixed

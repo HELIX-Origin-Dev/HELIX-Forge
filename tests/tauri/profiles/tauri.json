@@ -1,5 +1,5 @@
 {
-  "description": "Tauri v2 desktop/mobile apps (lz-launcher, nh-reader, r34v-player, r34g-player). Native-Node validation lanes only: install, global suite, frontend typecheck + build. This is the push/PR profile and deliberately does NOT compile Rust or package. Pre-releases publish via pre-release.yml (hourly :17 backfill); verified -rc.N tags promote to stable via release.yml (hourly :47 stable backfill). Rust compilation/packaging lanes run in the release workflows only.",
+  "description": "Tauri v2 desktop/mobile apps (lz-launcher, nh-reader, r34v-player, r34g-player). Native-Node validation lanes only: install, global suite, frontend typecheck + build. This is the push/PR profile and deliberately does NOT compile Rust or package. Pre-releases publish via the catalogue gitlab-release.yml dispatch (bounded auto-retry on cancelled legs; daily asset sweep backfills missing legs, weekly macOS backfill for macOS/iOS); verified -rc.N tags promote to stable via gitlab-promote-rc.yml (hourly :47). Rust compilation/packaging lanes run in the release workflows only.",
   "defaultOs": [
     "windows-latest",
     "ubuntu-latest"
