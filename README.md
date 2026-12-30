@@ -2,11 +2,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/branding/banners/readme-banner-1280x320-dark.png">
     <source media="(prefers-color-scheme: light)" srcset=".github/branding/banners/readme-banner-1280x320-light.png">
-    <img src=".github/branding/banners/readme-banner-1280x320-dark.png" alt="HELIX Test Lab banner" width="100%">
+    <img src=".github/branding/banners/readme-banner-1280x320-dark.png" alt="HELIX Forge banner" width="100%">
   </picture>
 </p>
 
-# HELIX Test Lab
+# HELIX Forge
 
 <p>
   <a href="https://github.com/HELIX-Origin-Dev/HELIX-Forge/actions/workflows/test-matrix.yml"><img src="https://img.shields.io/github/actions/workflow/status/HELIX-Origin-Dev/HELIX-Forge/test-matrix.yml?branch=main&amp;label=CI&amp;style=plastic&amp;labelColor=090b12" alt="CI" height="22" /></a>
@@ -45,27 +45,22 @@ jobs:
   cross-platform:
     uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/test-matrix.yml@main
     with:
-      repository: HELIX-Origin-Dev/NH-Reader
+      repository: HELIX-Origin-Dev/XPlat-Lab
       ref: ${{ github.sha }}
-      profile: electron
+      profile: node
     secrets: inherit
 ```
 
-The gate definition lives in per-framework profiles under `tests/{node,electron,powershell,tauri}/profiles/*.json` and `tests/shared/profiles/none.json` alongside `tests/shared/core/gate.mjs` (each framework also exposes its own runner entrypoint at `tests/{node,electron,powershell,tauri}/test.mjs` plus `tests/powershell/test.ps1`): per-class profiles (`electron`, `node`, `powershell`, `tauri`, `none`) own the full step list, and the same runner executes locally against a clone. For Electron apps, branch/PR pushes run `electron` (validation only — install, global suite, typecheck, lint, build `--no-package`); Tauri app packaging runs through this workflow's reusable release-mode builds (`skip_tests`, one runner per platform, warnings as errors) called from each app's publish-first release workflow. App repos carry no test logic of their own.
+The gate definition lives in per-framework profiles under `tests/{node,electron,powershell,tauri}/profiles/*.json` and `tests/shared/profiles/none.json` alongside `tests/shared/core/gate.mjs` (each framework also exposes its own runner entrypoint at `tests/{node,electron,powershell,tauri}/test.mjs` plus `tests/powershell/test.ps1`): per-class profiles (`electron`, `node`, `powershell`, `tauri`, `none`) own the full step list, and the same runner executes locally against a clone. For Electron apps, branch/PR pushes run `electron` (validation only — install, global suite, typecheck, lint, build `--no-package`); Tauri apps run `tauri` (install, audit, frontend typecheck + build — never Rust compile or packaging). App packaging/shipping runs through the GitLab catalogue workflows (`gitlab-release.yml` dispatch per slug+tag, hourly rc promotion, daily asset sweep, weekly macOS backfill) — never through this gate. App repos carry no test logic of their own.
 
 ## Secrets
 
-Secrets are **org-wide** (GitHub org secrets, visibility: all repos) — never per-repo. Values live only in the org folder's `.env` (`D:\Projects\HELIX-Origin-Dev\.env`), filled from the `signing/certs` folder; this repo ships a `.env.example` naming them and a sync script:
+Secrets are **org-wide** (GitHub org secrets, visibility: all repos; GitLab group variables for the catalogue workflows) — never per-repo. Values live only in the org folder's `signing/.env.secrets`, never tracked; this repo ships `.env.example` naming them. There is no sync script — rotations are applied directly per store (`gh secret set`, GitLab group variables, Worker secrets).
 
-```
-node scripts/sync-org-secrets.mjs          # push non-empty .env values
-node scripts/sync-org-secrets.mjs --list   # dry run
-```
-
-Current org secrets: `PAT_TOKEN`, `CLOUDFLARE_TOKEN`, the Tauri signing trio (`TAURI_SIGNING_*`), and the Windows code-signing set (`WINDOWS_CERTIFICATE*`, `WINDOWS_CODESIGN_CERT_THUMBPRINT`). Workflows use `${{ secrets.PAT_TOKEN || github.token }}` — public targets need nothing, non-public targets use the org PAT.
+Current org secrets: `PAT_TOKEN`, `GL_PAT_TOKEN`, `CLOUDFLARE_TOKEN`, `NODE_AUTH_TOKEN`, the Tauri signing password (`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), and the Windows code-signing set (`WINDOWS_CERTIFICATE*`, `WINDOWS_CODESIGN_CERT_THUMBPRINT`). Workflows use `${{ secrets.PAT_TOKEN || github.token }}` — public targets need nothing, non-public targets use the org PAT. See [docs/secrets.md](docs/secrets.md).
 
 ## Design notes
 
 - **Public by design:** public-repo Actions minutes are unlimited and free on all three runners (macOS normally bills 10×) — the cost problem disappears.
 - **Least privilege:** workflows read `contents: read` only; concurrency groups cancel superseded runs.
-- **The gate command is shared** with the local VM runner (`D:\VMs\linux-dev\vm.mjs`) — one definition, two executors: QEMU locally, GitHub runners here.
+- **The gate command is shared** between local clones and CI (`tests/shared/core/gate.mjs`) — one definition, two executors.

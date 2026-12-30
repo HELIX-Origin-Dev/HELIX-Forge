@@ -2,12 +2,12 @@
 
 ## Security Posture
 
-**HELIX Test Lab** is the cross-platform test gate for HELIX Origin: reusable GitHub Actions workflows and org-secret tooling. By design:
+**HELIX Forge** is HELIX Origin's internal cross-platform test gate and shared automation infrastructure: reusable GitHub Actions workflows and org-secret tooling. By design:
 
 - This repository contains **no application code** — workflows fetch the target repository at run time, so nothing here can leak app source.
 - Workflows are **least-privilege**: `permissions: contents: read` only, with concurrency groups that cancel superseded runs.
 - **Secrets are org-wide** (GitHub org secrets, visibility: all repos), never per-repo. Values live only in the org folder's `.env`, outside every repository, and are documented here by name only (`.env.example`).
-- `scripts/sync-org-secrets.mjs` passes values to `gh` via **stdin**, never on the command line, never prints them, and never deletes a secret — empty or missing sources are skipped, not overwritten.
+- Secret values are applied directly per store (GitHub org secrets, GitLab group variables, Worker secrets) via stdin/environment, never on the command line; there is no sync script, and missing/empty sources never delete an existing secret.
 - Certificate and key material is never tracked (`*.pfx`, `*.key`, `*.p12`, `*.keystore`, `.env*` are gitignored).
 
 ## Reporting a Vulnerability
