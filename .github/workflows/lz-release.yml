@@ -46,6 +46,40 @@ env:
   RUSTFLAGS: "-D warnings"
 
 jobs:
+  detect:
+    name: Detect app platforms (manifest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      has-android: ${{ steps.manifest.outputs.has_android }}
+    steps:
+      - name: Checkout LZ Launcher at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${SLUG}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${SLUG}.git"
+
+      - name: Read platform manifest
+        id: manifest
+        run: |
+          python3 - <<'PY'
+          import json, os
+          has = True  # unreadable manifest: keep the Android leg (legacy default)
+          try:
+              with open("app/catalog.json") as fh:
+                  catalog = json.load(fh)
+              vals = [str(x).lower() for x in (catalog.get("targetPlatforms") or [])]
+              vals += [str(x).lower() for x in (catalog.get("platforms") or [])]
+              has = "android" in vals
+          except Exception as exc:
+              print(f"catalog.json unreadable ({exc}); defaulting to Android leg enabled")
+          print(f"has_android={has}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"has_android={'true' if has else 'false'}\n")
+          PY
+
   build-linux:
     name: Build Linux package
     strategy:
@@ -128,8 +162,8 @@ jobs:
             exit 1
           }
           git clone --depth 1 --branch "${{ inputs.tag }}" `
-            "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/$($env:GITLAB_GROUP_PATH)/${SLUG}.git" app
-          git -C app remote set-url origin "https://gitlab.com/$($env:GITLAB_GROUP_PATH)/${SLUG}.git"
+            "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/$($env:GITLAB_GROUP_PATH)/$env:SLUG.git" app
+          git -C app remote set-url origin "https://gitlab.com/$($env:GITLAB_GROUP_PATH)/$env:SLUG.git"
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -162,6 +196,8 @@ jobs:
 
   build-android:
     name: Build Android APK/AAB
+    needs: [detect]
+    if: needs.detect.outputs.has-android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -220,7 +256,7 @@ jobs:
 
   publish-lz-release:
     name: Publish artifacts to GitLab Release
-    needs: [build-linux, build-windows, build-android]
+    needs: [detect, build-linux, build-windows, build-android]
     if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -247,6 +283,7 @@ jobs:
           BUILD_LINUX_OUTCOME: ${{ needs.build-linux.outcome }}
           BUILD_WINDOWS_OUTCOME: ${{ needs.build-windows.outcome }}
           BUILD_ANDROID_OUTCOME: ${{ needs.build-android.outcome }}
+          HAS_ANDROID: ${{ needs.detect.outputs.has-android }}
         run: |
           python3 - <<'PY'
           import hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
@@ -313,7 +350,9 @@ jobs:
                   return any(n.endswith(".apk") for n in lowered)
               raise ValueError(slot)
 
-          REQUIRED_SLOTS = ["linux-x64", "linux-arm64", "windows-x64", "windows-arm64", "android-apk"]
+          REQUIRED_SLOTS = ["linux-x64", "linux-arm64", "windows-x64", "windows-arm64"]
+          if os.environ.get("HAS_ANDROID", "").strip().lower() == "true":
+              REQUIRED_SLOTS.append("android-apk")
 
           def missing_slots(names):
               return [s for s in REQUIRED_SLOTS if not slot_present(s, names)]
