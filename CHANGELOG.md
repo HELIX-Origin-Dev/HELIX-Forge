@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **GitLab release notes rendered from CHANGELOG:** the catalogue publish job now renders the canonical release-notes template (summary blockquote, at-a-glance table, emoji What-changed, asset table filled at publish with manual-build rows for missing formats) from the tagged tree's CHANGELOG section, instead of a static one-liner — with the static text kept as fallback. Slot markers are omitted in GitLab notes (GitLab markdown breaks tables around HTML-comment lines; the single-writer publish needs none — markers remain for the decoupled multi-runner GitHub templates).
+- **GitLab release notes rendered from CHANGELOG:** the catalogue publish job now renders the canonical release-notes template (summary blockquote, at-a-glance table, emoji What-changed, asset table filled at publish with manual-build rows for missing formats) from the tagged tree's CHANGELOG section, instead of a static one-liner — with the static text kept as fallback. Asset slots/table are omitted entirely in GitLab notes (conditional slot hiding needs HTML-comment markers GitLab markdown cannot host inside tables; GitLab lists release assets natively below the notes — markers remain for the decoupled multi-runner GitHub templates).
 - **Promotion completeness is manifest-driven:** rc → stable promotion now derives required platform legs from each project's manifest (`targetPlatforms`) instead of demanding an `.apk` unconditionally — desktop-only apps (LZ Launcher, Pandora, YouTube, YouTube Music) can now promote (LZ `v0.13.0` was blocked by the old gate).
 
 ### Changed
