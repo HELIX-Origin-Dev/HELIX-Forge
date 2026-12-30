@@ -113,6 +113,23 @@ describe('cleanup-runs selection', () => {
     assert.deepEqual(selectTargets(failOnly, 0, { ...OPTS, includeAllCancelled: true }), []);
   });
 
+  it('always targets skipped runs, even newest-in-group, without all-cancelled', () => {
+    const runs = [
+      run(1, 10, 'main', 'completed', 'failure', '2026-01-01T00:00:00Z'),
+      run(2, 10, 'main', 'completed', 'skipped', '2026-01-02T00:00:00Z'),
+      run(3, 10, 'main', 'completed', 'skipped', '2026-01-03T00:00:00Z'),
+    ];
+    // Skipped carries no signal: both go even though 3 is newest.
+    // The superseded failure (1) goes too; no flag needed.
+    assert.deepEqual(selectTargets(runs, 0, OPTS).map((r) => r.id), [1, 2, 3]);
+    // A sole newest skipped run is still targeted; a sole newest
+    // failure without the flag is still preserved.
+    assert.deepEqual(
+      selectTargets([run(9, 10, 'main', 'completed', 'skipped', '2026-01-01T00:00:00Z')], 0, OPTS).map((r) => r.id),
+      [9]
+    );
+  });
+
   it('targets newest-in-group runs older than the max age', () => {
     const runs = [run(7, 10, 'main', 'completed', 'failure', '2026-01-01T00:00:00Z')];
     const later = Date.parse('2026-01-20T00:00:00Z');

@@ -20,9 +20,12 @@
  *   - ALL CANCELLED: with --all-cancelled / ALL_CANCELLED=true,
  *     EVERY completed cancelled run is eligible regardless of
  *     superseded/newest/group state (the current run is still
- *     never deleted). Other conclusions keep the rules above.
- *     The daily scheduled sweep always enables this; manual
- *     dispatch defaults to superseded-only unless scope=all.
+ *     never deleted). The daily scheduled sweep always enables
+ *     this; manual dispatch defaults to superseded-only unless
+ *     scope=all.
+ *   - SKIPPED ALWAYS: skipped runs carry no signal and are ALWAYS
+ *     eligible (even newest-in-group) — superseded grouping applies
+ *     to failure-class conclusions only, never to skipped.
  *   - Repos with nothing to delete are skipped silently (one log line).
  *   - The currently executing sweep run is never deleted.
  *
@@ -88,7 +91,8 @@ export function selectTargets(runs, currentRunId = 0, options = {}) {
     if (Number(run.id) === Number(currentRunId)) return false;
     if (run.status !== 'completed') return false;
     if (!TARGET_CONCLUSIONS.has(run.conclusion)) return false;
-    if (options.includeAllCancelled && (run.conclusion === 'cancelled' || run.conclusion === 'skipped')) return true;
+    if (run.conclusion === 'skipped') return true;
+    if (options.includeAllCancelled && run.conclusion === 'cancelled') return true;
     if (activeWorkflowIds && run.workflow_id != null && !activeWorkflowIds.has(Number(run.workflow_id))) {
       return true; // retired workflow: no successor can ever arrive
     }
