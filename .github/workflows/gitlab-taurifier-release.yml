@@ -131,7 +131,7 @@ jobs:
             "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" src
 
       - name: Download all succeeded build artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           path: collected
 
