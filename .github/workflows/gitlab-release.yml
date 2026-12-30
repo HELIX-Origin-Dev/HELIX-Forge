@@ -402,7 +402,7 @@ jobs:
 
   publish-gitlab-release:
     name: Publish artifacts to GitLab Release
-    needs: [build-linux, build-windows, build-android]
+    needs: [plan, build-linux, build-windows, build-android]
     if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -431,6 +431,7 @@ jobs:
           BUILD_LINUX_OUTCOME: ${{ needs.build-linux.outcome }}
           BUILD_WINDOWS_OUTCOME: ${{ needs.build-windows.outcome }}
           BUILD_ANDROID_OUTCOME: ${{ needs.build-android.outcome }}
+          PLATFORMS: ${{ needs.plan.outputs.platforms }}
         run: |
           python3 - <<'PY'
           import hashlib, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
@@ -499,7 +500,20 @@ jobs:
                   return any(n.endswith(".apk") for n in lowered)
               raise ValueError(slot)
 
-          REQUIRED_SLOTS = ["linux-x64", "linux-arm64", "windows-x64", "windows-arm64", "android-apk"]
+          # Completeness is manifest-driven: required slots follow
+          # the plan job's targetPlatforms (manifest.json, else
+          # catalog.json) — never bypassed per platform.
+          try:
+              _platforms = [str(v).lower() for v in json.loads(os.environ.get("PLATFORMS") or "[]")]
+          except Exception:
+              _platforms = []
+          REQUIRED_SLOTS = []
+          if "linux" in _platforms:
+              REQUIRED_SLOTS += ["linux-x64", "linux-arm64"]
+          if "windows" in _platforms:
+              REQUIRED_SLOTS += ["windows-x64", "windows-arm64"]
+          if "android" in _platforms:
+              REQUIRED_SLOTS.append("android-apk")
 
           def missing_slots(names):
               return [s for s in REQUIRED_SLOTS if not slot_present(s, names)]

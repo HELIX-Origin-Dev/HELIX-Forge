@@ -78,15 +78,56 @@ jobs:
                   page += 1
               return items
 
-          def has_complete_assets(links):
+          _platforms_cache = {}
+
+          def manifest_platforms(pid, ref):
+              """Target platforms declared by the app manifest at ref
+              (manifest.json, else catalog.json; desktopOnly legacy
+              shim; default all). Completeness follows the manifest
+              for EVERY platform — never bypassed."""
+              key = (pid, ref)
+              if key in _platforms_cache:
+                  return _platforms_cache[key]
+              platforms = None
+              for fname in ("manifest.json", "catalog.json"):
+                  try:
+                      data = api("GET", f"projects/{q(pid)}/repository/files/{q(fname)}/raw?ref={q(ref)}")
+                  except Exception:
+                      continue
+                  if not isinstance(data, dict):
+                      continue
+                  tp = data.get("targetPlatforms")
+                  if isinstance(tp, list):
+                      platforms = [str(v).lower() for v in tp]
+                      break
+                  if data.get("desktopOnly") is True:
+                      platforms = ["linux", "windows", "macos"]
+                      break
+              if platforms is None:
+                  platforms = ["linux", "windows", "macos", "android"]
+              _platforms_cache[key] = platforms
+              return platforms
+
+          def has_complete_assets(links, platforms=None):
+              if platforms is None:
+                  platforms = ["linux", "windows", "macos", "android"]
               names = [str(l.get("name", "")).lower() for l in links if l.get("url")]
-              has_sum = any(n == "sha256sums.txt" for n in names)
-              has_linux_x64 = any(n.endswith(".deb") and ("amd64" in n or "x64" in n or "x86_64" in n) for n in names)
-              has_linux_arm64 = any(n.endswith(".deb") and ("arm64" in n or "aarch64" in n) for n in names)
-              has_win_x64 = any(n.endswith((".exe", ".msi")) and ("x64" in n or "amd64" in n or "x86_64" in n) for n in names)
-              has_win_arm64 = any(n.endswith((".exe", ".msi")) and ("arm64" in n or "aarch64" in n) for n in names)
-              has_apk = any(n.endswith(".apk") for n in names)
-              return has_sum and has_linux_x64 and has_linux_arm64 and has_win_x64 and has_win_arm64 and has_apk
+              if not any(n == "sha256sums.txt" for n in names):
+                  return False
+              if "linux" in platforms:
+                  if not any(n.endswith(".deb") and ("amd64" in n or "x64" in n or "x86_64" in n) for n in names):
+                      return False
+                  if not any(n.endswith(".deb") and ("arm64" in n or "aarch64" in n) for n in names):
+                      return False
+              if "windows" in platforms:
+                  if not any(n.endswith((".exe", ".msi")) and ("x64" in n or "amd64" in n or "x86_64" in n) for n in names):
+                      return False
+                  if not any(n.endswith((".exe", ".msi")) and ("arm64" in n or "aarch64" in n) for n in names):
+                      return False
+              if "android" in platforms:
+                  if not any(n.endswith(".apk") for n in names):
+                      return False
+              return True
 
           def release_exists(pid, tag):
               try:
@@ -250,7 +291,7 @@ jobs:
                               {
                                   "name": f"{path} {dst_tag}",
                                   "tag_name": dst_tag,
-                                  "description": f"Promoted from verified pre-release `{src_tag}` ({commit_sha[:7]}); assets re-published under `{dst_tag}`. Channel chain: alpha (volatile/testing) -> beta (stable candidate) -> rc (asset verification) -> release. Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK (no macOS/iOS).",
+                                  "description": f"Promoted from verified pre-release `{src_tag}` ({commit_sha[:7]}); assets re-published under `{dst_tag}`. Channel chain: alpha (volatile/testing) -> beta (stable candidate) -> rc (asset verification) -> release. Includes the manifest-declared platform artifacts (no macOS/iOS in automated sets).",
                                   "assets": {"links": asset_links},
                               },
                           )
@@ -270,7 +311,7 @@ jobs:
                       if entry["stable"]:
                           continue
                       # rc -> release: highest complete rc for this base.
-                      complete_rcs = sorted(c for c in entry["rc"] if has_complete_assets(c[2]))
+                      complete_rcs = sorted(c for c in entry["rc"] if has_complete_assets(c[2], manifest_platforms(pid, c[1])))
                       if complete_rcs:
                           _num, src_tag, links, _desc = complete_rcs[-1]
                           hopped = try_promote(src_tag, base, links, "rc->release", _desc)
@@ -278,13 +319,13 @@ jobs:
                       # beta -> rc.1: latest beta complete, no rc exists yet for this base.
                       if entry["beta"] and not entry["rc"]:
                           _num, src_tag, links, desc = sorted(entry["beta"])[-1]
-                          if has_complete_assets(links):
+                          if has_complete_assets(links, manifest_platforms(pid, src_tag)):
                               hopped = try_promote(src_tag, f"{base}-rc.1", links, "beta->rc", desc)
                           continue
                       # alpha -> beta.1: latest alpha complete, no beta exists yet for this base.
                       if entry["alpha"] and not entry["beta"]:
                           _num, src_tag, links, desc = sorted(entry["alpha"])[-1]
-                          if has_complete_assets(links):
+                          if has_complete_assets(links, manifest_platforms(pid, src_tag)):
                               hopped = try_promote(src_tag, f"{base}-beta.1", links, "alpha->beta", desc)
                           continue
                   if hopped:
