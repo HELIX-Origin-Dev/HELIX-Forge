@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Taurifier pin v55.4.1:** `gitlab-release.yml` pins `TAURIFIER_REF` to v55.4.1 (wrap frontend-generation fix for stock `tauri init` scaffolds).
 - **No bundle-target overrides:** release legs no longer pass `--targets`; Tauri native per-platform bundle defaults apply within each manifest-selected leg.
 - **Release naming:** release titles now use **HELIX Forge** (were `HELIX Test Lab`, the pre-rename name).
+- **Docs alignment:** roadmap no longer lists a branding toolkit (generator deleted with `tools/branding/`).
 
 ## [0.6.1] - 2026-12-30
 
