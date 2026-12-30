@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version source is the repository-root `VERSION` file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Promotion completeness is manifest-driven:** rc → stable promotion now derives required platform legs from each project's manifest (`targetPlatforms`) instead of demanding an `.apk` unconditionally — desktop-only apps (LZ Launcher, Pandora, YouTube, YouTube Music) can now promote (LZ `v0.13.0` was blocked by the old gate).
+
+### Changed
+
+- **Taurifier pin v55.4.1:** `gitlab-release.yml` pins `TAURIFIER_REF` to v55.4.1 (wrap frontend-generation fix for stock `tauri init` scaffolds).
+- **No bundle-target overrides:** release legs no longer pass `--targets`; Tauri native per-platform bundle defaults apply within each manifest-selected leg.
+
 ## [0.6.1] - 2026-12-30
 
 ### Changed
