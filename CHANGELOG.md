@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Docs audited repo-wide:** root README/SECURITY/ROADMAP corrected (Forge naming, no sync script or machine paths, GitLab catalogue release model, hub.json retired — file deleted).
+
+### Changed
+
 - **Docs audited and rewritten:** `tauri` gate profile documented (getting-started/workflows/local-gate + profile description), GitLab catalogue workflows documented (release/promote/sweep/macOS-weekly/cleanup/deploy), secrets page rewritten (deleted sync tool and machine paths removed; current org secret inventory), macOS-leg claims corrected to the validation/packaging split, Forge (not Test Lab) naming throughout.
 
 ## [0.7.0] - 2026-12-30
