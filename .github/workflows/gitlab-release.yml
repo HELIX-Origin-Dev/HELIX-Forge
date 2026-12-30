@@ -751,6 +751,20 @@ jobs:
               print(f"DRY_RUN notes: section={'found' if section else 'fallback'} rendered_chars={len(rendered)}")
               sys.exit(0)
 
+          links = []
+          for name in all_names:
+              pkg_url = f"{API_BASE}/projects/{enc_project}/packages/generic/{q(slug)}/{q(tag)}/{q(name)}"
+              r = subprocess.run(
+                  ["curl", "--fail", "--silent", "--show-error",
+                   "--header", f"PRIVATE-TOKEN: {token}",
+                   "--upload-file", staged_paths[name] if name in staged_paths else os.path.join("release-assets", name), pkg_url],
+                  capture_output=True, text=True, timeout=900,
+              )
+              if r.returncode != 0:
+                  raise RuntimeError(f"upload failed for {name}: {r.stderr.strip()[:200]}")
+              links.append({"name": name, "url": pkg_url, "link_type": "package"})
+              print(f"  uploaded {name}")
+
           mac_note = "Includes macOS/iOS artifacts when runners were available." if has_mac else "No macOS/iOS artifacts in this set (manual builds; automated legs are best-effort)."
           section, rel_date, prev_ver = fetch_changelog_section()
           if section:
