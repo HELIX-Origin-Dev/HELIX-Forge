@@ -43,7 +43,13 @@ function glHeaders() {
 }
 
 function escapeCell(text) {
-  return text.replace(/\|/g, '\\|');
+  // Backslash first (else an input backslash can neutralize the
+  // pipe escape), then pipes, then newlines (cell/row breakout).
+  return String(text ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\r\n|\r|\n/g, ' ')
+    .trim();
 }
 
 function buildInitialIssueBody(commits) {
