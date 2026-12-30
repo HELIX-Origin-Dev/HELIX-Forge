@@ -25,11 +25,6 @@ on:
         description: "Start headless Xvfb (:99) and enable xplat_snap screenshot capture"
         type: boolean
         default: false
-      interactive:
-        description: "Open an interactive tmate SSH session after the command"
-        type: boolean
-        default: false
-
 permissions:
   contents: read
 
@@ -74,7 +69,3 @@ jobs:
           path: snapshots/*.png
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Interactive session (tmate)
-        if: ${{ inputs.interactive }}
-        uses: tmate-io/tmate-action@v2
