@@ -670,81 +670,6 @@ jobs:
                   summary = summary[:cut + 1] if cut > 100 else summary[:277].rstrip() + "\u2026"
               return summary or f"{slug} {tag}"
 
-          def asset_slot_rows():
-              # Canonical template asset table: one row per package,
-              # Platform/Arch first columns, per-arch slot markers.
-              # This publish job is the single writer after all legs
-              # finish, so slots are written filled (or as
-              # manual-build rows for missing expected formats).
-              def fmt_of(name):
-                  return "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
-              labels = {
-                  "linux-x64": ("Linux", "x64"), "linux-arm64": ("Linux", "arm64"),
-                  "windows-x64": ("Windows", "x64"), "windows-arm64": ("Windows", "arm64"),
-                  "android-apk": ("Android", "apk/aab"),
-                  "macos-x64": ("macOS", "x64"), "macos-arm64": ("macOS", "arm64"),
-                  "ios-ipa": ("iOS", "ipa"),
-              }
-              expected = {
-                  "linux-x64": [".deb", ".AppImage"], "linux-arm64": [".deb", ".AppImage"],
-                  "windows-x64": [".exe", ".msi"], "windows-arm64": [".exe", ".msi"],
-                  "android-apk": [".apk"], "macos-x64": [".dmg"],
-                  "macos-arm64": [".dmg"], "ios-ipa": [".ipa"],
-              }
-              rows = {}
-              # Classify by extension+arch directly (slot_present is
-              # the completeness gate keyed on .deb/.exe; the table
-              # must also list .AppImage/.rpm/.aab assets).
-              def classify(name):
-                  low = name.lower()
-                  arch = None
-                  if any(t in low for t in ("arm64", "aarch64")):
-                      arch = "arm64"
-                  elif any(t in low for t in ("amd64", "x64", "x86_64")):
-                      arch = "x64"
-                  if low.endswith((".deb", ".appimage", ".rpm")) and arch:
-                      return f"linux-{arch}"
-                  if low.endswith((".exe", ".msi")) and arch:
-                      return f"windows-{arch}"
-                  if low.endswith((".apk", ".aab")):
-                      return "android-apk"
-                  if low.endswith(".ipa"):
-                      return "ios-ipa"
-                  return None
-              for n in sorted(files):
-                  slot = classify(n)
-                  if slot and slot in labels:
-                      plat, arch_lbl = labels[slot]
-                      rows.setdefault(slot, []).append(f"| {plat} | {arch_lbl} | `{fmt_of(n)}` | `{n}` |")
-              if "macos" in _platforms:
-                  for arch, toks in (("x64", ("x64", "amd64", "x86_64")), ("arm64", ("arm64", "aarch64"))):
-                      for n in sorted(files):
-                          low = n.lower()
-                          if low.endswith((".dmg", ".pkg")) and any(tok in low for tok in toks):
-                              rows.setdefault(f"macos-{arch}", []).append(f"| macOS | {arch} | `{fmt_of(n)}` | `{n}` |")
-              if "ios" in _platforms:
-                  for n in sorted(files):
-                      if n.lower().endswith(".ipa"):
-                          rows.setdefault("ios-ipa", []).append(f"| iOS | ipa | `.ipa` | `{n}` |")
-              order = list(REQUIRED_SLOTS)
-              if "macos" in _platforms:
-                  order += ["macos-x64", "macos-arm64"]
-              if "ios" in _platforms:
-                  order.append("ios-ipa")
-              out = []
-              for slot in order:
-                  # No slot markers in GitLab notes: GitLab markdown
-                  # breaks tables around HTML-comment lines, and this
-                  # publish job is the single writer (markers exist
-                  # for the decoupled multi-runner GitHub templates).
-                  if slot in rows:
-                      out.extend(rows[slot])
-                  else:
-                      plat, arch = labels[slot]
-                      for fmt in expected[slot]:
-                          out.append(f"| {plat} | {arch} | `{fmt}` | Manual build required |")
-              return "\n".join(out)
-
           def render_release_notes(section, date, prev):
               m = re.match(r"^v(\d+\.\d+\.\d+)", tag)
               base = m.group(1) if m else tag.lstrip("v")
@@ -812,13 +737,11 @@ jobs:
                   "## \U0001F64F Thanks",
                   "",
                   "Thanks to everyone who contributed.",
-                  "",
-                  "## \U0001F4E6 Assets",
-                  "",
-                  "| Platform | Arch | Format | File |",
-                  "|---|---|---|---|",
-                  asset_slot_rows(),
               ]
+              # No asset slots/table in GitLab notes: conditional
+              # slot hiding needs markers GitLab's markdown cannot
+              # host inside a table, and GitLab lists release assets
+              # natively below the notes. Ends after Thanks.
               return "\n".join(parts)
 
           if dry_run:
