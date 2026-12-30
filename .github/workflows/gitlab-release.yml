@@ -400,6 +400,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # NOTE: `gh run rerun --failed` does NOT re-run this job when it
+  # already succeeded (succeeded dependents are not rerun) — after
+  # rerunning failed build legs, also rerun this publish job
+  # explicitly (`gh run rerun <id> --job <publish-job-id>`) or the
+  # newly built leg artifacts are stranded in the GitHub run and
+  # never reach the GitLab release.
   publish-gitlab-release:
     name: Publish artifacts to GitLab Release
     needs: [plan, build-linux, build-windows, build-android]
