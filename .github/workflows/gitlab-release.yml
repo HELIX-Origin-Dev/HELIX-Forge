@@ -36,7 +36,7 @@ concurrency:
 
 env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
-  TAURIFIER_REF: v55.4.0
+  TAURIFIER_REF: v55.4.1
   RUSTFLAGS: "-D warnings"
   # macOS/iOS builds live solely in gitlab-macos-weekly.yml
   # (weekly backfill onto the latest stable-or-rc release);
@@ -191,7 +191,7 @@ jobs:
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
             (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
-            taurifier --build ../wrapped --targets deb,appimage
+            taurifier --build ../wrapped
             BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
           elif [ -f package.json ]; then
             npm ci
@@ -284,7 +284,7 @@ jobs:
             taurifier wrap $profileAbs --path "$profileAbs/../wrapped"
             Pop-Location
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            taurifier --build ../wrapped --targets nsis,msi
+            taurifier --build ../wrapped
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $bundleDir = "..\wrapped\src-tauri\target\release\bundle"
           } elseif (Test-Path "package.json") {

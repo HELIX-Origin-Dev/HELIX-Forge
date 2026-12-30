@@ -204,7 +204,7 @@ jobs:
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
             (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
-            taurifier --build ../wrapped --targets dmg
+            taurifier --build ../wrapped
             TARGET_DIR=../wrapped/src-tauri/target
           elif [ -f package.json ]; then
             npm ci
