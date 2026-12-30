@@ -25,6 +25,11 @@ on:
         description: "Start headless Xvfb (:99) and enable xplat_snap screenshot capture"
         type: boolean
         default: false
+      interactive:
+        description: "Open an interactive tmate SSH session after the command"
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
