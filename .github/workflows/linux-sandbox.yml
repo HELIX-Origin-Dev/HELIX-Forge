@@ -69,3 +69,7 @@ jobs:
           path: snapshots/*.png
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Interactive session (tmate)
+        if: ${{ inputs.interactive }}
+        uses: mxschmitt/action-tmate@v3
