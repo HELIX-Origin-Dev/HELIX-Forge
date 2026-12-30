@@ -1,13 +1,12 @@
 # 🗺️ HELIX Forge — Project Roadmap
 
-Shared cross-OS CI test matrix, spec-driven branding toolkit, release workflow templates, manual runner sandboxes, and repository automation infrastructure.
+Shared cross-OS CI test matrix, release workflow templates, manual runner sandboxes, and repository automation infrastructure.
 
 ## 📊 Status At A Glance
 
 | Area | Current State | Notes |
 | --- | --- | --- |
 | Test Gate | ✅ Live | Reusable 3-OS `test-matrix` workflow (validation lanes only — never packaging) |
-| Branding Toolkit | ✅ Live | Spec-driven complete-kit generator (`tools/branding/`) + verify + raster stamp drivers |
 | Release Templates | ✅ Live | Hourly staggered `pre-release.yml` (`:17`) + `release.yml` (`:47`) with promotion and bounded retries |
 | Org Operations | ✅ Live | Org scan, daily run-cleanup sweep, hub announcements, label sync/triage, shared `config.json` |
 | Sandboxes & Mirrors | ✅ Live | Manual-dispatch Linux/macOS runner sandboxes and DryRun workflow mirrors (mutations stubbed) |
@@ -20,7 +19,6 @@ flowchart LR
   Matrix --> Suites["Modular Suites (node / electron / tauri / powershell)"]
   Templates["Release Templates (pre-release.yml + release.yml)"] --> Repos["Consuming Repositories"]
   Sandbox["Manual Sandboxes"] --> Runners["On-Demand Hosted Runners"]
-  Brand["Branding Toolkit (tools/branding/)"] --> Kits["Per-Repo .github/branding Kits"]
 ```
 
 ## ✅ Current State
@@ -31,8 +29,7 @@ flowchart LR
 - **Release Infrastructure & Templates:**
   - Maintains canonical `pre-release.yml` (`-alpha.N`, `-beta.N`, `-rc.N` + hourly `:17` backfill) and `release.yml` (hourly `:47` `-rc.N` → `vX.Y.Z` promotion + stable `Latest` backfill) templates alongside DryRun mirrors.
   - Enforces bounded retry loops on `SHA256SUMS.txt` uploads to prevent parallel release-asset 422 races.
-- **Branding & Automation:**
-  - Generates, stamps, and verifies complete `.github/branding/` kits from declarative specs.
+- **Automation:**
   - Automates org scans, stale/cancelled run cleanup, hub announcements, and label/triage synchronization.
 
 ## 🚫 Deliberately Absent
