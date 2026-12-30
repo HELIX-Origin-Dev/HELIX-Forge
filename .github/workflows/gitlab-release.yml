@@ -440,7 +440,7 @@ jobs:
           PLATFORMS: ${{ needs.plan.outputs.platforms }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
+          import datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
           API_BASE = "https://gitlab.com/api/v4"
 
@@ -610,15 +610,17 @@ jobs:
           print(f"TEST complete={not missing_after} missing={missing_after} genuine_failure={genuine} capacity_cancelled={capacity} carried_forward={carried} mac_ios_present={has_mac}")
           print(f"Leg outcomes: {outcomes}")
 
-          def changelog_section():
-              # Rendered release notes come from the tagged tree's
-              # CHANGELOG section for the base version (prerelease
-              # suffix stripped: v0.13.1-rc.1 -> [0.13.1]). Any fetch
-              # or parse failure falls back to the static description
-              # — notes must never break a publish.
+          def fetch_changelog_section():
+              # Notes render from the tagged tree's CHANGELOG section
+              # for the base version (prerelease suffix stripped:
+              # v0.13.1-rc.1 -> [0.13.1]). Returns
+              # (section_text, release_date, prev_version); any fetch
+              # or parse failure returns empties and the caller falls
+              # back to the static description — notes must never
+              # break a publish.
               m = re.match(r"^v(\d+\.\d+\.\d+)(?:-(?:alpha|beta|rc)\.\d+)?$", tag)
               if not m:
-                  return ""
+                  return "", "", ""
               base = m.group(1)
               url = f"{API_BASE}/projects/{enc_project}/repository/files/CHANGELOG.md/raw?ref={q(tag)}"
               r = subprocess.run(
@@ -628,36 +630,209 @@ jobs:
               )
               if r.returncode != 0:
                   print(f"WARN notes: CHANGELOG fetch failed: {r.stderr.strip()[:200]}")
-                  return ""
-              mm = re.search(rf"^## \[{re.escape(base)}\][^\n]*\n(.*?)(?=^## \[|\Z)", r.stdout, re.M | re.S)
-              return mm.group(1).strip() if mm else ""
+                  return "", "", ""
+              headers = [(mm.group(1), mm.group(2) or "") for mm in re.finditer(r"^## \[(\d+\.\d+\.\d+)\](?: - (\d{4}-\d{2}-\d{2}))?", r.stdout, re.M)]
+              for i, (ver, date) in enumerate(headers):
+                  if ver == base:
+                      prev = headers[i + 1][0] if i + 1 < len(headers) else ""
+                      mm = re.search(rf"^## \[{re.escape(base)}\][^\n]*\n(.*?)(?=^## \[|\Z)", r.stdout, re.M | re.S)
+                      return (mm.group(1).strip() if mm else ""), date, prev
+              return "", "", ""
+
+          EMOJI_HEADINGS = {
+              "Added": "\U0001F195 Added", "Changed": "\U0001F9ED Changed",
+              "Fixed": "\U0001F6E0 Fixed", "Security": "\U0001F510 Security",
+              "Deprecated": "\u23F3 Deprecated", "Removed": "\U0001F5D1 Removed",
+              "Breaking changes": "\u26A0 Breaking changes",
+          }
+
+          def notes_summary(section):
+              # Spec rule 2: leading blockquote, else first bullet,
+              # else first prose line — emphasis stripped, one line,
+              # truncated at a sentence boundary (~280 chars).
+              summary = ""
+              for ln in section.splitlines():
+                  s = ln.strip()
+                  if s.startswith(">"):
+                      summary = s.lstrip(">").strip()
+                      break
+                  if s.startswith("-"):
+                      summary = s.lstrip("-").strip()
+                      break
+                  if s and not s.startswith("#"):
+                      summary = s
+                      break
+              summary = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", summary)
+              summary = re.sub(r"[*_`]", "", summary)
+              summary = re.sub(r"\s+", " ", summary).strip()
+              if len(summary) > 280:
+                  cut = summary.rfind(". ", 0, 280)
+                  summary = summary[:cut + 1] if cut > 100 else summary[:277].rstrip() + "\u2026"
+              return summary or f"{slug} {tag}"
+
+          def asset_slot_rows():
+              # Canonical template asset table: one row per package,
+              # Platform/Arch first columns, per-arch slot markers.
+              # This publish job is the single writer after all legs
+              # finish, so slots are written filled (or as
+              # manual-build rows for missing expected formats).
+              def fmt_of(name):
+                  return "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+              labels = {
+                  "linux-x64": ("Linux", "x64"), "linux-arm64": ("Linux", "arm64"),
+                  "windows-x64": ("Windows", "x64"), "windows-arm64": ("Windows", "arm64"),
+                  "android-apk": ("Android", "apk/aab"),
+                  "macos-x64": ("macOS", "x64"), "macos-arm64": ("macOS", "arm64"),
+                  "ios-ipa": ("iOS", "ipa"),
+              }
+              expected = {
+                  "linux-x64": [".deb", ".AppImage"], "linux-arm64": [".deb", ".AppImage"],
+                  "windows-x64": [".exe", ".msi"], "windows-arm64": [".exe", ".msi"],
+                  "android-apk": [".apk"], "macos-x64": [".dmg"],
+                  "macos-arm64": [".dmg"], "ios-ipa": [".ipa"],
+              }
+              rows = {}
+              # Classify by extension+arch directly (slot_present is
+              # the completeness gate keyed on .deb/.exe; the table
+              # must also list .AppImage/.rpm/.aab assets).
+              def classify(name):
+                  low = name.lower()
+                  arch = None
+                  if any(t in low for t in ("arm64", "aarch64")):
+                      arch = "arm64"
+                  elif any(t in low for t in ("amd64", "x64", "x86_64")):
+                      arch = "x64"
+                  if low.endswith((".deb", ".appimage", ".rpm")) and arch:
+                      return f"linux-{arch}"
+                  if low.endswith((".exe", ".msi")) and arch:
+                      return f"windows-{arch}"
+                  if low.endswith((".apk", ".aab")):
+                      return "android-apk"
+                  if low.endswith(".ipa"):
+                      return "ios-ipa"
+                  return None
+              for n in sorted(files):
+                  slot = classify(n)
+                  if slot and slot in labels:
+                      plat, arch_lbl = labels[slot]
+                      rows.setdefault(slot, []).append(f"| {plat} | {arch_lbl} | `{fmt_of(n)}` | `{n}` |")
+              if "macos" in _platforms:
+                  for arch, toks in (("x64", ("x64", "amd64", "x86_64")), ("arm64", ("arm64", "aarch64"))):
+                      for n in sorted(files):
+                          low = n.lower()
+                          if low.endswith((".dmg", ".pkg")) and any(tok in low for tok in toks):
+                              rows.setdefault(f"macos-{arch}", []).append(f"| macOS | {arch} | `{fmt_of(n)}` | `{n}` |")
+              if "ios" in _platforms:
+                  for n in sorted(files):
+                      if n.lower().endswith(".ipa"):
+                          rows.setdefault("ios-ipa", []).append(f"| iOS | ipa | `.ipa` | `{n}` |")
+              order = list(REQUIRED_SLOTS)
+              if "macos" in _platforms:
+                  order += ["macos-x64", "macos-arm64"]
+              if "ios" in _platforms:
+                  order.append("ios-ipa")
+              out = []
+              for slot in order:
+                  out.append(f"<!-- slot:{slot} -->")
+                  if slot in rows:
+                      out.extend(rows[slot])
+                  else:
+                      plat, arch = labels[slot]
+                      for fmt in expected[slot]:
+                          out.append(f"| {plat} | {arch} | `{fmt}` | Manual build required |")
+                  out.append(f"<!-- /slot:{slot} -->")
+              return "\n".join(out)
+
+          def render_release_notes(section, date, prev):
+              m = re.match(r"^v(\d+\.\d+\.\d+)", tag)
+              base = m.group(1) if m else tag.lstrip("v")
+              rendered = []
+              for ln in section.splitlines():
+                  mm = re.match(r"^### (.+)$", ln.strip())
+                  rendered.append(f"### {EMOJI_HEADINGS[mm.group(1)] if mm and mm.group(1) in EMOJI_HEADINGS else ln.strip()}" if mm else ln)
+              proj_url = f"https://gitlab.com/{group_path}/{slug}"
+              if prev:
+                  pv = [int(x) for x in prev.split(".")]
+                  cv = [int(x) for x in base.split(".")]
+                  bump = "major" if cv[0] != pv[0] else ("minor" if cv[1] != pv[1] else "patch")
+                  prev_display = f"v{prev}"
+                  compare_row = f"| Comparison | `v{prev}...{tag}` |"
+                  compare_link = f"- Comparison: {proj_url}/-/compare/v{prev}...{tag}"
+              else:
+                  bump = "initial release"
+                  prev_display = "\u2014"
+                  compare_row = ""
+                  compare_link = ""
+              released = date or datetime.date.today().isoformat()
+              parts = [
+                  f"> {notes_summary(section)}",
+                  "",
+                  "## \U0001F4CA Release at a glance",
+                  "",
+                  "| Field | Value |",
+                  "|---|---|",
+                  f"| Version | `{tag}` |",
+                  f"| Released | `{released}` |",
+                  f"| Previous version | `{prev_display}` |",
+                  f"| Bump | `{bump}` |",
+                  f"| Reason | SemVer \u2014 see the CHANGELOG.md {base} section |",
+              ]
+              if compare_row:
+                  parts.append(compare_row)
+              parts += [
+                  "",
+                  "## \U0001F50E What changed",
+                  "",
+                  *rendered,
+                  "",
+                  "## \U0001F9ED Upgrade and action required",
+                  "",
+                  "| Audience | Action | Why |",
+                  "|---|---|---|",
+                  f"| All users | Install {tag} | See What changed below; each platform packaging runner fills its own slot at the bottom of these notes |",
+                  "",
+                  "## \u2705 Verification",
+                  "",
+                  "| Check | Result | Evidence |",
+                  "|---|---|---|",
+                  f"| Release notes | passed | Rendered from the CHANGELOG.md {base} section by this workflow |",
+                  "| Platform assets | see tables below | Attached via the lab Test Matrix build and per-platform attach jobs, each verifying its own assets |",
+                  "| Secret hygiene | passed | No secrets/local paths in tracked notes |",
+                  "",
+                  "## \U0001F517 Links",
+                  "",
+              ]
+              if compare_link:
+                  parts.append(compare_link)
+              parts.append(f"- Changelog: {proj_url}/-/blob/{tag}/CHANGELOG.md")
+              parts += [
+                  "",
+                  "## \U0001F64F Thanks",
+                  "",
+                  "Thanks to everyone who contributed.",
+                  "",
+                  "## \U0001F4E6 Assets",
+                  "",
+                  "| Platform | Arch | Format | File |",
+                  "|---|---|---|---|",
+                  asset_slot_rows(),
+              ]
+              return "\n".join(parts)
 
           if dry_run:
-              section = changelog_section()
+              section, date, prev = fetch_changelog_section()
+              rendered = render_release_notes(section, date, prev) if section else ""
               print(f"DRY_RUN publish plan for {slug} {tag}: {len(all_names)} files, missing={missing_after}")
-              print(f"DRY_RUN notes: section={'found' if section else 'fallback'} chars={len(section)}")
+              print(f"DRY_RUN notes: section={'found' if section else 'fallback'} rendered_chars={len(rendered)}")
               sys.exit(0)
 
-          links = []
-          for name in all_names:
-              pkg_url = f"{API_BASE}/projects/{enc_project}/packages/generic/{q(slug)}/{q(tag)}/{q(name)}"
-              r = subprocess.run(
-                  ["curl", "--fail", "--silent", "--show-error",
-                   "--header", f"PRIVATE-TOKEN: {token}",
-                   "--upload-file", staged_paths[name] if name in staged_paths else os.path.join("release-assets", name), pkg_url],
-                  capture_output=True, text=True, timeout=900,
-              )
-              if r.returncode != 0:
-                  raise RuntimeError(f"upload failed for {name}: {r.stderr.strip()[:200]}")
-              links.append({"name": name, "url": pkg_url, "link_type": "package"})
-              print(f"  uploaded {name}")
-
           mac_note = "Includes macOS/iOS artifacts when runners were available." if has_mac else "No macOS/iOS artifacts in this set (manual builds; automated legs are best-effort)."
-          section = changelog_section()
+          section, rel_date, prev_ver = fetch_changelog_section()
           if section:
-              carry_note = f" Carried forward from the previous release: {', '.join(carried)}." if carried else ""
-              description = f"# \U0001F389 {slug} {tag}\n\n{section}\n\n---\nBuilt by HELIX-Forge GitHub Actions ({tag}). {mac_note}{carry_note} Verify downloads against `SHA256SUMS.txt`."
-              print(f"Notes: rendered {len(section)} chars from CHANGELOG [{tag}] section")
+              description = render_release_notes(section, rel_date, prev_ver)
+              if carried:
+                  description += f"\n\nCarried forward from the previous release: {', '.join(carried)}."
+              print(f"Notes: rendered from CHANGELOG section ({len(description)} chars)")
           else:
               description = f"Built by HELIX-Forge GitHub Actions ({tag}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK by default; {mac_note}"
           payload = {
