@@ -440,7 +440,7 @@ jobs:
           PLATFORMS: ${{ needs.plan.outputs.platforms }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
+          import hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
           API_BASE = "https://gitlab.com/api/v4"
 
@@ -610,8 +610,32 @@ jobs:
           print(f"TEST complete={not missing_after} missing={missing_after} genuine_failure={genuine} capacity_cancelled={capacity} carried_forward={carried} mac_ios_present={has_mac}")
           print(f"Leg outcomes: {outcomes}")
 
+          def changelog_section():
+              # Rendered release notes come from the tagged tree's
+              # CHANGELOG section for the base version (prerelease
+              # suffix stripped: v0.13.1-rc.1 -> [0.13.1]). Any fetch
+              # or parse failure falls back to the static description
+              # — notes must never break a publish.
+              m = re.match(r"^v(\d+\.\d+\.\d+)(?:-(?:alpha|beta|rc)\.\d+)?$", tag)
+              if not m:
+                  return ""
+              base = m.group(1)
+              url = f"{API_BASE}/projects/{enc_project}/repository/files/CHANGELOG.md/raw?ref={q(tag)}"
+              r = subprocess.run(
+                  ["curl", "--fail", "--silent", "--show-error",
+                   "--header", f"PRIVATE-TOKEN: {token}", url],
+                  capture_output=True, text=True, timeout=120,
+              )
+              if r.returncode != 0:
+                  print(f"WARN notes: CHANGELOG fetch failed: {r.stderr.strip()[:200]}")
+                  return ""
+              mm = re.search(rf"^## \[{re.escape(base)}\][^\n]*\n(.*?)(?=^## \[|\Z)", r.stdout, re.M | re.S)
+              return mm.group(1).strip() if mm else ""
+
           if dry_run:
+              section = changelog_section()
               print(f"DRY_RUN publish plan for {slug} {tag}: {len(all_names)} files, missing={missing_after}")
+              print(f"DRY_RUN notes: section={'found' if section else 'fallback'} chars={len(section)}")
               sys.exit(0)
 
           links = []
@@ -629,10 +653,17 @@ jobs:
               print(f"  uploaded {name}")
 
           mac_note = "Includes macOS/iOS artifacts when runners were available." if has_mac else "No macOS/iOS artifacts in this set (manual builds; automated legs are best-effort)."
+          section = changelog_section()
+          if section:
+              carry_note = f" Carried forward from the previous release: {', '.join(carried)}." if carried else ""
+              description = f"# \U0001F389 {slug} {tag}\n\n{section}\n\n---\nBuilt by HELIX-Forge GitHub Actions ({tag}). {mac_note}{carry_note} Verify downloads against `SHA256SUMS.txt`."
+              print(f"Notes: rendered {len(section)} chars from CHANGELOG [{tag}] section")
+          else:
+              description = f"Built by HELIX-Forge GitHub Actions ({tag}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK by default; {mac_note}"
           payload = {
               "name": f"{slug} {tag}",
               "tag_name": tag,
-              "description": f"Built by HELIX-Forge GitHub Actions ({tag}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK by default; {mac_note}",
+              "description": description,
               "assets": {"links": links},
           }
           try:
