@@ -44,10 +44,18 @@ jobs:
           done
           ls -la apps/*/images/icon.png apps/lewdzone/src/renderer/assets/app-icon.png
 
+      - name: Checkout HELIX Origin org profile (org icon source)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/.github
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: org-profile
+
       - name: Upload avatars
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
           ICON_PATH: ${{ github.workspace }}/taurifier-src/template/app/src-tauri/icons/icon.png
+          ORG_ICON_PATH: ${{ github.workspace }}/org-profile/branding/logo/png/helix-origin-256x256.png
         run: |
           python3 - <<'PY'
           import json, os, sys, urllib.parse, urllib.request, urllib.error, uuid
@@ -169,22 +177,29 @@ jobs:
               else:
                   print(f"FAILED {st} {path}: {resp}")
                   failed += 1
-          # Group avatars: the Taurifier-side groups themselves
-        # carry the framework icon (Catalogue apps keep theirs).
-        for gpath in ["HELIX-Origin/Taurifier", "HELIX-Origin/Taurifier/Catalogue",
-                      "HELIX-Origin/Taurifier/Crates", "HELIX-Origin/Taurifier/Plugins"]:
-            st, grp = api("GET", f"groups/{urllib.parse.quote(gpath, safe='')}")
-            if st >= 300 or not isinstance(grp, dict):
-                print(f"GROUP LOOKUP FAILED {st} {gpath}: {grp}")
-                failed += 1
-                continue
-            st, resp = upload_avatar(grp["id"], icon_path, kind="groups")
-            if st < 300:
-                print(f"GROUP AVATAR SET {gpath}")
-                done += 1
-            else:
-                print(f"GROUP FAILED {st} {gpath}: {resp}")
-                failed += 1
-        print(f"DONE set={done} failed={failed}")
+          # Group avatars: Taurifier-side groups carry the
+          # framework icon; the HELIX Origin root group carries
+          # the org icon. Catalogue apps keep their own icons.
+          GROUP_ICONS = {
+              "HELIX-Origin": os.environ["ORG_ICON_PATH"],
+              "HELIX-Origin/Taurifier": icon_path,
+              "HELIX-Origin/Taurifier/Catalogue": icon_path,
+              "HELIX-Origin/Taurifier/Crates": icon_path,
+              "HELIX-Origin/Taurifier/Plugins": icon_path,
+          }
+          for gpath, gicon in sorted(GROUP_ICONS.items()):
+              st, grp = api("GET", f"groups/{urllib.parse.quote(gpath, safe='')}")
+              if st >= 300 or not isinstance(grp, dict):
+                  print(f"GROUP LOOKUP FAILED {st} {gpath}: {grp}")
+                  failed += 1
+                  continue
+              st, resp = upload_avatar(grp["id"], gicon, kind="groups")
+              if st < 300:
+                  print(f"GROUP AVATAR SET {gpath}")
+                  done += 1
+              else:
+                  print(f"GROUP FAILED {st} {gpath}: {resp}")
+                  failed += 1
+          print(f"DONE set={done} failed={failed}")
           sys.exit(1 if failed else 0)
           PY
