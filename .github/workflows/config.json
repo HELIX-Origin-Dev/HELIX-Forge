@@ -25,5 +25,51 @@
       "protected": true,
       "dir": "xplat-lab"
     }
-  ]
+  ],
+  "gitlabAvatars": {
+    "groups": {
+      "HELIX-Origin": "org",
+      "HELIX-Origin/Taurifier": "taurifier",
+      "HELIX-Origin/Taurifier/Catalogue": "taurifier",
+      "HELIX-Origin/Taurifier/Crates": "taurifier",
+      "HELIX-Origin/Taurifier/Plugins": "taurifier"
+    },
+    "projects": {
+      "HELIX-Origin/Taurifier/taurifier": "taurifier",
+      "HELIX-Origin/Taurifier/gitlab-profile": "taurifier",
+      "HELIX-Origin/Taurifier/Catalogue/gitlab-profile": "taurifier",
+      "HELIX-Origin/Taurifier/Crates/gitlab-profile": "taurifier",
+      "HELIX-Origin/Taurifier/Crates/taurifier-adblock": "taurifier",
+      "HELIX-Origin/Taurifier/Plugins/gitlab-profile": "taurifier",
+      "HELIX-Origin/Taurifier/Plugins/helix-download-engine": "taurifier",
+      "HELIX-Origin/Taurifier/Catalogue/lewdzone": {
+        "repo": "lewdzone",
+        "icon": "src/renderer/assets/app-icon.png"
+      },
+      "HELIX-Origin/Taurifier/Catalogue/nh-reader": {
+        "repo": "nh-reader",
+        "icon": "images/icon.png"
+      },
+      "HELIX-Origin/Taurifier/Catalogue/r34v-player": {
+        "repo": "r34v-player",
+        "icon": "images/icon.png"
+      },
+      "HELIX-Origin/Taurifier/Catalogue/r34g-player": {
+        "repo": "r34g-player",
+        "icon": "images/icon.png"
+      },
+      "HELIX-Origin/Taurifier/Catalogue/youtube": {
+        "repo": "youtube",
+        "icon": "images/icon.png"
+      },
+      "HELIX-Origin/Taurifier/Catalogue/youtube-music": {
+        "repo": "youtube-music",
+        "icon": "images/icon.png"
+      },
+      "HELIX-Origin/Taurifier/Catalogue/pandora": {
+        "repo": "pandora",
+        "icon": "images/icon.png"
+      }
+    }
+  }
 }

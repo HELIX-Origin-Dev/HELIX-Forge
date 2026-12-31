@@ -1,0 +1,169 @@
+name: GitLab Project Avatars
+run-name: "GitLab Avatars · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Apply GitLab project/group avatars from the declarative
+# `gitlabAvatars` section of .github/workflows/config.json:
+#   groups:   { "<group path>": "org" | "taurifier" }
+#   projects: { "<project path>": "taurifier" |
+#               { "repo": "<Catalogue slug>", "icon": "<path in repo>" } }
+# Add a group or repo by editing config.json only — this
+# workflow needs no code changes for new entries. Manual
+# dispatch only; re-running re-uploads current icons
+# (idempotent). Catalogue app projects carry their own app
+# icons; Taurifier-side projects carry the framework icon;
+# the HELIX Origin root group carries the org icon.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  avatars:
+    name: Set GitLab avatars from config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout HELIX Forge (config)
+        uses: actions/checkout@v7
+
+      - name: Checkout Taurifier at main (framework icon source)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" taurifier-src
+          ls -la taurifier-src/template/app/src-tauri/icons/icon.png
+
+      - name: Checkout HELIX Origin org profile (org icon source)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/.github
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+          path: org-profile
+
+      - name: Apply avatars from config
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_ICON: ${{ github.workspace }}/taurifier-src/template/app/src-tauri/icons/icon.png
+          ORG_ICON: ${{ github.workspace }}/org-profile/branding/logo/png/helix-origin-256x256.png
+          CONFIG_PATH: ${{ github.workspace }}/.github/workflows/config.json
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.parse, urllib.request, urllib.error
+
+          tok = os.environ.get("GL_PAT_TOKEN", "").strip()
+          if not tok:
+              raise SystemExit("GL_PAT_TOKEN is missing")
+          cfg = json.loads(open(os.environ["CONFIG_PATH"], encoding="utf-8").read())
+          avatars_cfg = cfg.get("gitlabAvatars") or {}
+          group_icons = avatars_cfg.get("groups") or {}
+          project_icons = avatars_cfg.get("projects") or {}
+          ICONS = {
+              "org": os.environ["ORG_ICON"],
+              "taurifier": os.environ["TAURIFIER_ICON"],
+          }
+          ws = os.environ.get("GITHUB_WORKSPACE", ".")
+
+          def api(method, path, payload=None, raw=None, ctype=None):
+              headers = {"PRIVATE-TOKEN": tok}
+              data = raw
+              if payload is not None:
+                  data = json.dumps(payload).encode()
+                  headers["Content-Type"] = "application/json"
+              elif ctype:
+                  headers["Content-Type"] = ctype
+              req = urllib.request.Request(
+                  f"https://gitlab.com/api/v4/{path}", data=data, method=method, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      body = r.read().decode()
+                      return r.status, (json.loads(body) if body else {})
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")[:300]
+
+          def upload_avatar(kind, pid, icon_file):
+              # Documented curl shape for group/project avatar upload.
+              r = subprocess.run(
+                  ["curl", "--request", "PUT",
+                   "--header", f"PRIVATE-TOKEN: {tok}",
+                   "--form", f"avatar=@{icon_file}",
+                   "--url", f"https://gitlab.com/api/v4/{kind}/{pid}"],
+                  capture_output=True, text=True, timeout=120)
+              return (200 if r.returncode == 0 else 400), (r.stdout or r.stderr)[:300]
+
+          # Clone app repos named by object specs (icon sources).
+          app_repos = sorted({v["repo"] for v in project_icons.values() if isinstance(v, dict)})
+          for slug in app_repos:
+              dest = os.path.join(ws, "apps", slug)
+              if os.path.isdir(dest):
+                  continue
+              url = f"https://oauth2:{tok}@gitlab.com/HELIX-Origin/Taurifier/Catalogue/{slug}.git"
+              r = subprocess.run(["git", "clone", "--depth", "1", url, dest],
+                                 capture_output=True, text=True, timeout=300)
+              if r.returncode != 0:
+                  raise SystemExit(f"clone failed for {slug}: {r.stderr[:300]}")
+
+          def resolve_icon(spec):
+              if isinstance(spec, str):
+                  path = ICONS.get(spec)
+                  if not path:
+                      raise RuntimeError(f"unknown icon kind {spec!r}")
+                  return path
+              if isinstance(spec, dict) and "repo" in spec and "icon" in spec:
+                  return os.path.join(ws, "apps", spec["repo"], spec["icon"])
+              raise RuntimeError(f"bad avatar spec {spec!r}")
+
+          done = failed = 0
+          # Projects first (groups last in spirit: root group runs
+          # last so a root failure cannot block subgroups).
+          for path, spec in sorted(project_icons.items()):
+              enc = urllib.parse.quote(path, safe="")
+              st, proj = api("GET", f"projects/{enc}")
+              if st >= 300 or not isinstance(proj, dict) or not proj.get("id"):
+                  print(f"PROJECT LOOKUP FAILED {st} {path}: {proj}")
+                  failed += 1
+                  continue
+              try:
+                  icon_file = resolve_icon(spec)
+                  if not os.path.isfile(icon_file):
+                      raise RuntimeError(f"icon file missing: {icon_file}")
+                  st, resp = upload_avatar(proj["id"], icon_file, kind="projects")
+              except Exception as e:
+                  print(f"FAILED {path}: {e}")
+                  failed += 1
+                  continue
+              if st < 300:
+                  print(f"PROJECT AVATAR SET {path}")
+                  done += 1
+              else:
+                  print(f"FAILED {st} {path}: {resp}")
+                  failed += 1
+          for gpath, spec in sorted(group_icons.items(), key=lambda kv: (kv[0].count("/") == 0, kv[0])):
+              st, grp = api("GET", f"groups/{urllib.parse.quote(gpath, safe='')}")
+              if st >= 300 or not isinstance(grp, dict) or not grp.get("id"):
+                  print(f"GROUP LOOKUP FAILED {st} {gpath}: {grp}")
+                  failed += 1
+                  continue
+              try:
+                  icon_file = resolve_icon(spec)
+                  if not os.path.isfile(icon_file):
+                      raise RuntimeError(f"icon file missing: {icon_file}")
+                  st, resp = upload_avatar(grp["id"], icon_file, kind="groups")
+              except Exception as e:
+                  print(f"FAILED {gpath}: {e}")
+                  failed += 1
+                  continue
+              if st < 300:
+                  print(f"GROUP AVATAR SET {gpath}")
+                  done += 1
+              else:
+                  print(f"GROUP FAILED {st} {gpath}: {resp}")
+                  failed += 1
+          print(f"DONE set={done} failed={failed}")
+          sys.exit(1 if failed else 0)
+          PY
