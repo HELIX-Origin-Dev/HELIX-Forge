@@ -206,7 +206,7 @@ jobs:
             (cd src-tauri && cargo tauri build --bundles deb,appimage)
           fi
           mkdir -p ../out-linux-${{ matrix.arch }}
-          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.AppImage" \) ! -name "linuxdeploy*" \
+          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.rpm" \) ! -name "linuxdeploy*" \
             -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
           ls -la ../out-linux-${{ matrix.arch }}
 
