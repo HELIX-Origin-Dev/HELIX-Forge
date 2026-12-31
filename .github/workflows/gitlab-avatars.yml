@@ -30,6 +30,20 @@ jobs:
             "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" taurifier-src
           ls -la taurifier-src/template/app/src-tauri/icons/icon.png
 
+      - name: Checkout catalogue app repos (icon sources)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          for slug in lewdzone nh-reader r34v-player r34g-player youtube youtube-music pandora; do
+            git clone --depth 1 \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/Catalogue/${slug}.git" "apps/${slug}"
+          done
+          ls -la apps/*/images/icon.png apps/lewdzone/src/renderer/assets/app-icon.png
+
       - name: Upload avatars
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
@@ -97,6 +111,31 @@ jobs:
               icon_bytes,
               f"\r\n--{boundary}--\r\n".encode(),
           ])
+          # App projects carry their own app icons (never the
+          # Taurifier mark): icon files from each app's clone.
+          APP_ICONS = {
+              "HELIX-Origin/Taurifier/Catalogue/lewdzone": "apps/lewdzone/src/renderer/assets/app-icon.png",
+              "HELIX-Origin/Taurifier/Catalogue/nh-reader": "apps/nh-reader/images/icon.png",
+              "HELIX-Origin/Taurifier/Catalogue/r34v-player": "apps/r34v-player/images/icon.png",
+              "HELIX-Origin/Taurifier/Catalogue/r34g-player": "apps/r34g-player/images/icon.png",
+              "HELIX-Origin/Taurifier/Catalogue/youtube": "apps/youtube/images/icon.png",
+              "HELIX-Origin/Taurifier/Catalogue/youtube-music": "apps/youtube-music/images/icon.png",
+              "HELIX-Origin/Taurifier/Catalogue/pandora": "apps/pandora/images/icon.png",
+          }
+
+          def upload_avatar(pid, icon_file):
+              data = open(icon_file, "rb").read()
+              bnd = "----helix-avatar-" + uuid.uuid4().hex
+              payload = b"".join([
+                  f"--{bnd}\r\n".encode(),
+                  b'Content-Disposition: form-data; name="avatar"; filename="icon.png"\r\n',
+                  b"Content-Type: image/png\r\n\r\n",
+                  data,
+                  f"\r\n--{bnd}--\r\n".encode(),
+              ])
+              return api("PUT", f"projects/{pid}", raw=payload,
+                         ctype=f"multipart/form-data; boundary={bnd}")
+
           done = failed = 0
           for path in sorted(TARGETS):
               proj = by_path.get(path)
@@ -108,6 +147,24 @@ jobs:
                              ctype=f"multipart/form-data; boundary={boundary}")
               if st < 300:
                   print(f"AVATAR SET {path} -> {resp.get('avatar_url') if isinstance(resp, dict) else ''}")
+                  done += 1
+              else:
+                  print(f"FAILED {st} {path}: {resp}")
+                  failed += 1
+          for path, icon_rel in sorted(APP_ICONS.items()):
+              proj = by_path.get(path)
+              icon_file = os.path.join(os.environ.get("GITHUB_WORKSPACE", "."), icon_rel)
+              if not proj:
+                  print(f"MISSING {path}")
+                  failed += 1
+                  continue
+              if not os.path.isfile(icon_file):
+                  print(f"ICON MISSING {path} ({icon_rel})")
+                  failed += 1
+                  continue
+              st, resp = upload_avatar(proj["id"], icon_file)
+              if st < 300:
+                  print(f"APP AVATAR SET {path}")
                   done += 1
               else:
                   print(f"FAILED {st} {path}: {resp}")
