@@ -42,7 +42,15 @@
       "avatar": "taurifier"
     },
     {
-      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-adblock",
+      "slug": "HELIX-Origin/edge-services",
+      "visibility": "private"
+    },
+    {
+      "slug": "HELIX-Origin/helix-standards",
+      "visibility": "private"
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-adshield",
       "avatar": "taurifier"
     },
     {
@@ -50,7 +58,15 @@
       "avatar": "taurifier"
     },
     {
-      "slug": "HELIX-Origin/Taurifier/Plugins/helix-download-engine",
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-download-engine",
+      "avatar": "taurifier"
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-mpris",
+      "avatar": "taurifier"
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-tray",
       "avatar": "taurifier"
     },
     {

@@ -17,9 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Checkout config registry
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/workflows/config.json
+          sparse-checkout-cone-mode: false
+
       - name: Set HELIX-Origin projects public
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          CONFIG_PATH: ${{ github.workspace }}/.github/workflows/config.json
         run: |
           python3 - <<'PY'
           import json, os, sys, urllib.parse, urllib.request, urllib.error
@@ -43,11 +50,14 @@ jobs:
           gid = urllib.parse.quote("HELIX-Origin", safe="")
           flipped = skipped = failed = 0
 
-          # Repositories that stay private by decision, whatever
-          # their current visibility (matched case-insensitively).
+          # Repositories marked "visibility": "private" in config.json
+          # stay private by decision (matched case-insensitively).
+          with open(os.environ["CONFIG_PATH"], encoding="utf-8") as cf:
+              cfg = json.load(cf)
           KEEP_PRIVATE = {
-              "helix-origin/edge-services",
-              "helix-origin/helix-standards",
+              str(entry.get("slug", "")).strip().lower()
+              for entry in cfg.get("projects", [])
+              if str(entry.get("visibility", "")).strip().lower() == "private"
           }
 
           # Groups first, shallowest first: a subgroup cannot go
