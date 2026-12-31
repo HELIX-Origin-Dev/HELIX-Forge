@@ -1,0 +1,49 @@
+# iOS Sandbox — on-demand manual macOS runner for iOS compile
+# verification (aarch64-apple-ios via Xcode toolchains — targets
+# that cannot be compiled on Windows/Linux dev hosts or in the
+# Linux builder VM). Any PNG in `$SNAPSHOT_DIR` uploads as an artifact.
+# Manual dispatch ONLY: never call from other workflows or PR triggers.
+name: iOS Sandbox
+run-name: "iOS Sandbox · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Shell command to run on the macOS runner (iOS targets)"
+        required: true
+        default: "sw_vers; uname -m; xcodebuild -version | head -2; rustup target list --installed | grep -E '^(aarch64-apple-ios|aarch64-apple-darwin)' || true; xplat_snap ios-home"
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: iOS Sandbox
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - name: Run command
+        shell: bash
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+          mkdir -p "$SNAPSHOT_DIR"
+          xplat_snap() {
+            local name="${1:-snapshot}"
+            screencapture -x "$SNAPSHOT_DIR/${name%.png}.png" || true
+            echo "[xplat] saved $name"
+          }
+          export -f xplat_snap
+          eval "$SANDBOX_COMMAND"
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
