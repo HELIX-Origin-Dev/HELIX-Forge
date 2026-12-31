@@ -1,0 +1,70 @@
+name: Sync Release Hub
+run-name: "Sync Release Hub · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Mirror catalogue releases (notes only) from GitLab into matching
+# GitHub releases in HELIX-Origin-Dev/Release-Hub under slug-prefixed
+# tags. Release Hub hosts no workflow of its own: Forge owns the sync
+# (script + schedule + README card-link refresh). Hourly schedule is
+# the safety net; manual dispatch can target one slug/tag. Assets
+# are never mirrored — downloads live in the App Catalogue.
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "Single app slug to sync (empty = all apps)"
+        required: false
+        type: string
+        default: ""
+      tag:
+        description: "Single version tag to sync (empty = all)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "sync-release-hub"
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Mirror GitLab releases to Release Hub
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout HELIX Forge (sync script)
+        uses: actions/checkout@v7
+      - name: Checkout Release Hub
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/Release-Hub
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          path: release-hub
+      - name: Sync release notes from GitLab
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          SLUG: ${{ inputs.slug }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_HUB_DIR: ${{ github.workspace }}/release-hub
+        run: python3 scripts/sync-releases.py
+      - name: Commit refreshed README card links
+        working-directory: release-hub
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README card links unchanged"
+          else
+            git config user.name "HELIX Release Sync"
+            git config user.email "actions@github.com"
+            git add README.md
+            git commit -m "docs(readme): refresh card links to latest mirrored releases"
+            git push
+          fi
