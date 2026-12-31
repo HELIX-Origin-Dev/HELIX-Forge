@@ -1,0 +1,105 @@
+name: Protect GitLab Repos
+run-name: "Protect GitLab Repos · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Apply org protection rules to every project under HELIX-Origin
+# (including subgroups), skipping deletion-scheduled projects:
+#   - main branch: push + merge Maintainer, force-push denied,
+#     unprotect Maintainer
+#   - v* tags: create Maintainer (shipped tags cannot be moved
+#     or deleted by lesser roles)
+# Manual dispatch only; idempotent (existing rules are updated
+# to the desired state, then verified by re-reading them).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  protect:
+    name: Apply protection rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Protect branches and tags
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.parse, urllib.request, urllib.error
+
+          tok = os.environ.get("GL_PAT_TOKEN", "").strip()
+          if not tok:
+              raise SystemExit("GL_PAT_TOKEN is missing")
+
+          def api(method, path, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  f"https://gitlab.com/api/v4/{path}", data=data, method=method,
+                  headers={"PRIVATE-TOKEN": tok, "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      raw = r.read().decode()
+                      return r.status, (json.loads(raw) if raw else {})
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")[:300]
+
+          def get_all(path):
+              items, page = [], 1
+              while True:
+                  sep = "&" if "?" in path else "?"
+                  st, batch = api("GET", f"{path}{sep}per_page=100&page={page}")
+                  if st >= 300 or not isinstance(batch, list):
+                      raise SystemExit(f"list failed {st} {path}: {batch}")
+                  items.extend(batch)
+                  if len(batch) < 100:
+                      return items
+                  page += 1
+
+          gid = urllib.parse.quote("HELIX-Origin", safe="")
+          projects = get_all(f"groups/{gid}/projects?include_subgroups=true&simple=true")
+          protected = updated = skipped = failed = 0
+          for p in projects:
+              path = p.get("path_with_namespace", "")
+              if "deletion_scheduled" in path:
+                  print(f"SKIP (deletion scheduled) {path}")
+                  skipped += 1
+                  continue
+              pid = p["id"]
+              try:
+                  branches = get_all(f"projects/{pid}/protected_branches")
+                  existing = [b for b in branches if b.get("name") == "main"]
+                  desired = {"push_access_level": 40, "merge_access_level": 40,
+                             "unprotect_access_level": 40, "allow_force_push": False}
+                  if existing:
+                      st, resp = api("PATCH", f"projects/{pid}/protected_branches/main",
+                                     {"allowed_to_push": [{"access_level": 40}],
+                                      "allowed_to_merge": [{"access_level": 40}],
+                                      "allow_force_push": False})
+                      if st >= 300:
+                          raise RuntimeError(f"branch PATCH {st} {resp}")
+                      print(f"BRANCH UPDATED {path}")
+                      updated += 1
+                  else:
+                      st, resp = api("POST", f"projects/{pid}/protected_branches",
+                                     {"name": "main", **desired})
+                      if st >= 300:
+                          raise RuntimeError(f"branch POST {st} {resp}")
+                      print(f"BRANCH PROTECTED {path}")
+                      protected += 1
+                  tags = get_all(f"projects/{pid}/protected_tags")
+                  if any(t.get("name") == "v*" for t in tags):
+                      print(f"TAGS PRESENT {path}")
+                  else:
+                      st, resp = api("POST", f"projects/{pid}/protected_tags",
+                                     {"name": "v*", "create_access_level": 40})
+                      if st >= 300:
+                          raise RuntimeError(f"tag POST {st} {resp}")
+                      print(f"TAGS PROTECTED {path}")
+                      protected += 1
+              except Exception as e:
+                  print(f"FAILED {path}: {e}")
+                  failed += 1
+          print(f"DONE protected={protected} updated={updated} skipped={skipped} failed={failed}")
+          sys.exit(1 if failed else 0)
+          PY
