@@ -43,9 +43,10 @@ jobs:
           gid = urllib.parse.quote("HELIX-Origin", safe="")
           flipped = skipped = failed = 0
 
-          # Groups first, deepest subgroups first: a project cannot
-          # go public inside a private namespace, so subgroup
-          # visibility must flip before its projects can.
+          # Groups first, shallowest first: a subgroup cannot go
+          # public while its parent group is private, and projects
+          # cannot go public inside a private namespace — so
+          # parents flip before children, projects last.
           def subgroups_of(gid_value):
               out, page = [], 1
               while True:
@@ -65,7 +66,7 @@ jobs:
                   all_groups.append(g)
                   nxt.extend(subgroups_of(g["id"]))
               frontier = nxt
-          for g in sorted(all_groups, key=lambda g: g.get("full_path", "").count("/"), reverse=True):
+          for g in sorted(all_groups, key=lambda g: g.get("full_path", "").count("/")):
               full = g.get("full_path", "")
               if "deletion_scheduled" in full:
                   print(f"SKIP GROUP (deletion scheduled) {full}")
