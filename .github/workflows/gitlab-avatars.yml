@@ -58,7 +58,7 @@ jobs:
           ORG_ICON_PATH: ${{ github.workspace }}/org-profile/branding/logo/png/helix-origin-256x256.png
         run: |
           python3 - <<'PY'
-          import json, os, sys, urllib.parse, urllib.request, urllib.error, uuid
+          import json, os, subprocess, sys, urllib.parse, urllib.request, urllib.error, uuid
 
           tok = os.environ.get("GL_PAT_TOKEN", "").strip()
           if not tok:
@@ -132,6 +132,15 @@ jobs:
           }
 
           def upload_avatar(pid, icon_file, kind="projects"):
+              if kind == "groups":
+                  # Documented curl shape for group avatar upload.
+                  r = subprocess.run(
+                      ["curl", "--request", "PUT",
+                       "--header", f"PRIVATE-TOKEN: {tok}",
+                       "--form", f"avatar=@{icon_file}",
+                       "--url", f"https://gitlab.com/api/v4/groups/{pid}"],
+                      capture_output=True, text=True, timeout=120)
+                  return (200 if r.returncode == 0 else 400), (r.stdout or r.stderr)[:300]
               data = open(icon_file, "rb").read()
               bnd = "----helix-avatar-" + uuid.uuid4().hex
               payload = b"".join([
@@ -187,9 +196,9 @@ jobs:
               "HELIX-Origin/Taurifier/Crates": icon_path,
               "HELIX-Origin/Taurifier/Plugins": icon_path,
           }
-          for gpath, gicon in sorted(GROUP_ICONS.items()):
+          for gpath, gicon in sorted(GROUP_ICONS.items(), key=lambda kv: (kv[0].count("/") == 0, kv[0])):
               st, grp = api("GET", f"groups/{urllib.parse.quote(gpath, safe='')}")
-              if st >= 300 or not isinstance(grp, dict):
+              if st >= 300 or not isinstance(grp, dict) or not grp.get("id"):
                   print(f"GROUP LOOKUP FAILED {st} {gpath}: {grp}")
                   failed += 1
                   continue
