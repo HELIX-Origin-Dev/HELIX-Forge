@@ -98,12 +98,12 @@ jobs:
             sleep 2
           done
           [ -n "$PORT" ] || { echo "bore did not publish a port:"; cat ~/.sshd-sandbox/bore.log; exit 1; }
-          printf 'Sandbox SSH session (run %s): ssh runner@bore.pub -p %s
-
-```
-%s
-```
-' "$GITHUB_RUN_ID" "$PORT" "$(cat ~/.sshd-sandbox/id)" > /tmp/session-comment.md
+          {
+            printf 'Sandbox SSH session (run %s): ssh runner@bore.pub -p %s\n\n' "$GITHUB_RUN_ID" "$PORT"
+            echo '```'
+            cat ~/.sshd-sandbox/id
+            echo '```'
+          } > /tmp/session-comment.md
           gh issue comment 7 --repo HELIX-Origin-Dev/HELIX-Forge --body-file /tmp/session-comment.md || true
           {
             echo "### SSH sandbox session"
