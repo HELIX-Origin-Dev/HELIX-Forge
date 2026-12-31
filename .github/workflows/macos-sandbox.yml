@@ -55,7 +55,30 @@ jobs:
 
       - name: SSH session (tmate)
         if: ${{ inputs.ssh_session }}
-        uses: mxschmitt/action-tmate@v3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          command -v tmate >/dev/null 2>&1 || brew install tmate
+          tmate -S /tmp/tmate.sock new-session -d -s sandbox
+          tmate -S /tmp/tmate.sock wait tmate-ready
+          SSH_CMD=$(tmate -S /tmp/tmate.sock display-message -p '#{tmate_ssh}')
+          WEB_URL=$(tmate -S /tmp/tmate.sock display-message -p '#{tmate_web_url}')
+          echo "SSH: $SSH_CMD"
+          echo "WEB: $WEB_URL"
+          {
+            echo "### SSH sandbox session"
+            echo "Run: $GITHUB_RUN_URL"
+            echo "SSH: \`$SSH_CMD\`"
+            echo "WEB: $WEB_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+          gh issue comment 7 --repo HELIX-Origin-Dev/HELIX-Forge --body "Sandbox SSH session (run $GITHUB_RUN_ID):
+SSH: $SSH_CMD
+WEB: $WEB_URL" || true
+          # Hold the runner while the session exists; cancelling the
+          # run ends it. Timeout caps worst-case cost on scarce runners.
+          while tmate -S /tmp/tmate.sock list-sessions >/dev/null 2>&1; do sleep 30; done
 
       - name: Upload visual snapshots
         if: always()
