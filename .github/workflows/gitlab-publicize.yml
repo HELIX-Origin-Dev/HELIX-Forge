@@ -43,6 +43,11 @@ jobs:
           gid = urllib.parse.quote("HELIX-Origin", safe="")
           flipped = skipped = failed = 0
 
+          # Repositories that stay private by decision, whatever
+          # their current visibility (edge-services holds Worker
+          # configuration surfaces and stays internal).
+          KEEP_PRIVATE = {"HELIX-Origin/edge-services"}
+
           # Groups first, shallowest first: a subgroup cannot go
           # public while its parent group is private, and projects
           # cannot go public inside a private namespace — so
@@ -96,6 +101,19 @@ jobs:
               if "deletion_scheduled" in path:
                   print(f"SKIP (deletion scheduled) {path}")
                   skipped += 1
+                  continue
+              if path in KEEP_PRIVATE:
+                  if p.get("visibility") == "private":
+                      print(f"STAYS PRIVATE {path}")
+                      skipped += 1
+                  else:
+                      st, resp = api("PUT", f"projects/{p['id']}", {"visibility": "private"})
+                      if st < 300:
+                          print(f"PRIVATE {path}")
+                          flipped += 1
+                      else:
+                          print(f"FAILED {st} {path}: {resp}")
+                          failed += 1
                   continue
               if p.get("visibility") == "public":
                   print(f"ALREADY PUBLIC {path}")
