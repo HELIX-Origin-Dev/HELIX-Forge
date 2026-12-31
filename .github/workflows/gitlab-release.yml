@@ -141,6 +141,11 @@ jobs:
             echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
             exit 1
           fi
+          # Private git dependencies (plugin crates) are fetched by
+          # cargo during the build: give git a credential store for
+          # gitlab.com on this runner (token never printed).
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
           git clone --depth 1 --branch "${{ inputs.tag }}" \
             "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
           git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
@@ -237,6 +242,11 @@ jobs:
             Write-Error "GL_PAT_TOKEN secret is required on HELIX-Forge"
             exit 1
           }
+          # Private git dependencies (plugin crates) are fetched by
+          # cargo during the build: give git a credential store for
+          # gitlab.com on this runner (token never printed).
+          Set-Content -Path "$env:USERPROFILE\.git-credentials" -Value "https://oauth2:$env:GL_PAT_TOKEN@gitlab.com" -NoNewline
+          git config --global credential.helper store
           git clone --depth 1 --branch "${{ inputs.tag }}" `
             "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/$($env:GITLAB_GROUP_PATH)/${{ inputs.slug }}.git" app
           git -C app remote set-url origin "https://gitlab.com/$($env:GITLAB_GROUP_PATH)/${{ inputs.slug }}.git"
@@ -322,6 +332,11 @@ jobs:
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
+          # Private git dependencies (plugin crates) are fetched by
+          # cargo during the build: give git a credential store for
+          # gitlab.com on this runner (token never printed).
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
           git clone --depth 1 --branch "${{ inputs.tag }}" \
             "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git" app
           git -C app remote set-url origin "https://gitlab.com/${GITLAB_GROUP_PATH}/${{ inputs.slug }}.git"
