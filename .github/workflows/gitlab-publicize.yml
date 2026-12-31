@@ -1,0 +1,74 @@
+name: Publicize GitLab Repos
+run-name: "Publicize GitLab Repos · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Flip every private project under HELIX-Origin (including
+# subgroups) to public visibility, skipping deletion-scheduled
+# projects. Manual dispatch only; idempotent (already-public
+# projects are skipped).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publicize:
+    name: Publicize GitLab projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Set HELIX-Origin projects public
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.parse, urllib.request, urllib.error
+
+          tok = os.environ.get("GL_PAT_TOKEN", "").strip()
+          if not tok:
+              raise SystemExit("GL_PAT_TOKEN is missing")
+
+          def api(method, path, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  f"https://gitlab.com/api/v4/{path}", data=data, method=method,
+                  headers={"PRIVATE-TOKEN": tok, "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      raw = r.read().decode()
+                      return r.status, (json.loads(raw) if raw else {})
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")[:300]
+
+          gid = urllib.parse.quote("HELIX-Origin", safe="")
+          projects, page = [], 1
+          while True:
+              st, batch = api("GET", f"groups/{gid}/projects?per_page=100&page={page}&include_subgroups=true&simple=true")
+              if st >= 300 or not isinstance(batch, list):
+                  raise SystemExit(f"group list failed: {st} {batch}")
+              projects.extend(batch)
+              if len(batch) < 100:
+                  break
+              page += 1
+
+          flipped = skipped = failed = 0
+          for p in projects:
+              path = p.get("path_with_namespace", "")
+              if "deletion_scheduled" in path:
+                  print(f"SKIP (deletion scheduled) {path}")
+                  skipped += 1
+                  continue
+              if p.get("visibility") == "public":
+                  print(f"ALREADY PUBLIC {path}")
+                  skipped += 1
+                  continue
+              st, resp = api("PUT", f"projects/{p['id']}", {"visibility": "public"})
+              if st < 300:
+                  print(f"PUBLIC {path}")
+                  flipped += 1
+              else:
+                  print(f"FAILED {st} {path}: {resp}")
+                  failed += 1
+          print(f"DONE flipped={flipped} skipped={skipped} failed={failed}")
+          sys.exit(1 if failed else 0)
+          PY
