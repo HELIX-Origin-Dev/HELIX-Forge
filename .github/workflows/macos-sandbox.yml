@@ -12,7 +12,6 @@ on:
       command:
         description: "Shell command to run on the macOS runner"
         required: false
-        default: ""
         default: "sw_vers; uname -m; xcodebuild -version | head -2; xplat_snap macos-home"
       runner:
         description: "macOS runner"
