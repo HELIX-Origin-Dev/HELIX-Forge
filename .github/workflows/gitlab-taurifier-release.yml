@@ -158,9 +158,9 @@ jobs:
           dry_run = os.environ.get("DRY_RUN", "").strip().lower() == "true"
           if not token:
               raise SystemExit("GL_PAT_TOKEN is missing")
-          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-              raise SystemExit(f"tag must look like v55.1.0, got: {tag!r}")
-          version = tag[1:]
+          if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", tag):
+              raise SystemExit(f"tag must look like v55.1.0 or v55.1.0-rc.1, got: {tag!r}")
+          version = re.sub(r"-(?:alpha|beta|rc)\.\d+$", "", tag[1:])
 
           def q(value):
               return urllib.parse.quote(str(value), safe="")
