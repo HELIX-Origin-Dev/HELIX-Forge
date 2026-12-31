@@ -1,0 +1,117 @@
+name: GitLab Project Avatars
+run-name: "GitLab Avatars · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+# Set the Taurifier icon as the project avatar on every
+# Taurifier-side GitLab project (framework, group profiles,
+# Crates, Plugins) — catalogue app projects keep their own
+# app icons and are never touched. Manual dispatch only;
+# re-running re-uploads the current template icon.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  avatars:
+    name: Set Taurifier project avatars
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Taurifier at main (icon source)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" taurifier-src
+          ls -la taurifier-src/template/app/src-tauri/icons/icon.png
+
+      - name: Upload avatars
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          ICON_PATH: ${{ github.workspace }}/taurifier-src/template/app/src-tauri/icons/icon.png
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.parse, urllib.request, urllib.error, uuid
+
+          tok = os.environ.get("GL_PAT_TOKEN", "").strip()
+          if not tok:
+              raise SystemExit("GL_PAT_TOKEN is missing")
+          icon_path = os.environ["ICON_PATH"]
+          icon_bytes = open(icon_path, "rb").read()
+
+          # Explicit Taurifier-side project set (framework, group
+          # profiles, Crates, Plugins). Catalogue app projects are
+          # deliberately excluded — they carry their own app icons.
+          TARGETS = {
+              "HELIX-Origin/Taurifier/taurifier",
+              "HELIX-Origin/Taurifier/gitlab-profile",
+              "HELIX-Origin/Taurifier/Catalogue/gitlab-profile",
+              "HELIX-Origin/Taurifier/Crates/gitlab-profile",
+              "HELIX-Origin/Taurifier/Crates/taurifier-adblock",
+              "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
+              "HELIX-Origin/Taurifier/Plugins/helix-download-engine",
+          }
+
+          def api(method, path, payload=None, raw=None, ctype=None):
+              headers = {"PRIVATE-TOKEN": tok}
+              data = raw
+              if payload is not None:
+                  data = json.dumps(payload).encode()
+                  headers["Content-Type"] = "application/json"
+              elif ctype:
+                  headers["Content-Type"] = ctype
+              req = urllib.request.Request(
+                  f"https://gitlab.com/api/v4/{path}", data=data, method=method, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      body = r.read().decode()
+                      return r.status, (json.loads(body) if body else {})
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")[:300]
+
+          def get_all(path):
+              items, page = [], 1
+              while True:
+                  sep = "&" if "?" in path else "?"
+                  st, batch = api("GET", f"{path}{sep}per_page=100&page={page}")
+                  if st >= 300 or not isinstance(batch, list):
+                      raise SystemExit(f"list failed {st} {path}: {batch}")
+                  items.extend(batch)
+                  if len(batch) < 100:
+                      return items
+                  page += 1
+
+          gid = urllib.parse.quote("HELIX-Origin", safe="")
+          projects = get_all(f"groups/{gid}/projects?include_subgroups=true&simple=true")
+          by_path = {p.get("path_with_namespace"): p for p in projects}
+          boundary = "----helix-avatar-" + uuid.uuid4().hex
+          body = b"".join([
+              f"--{boundary}\r\n".encode(),
+              b'Content-Disposition: form-data; name="avatar"; filename="icon.png"\r\n',
+              b"Content-Type: image/png\r\n\r\n",
+              icon_bytes,
+              f"\r\n--{boundary}--\r\n".encode(),
+          ])
+          done = failed = 0
+          for path in sorted(TARGETS):
+              proj = by_path.get(path)
+              if not proj:
+                  print(f"MISSING {path}")
+                  failed += 1
+                  continue
+              st, resp = api("PUT", f"projects/{proj['id']}", raw=body,
+                             ctype=f"multipart/form-data; boundary={boundary}")
+              if st < 300:
+                  print(f"AVATAR SET {path} -> {resp.get('avatar_url') if isinstance(resp, dict) else ''}")
+                  done += 1
+              else:
+                  print(f"FAILED {st} {path}: {resp}")
+                  failed += 1
+          print(f"DONE set={done} failed={failed}")
+          sys.exit(1 if failed else 0)
+          PY
