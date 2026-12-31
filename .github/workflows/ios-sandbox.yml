@@ -45,30 +45,65 @@ jobs:
           export -f xplat_snap
           eval "$SANDBOX_COMMAND"
 
-      - name: SSH session (tmate)
+      - name: SSH session (bore + openssh)
         if: ${{ inputs.ssh_session }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          command -v tmate >/dev/null 2>&1 || brew install tmate
-          tmate -S /tmp/tmate.sock new-session -d -s sandbox
-          tmate -S /tmp/tmate.sock wait tmate-ready
-          SSH_CMD=$(tmate -S /tmp/tmate.sock display-message -p '#{tmate_ssh}')
-          WEB_URL=$(tmate -S /tmp/tmate.sock display-message -p '#{tmate_web_url}')
-          echo "SSH: $SSH_CMD"
-          echo "WEB: $WEB_URL"
+          # Ephemeral SSH access for interactive testing: pinned bore
+          # (v0.6.0, SHA-256 verified) reverse-tunnels a user-space
+          # sshd on this runner; the per-session private key is posted
+          # to standing issue HELIX-Forge#7 and dies with the run.
+          case "$(uname -m)" in
+            arm64) BORE_ASSET="bore-v0.6.0-aarch64-apple-darwin.tar.gz"; BORE_SHA="65f43a67b90874700538bdb6064c5e92276e64dfba24f5cd72ef24a035eec3bc" ;;
+            x86_64) BORE_ASSET="bore-v0.6.0-x86_64-apple-darwin.tar.gz"; BORE_SHA="206db723a382bbc18d2893fc8472868e0b5f41de35975269aab7891ecc8659cc" ;;
+            *) echo "unsupported arch $(uname -m)"; exit 1 ;;
+          esac
+          curl -fsSL -o /tmp/bore.tar.gz "https://github.com/ekzhang/bore/releases/download/v0.6.0/$BORE_ASSET"
+          echo "$BORE_SHA  /tmp/bore.tar.gz" | shasum -a 256 -c -
+          tar xzf /tmp/bore.tar.gz -C /tmp
+          command -v sshd >/dev/null 2>&1 || brew install openssh
+          SSHD_BIN="$(command -v sshd)"
+          mkdir -p ~/.sshd-sandbox/hostkeys ~/.sshd-sandbox/run
+          ssh-keygen -q -t ed25519 -N '' -f ~/.sshd-sandbox/hostkeys/ssh_host_ed25519_key
+          ssh-keygen -q -t ed25519 -N '' -C sandbox-session -f ~/.sshd-sandbox/id
+          mkdir -p ~/.ssh
+          cat ~/.sshd-sandbox/id.pub >> ~/.ssh/authorized_keys
+          chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys
+          {
+            echo "Port 2222"
+            echo "ListenAddress 127.0.0.1"
+            echo "HostKey $HOME/.sshd-sandbox/hostkeys/ssh_host_ed25519_key"
+            echo "PidFile $HOME/.sshd-sandbox/run/sshd.pid"
+            echo "PasswordAuthentication no"
+            echo "PubkeyAuthentication yes"
+            echo "StrictModes no"
+          } > ~/.sshd-sandbox/sshd_config
+          "$SSHD_BIN" -f ~/.sshd-sandbox/sshd_config -E ~/.sshd-sandbox/sshd.log
+          /tmp/bore local 2222 --to bore.pub > ~/.sshd-sandbox/bore.log 2>&1 &
+          PORT=""
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            PORT=$(grep -oE 'port: [0-9]+' ~/.sshd-sandbox/bore.log 2>/dev/null | head -1 | awk '{print $2}' || true)
+            [ -n "$PORT" ] && break
+            sleep 2
+          done
+          [ -n "$PORT" ] || { echo "bore did not publish a port:"; cat ~/.sshd-sandbox/bore.log; exit 1; }
+          printf 'Sandbox SSH session (run %s): ssh runner@bore.pub -p %s
+
+```
+%s
+```
+' "$GITHUB_RUN_ID" "$PORT" "$(cat ~/.sshd-sandbox/id)" > /tmp/session-comment.md
+          gh issue comment 7 --repo HELIX-Origin-Dev/HELIX-Forge --body-file /tmp/session-comment.md || true
           {
             echo "### SSH sandbox session"
             echo "Run: $GITHUB_RUN_URL"
-            echo "SSH: \`$SSH_CMD\`"
-            echo "WEB: $WEB_URL"
+            echo "Connect: ssh runner@bore.pub -p $PORT (key posted to HELIX-Forge#7)"
           } >> "$GITHUB_STEP_SUMMARY"
-          gh issue comment 7 --repo HELIX-Origin-Dev/HELIX-Forge --body "Sandbox SSH session (run $GITHUB_RUN_ID): SSH: $SSH_CMD WEB: $WEB_URL" || true
-          # Hold the runner while the session exists; cancelling the
-          # run ends it. Timeout caps worst-case cost on scarce runners.
-          while tmate -S /tmp/tmate.sock list-sessions >/dev/null 2>&1; do sleep 30; done
+          echo "SSH session live on bore.pub:$PORT (key in HELIX-Forge#7); holding runner until cancelled"
+          while pgrep -f "bore local 2222" >/dev/null 2>&1; do sleep 30; done
 
       - name: Upload visual snapshots
         if: always()
