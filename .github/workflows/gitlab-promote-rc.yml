@@ -82,14 +82,14 @@ jobs:
 
           def manifest_platforms(pid, ref):
               """Target platforms declared by the app manifest at ref
-              (manifest.json, else catalog.json; desktopOnly legacy
+              (taurifier.json, manifest.json, else catalog.json; desktopOnly legacy
               shim; default all). Completeness follows the manifest
               for EVERY platform — never bypassed."""
               key = (pid, ref)
               if key in _platforms_cache:
                   return _platforms_cache[key]
               platforms = None
-              for fname in ("manifest.json", "catalog.json"):
+              for fname in ("taurifier.json", "manifest.json", "catalog.json"):
                   try:
                       data = api("GET", f"projects/{q(pid)}/repository/files/{q(fname)}/raw?ref={q(ref)}")
                   except Exception:

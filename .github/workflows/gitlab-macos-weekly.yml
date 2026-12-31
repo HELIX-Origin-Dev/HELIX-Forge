@@ -128,7 +128,7 @@ jobs:
               # This excludes desktop-only profiles and LZ (Android
               # planned, but LewdZone has no iOS support).
               target_platforms = None
-              for fname in ("manifest.json", "catalog.json"):
+              for fname in ("taurifier.json", "manifest.json", "catalog.json"):
                   try:
                       doc = api(f"projects/{pid}/repository/files/{q(fname)}/raw?ref={q(tag)}")
                   except SystemExit:
@@ -203,12 +203,12 @@ jobs:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
           TARGET_DIR=src-tauri/target
-          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             git clone --depth 1 --branch "${TAURIFIER_REF}" \
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
             taurifier --build ../wrapped
             TARGET_DIR=../wrapped/src-tauri/target
           elif [ -f package.json ]; then
@@ -275,12 +275,12 @@ jobs:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
           SEARCH_ROOTS="src-tauri/gen/apple src-tauri/target"
-          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             git clone --depth 1 --branch "${TAURIFIER_REF}" \
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
             (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
             SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
           elif [ -f package.json ]; then

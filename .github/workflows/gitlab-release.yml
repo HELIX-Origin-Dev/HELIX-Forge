@@ -69,7 +69,7 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.error, urllib.parse, urllib.request
           platforms = None
-          for fname in ("app/manifest.json", "app/catalog.json"):
+          for fname in ("app/taurifier.json", "app/manifest.json", "app/catalog.json"):
               try:
                   data = json.load(open(fname, encoding="utf-8"))
               except Exception:
@@ -157,8 +157,8 @@ jobs:
             echo "::error::Catalogue-profile guardrail: catalog.json missing at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted or corrupted)"
             exit 1
           fi
-          if [ ! -f app/manifest.json ] && [ ! -d app/src-tauri ]; then
-            echo "::error::Catalogue-profile guardrail: no manifest.json or src-tauri/ at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted; only generated output remains)"
+          if [ ! -f app/taurifier.json ] && [ ! -f app/manifest.json ] && [ ! -d app/src-tauri ]; then
+            echo "::error::Catalogue-profile guardrail: no taurifier.json, manifest.json, or src-tauri/ at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted; only generated output remains)"
             exit 1
           fi
           if git -C app ls-files | grep -Eq '^(app/)?node_modules/'; then
@@ -188,14 +188,14 @@ jobs:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
           BUNDLE_DIR=src-tauri/target/release/bundle
-          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             # Taurifier profile repo: wrap the canonical template
             # app from the manifest, then build with Taurifier.
             git clone --depth 1 --branch "${TAURIFIER_REF}" \
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
             taurifier --build ../wrapped
             BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
           elif [ -f package.json ]; then
@@ -256,8 +256,8 @@ jobs:
             Write-Error "Catalogue-profile guardrail: catalog.json missing at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted or corrupted)"
             exit 1
           }
-          if (!(Test-Path "app/manifest.json") -and !(Test-Path "app/src-tauri")) {
-            Write-Error "Catalogue-profile guardrail: no manifest.json or src-tauri/ at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted; only generated output remains)"
+          if (!(Test-Path "app/taurifier.json") -and !(Test-Path "app/manifest.json") -and !(Test-Path "app/src-tauri")) {
+            Write-Error "Catalogue-profile guardrail: no taurifier.json, manifest.json, or src-tauri/ at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted; only generated output remains)"
             exit 1
           }
           $tracked = git -C app ls-files
@@ -281,7 +281,7 @@ jobs:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
           $bundleDir = "src-tauri\target\release\bundle"
-          if ((Test-Path "manifest.json") -and !(Test-Path "src-tauri")) {
+          if (((Test-Path "taurifier.json") -or (Test-Path "manifest.json")) -and !(Test-Path "src-tauri")) {
             # Taurifier profile repo: wrap canonical template app, build with Taurifier.
             $profileAbs = (Resolve-Path .).Path
             git clone --depth 1 --branch $env:TAURIFIER_REF `
@@ -291,7 +291,7 @@ jobs:
             cargo install tauri-cli --version "^2" --locked
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Push-Location ../taurifier-src
-            taurifier wrap $profileAbs --path "$profileAbs/../wrapped"
+            taurifier $profileAbs --out "$profileAbs/../wrapped"
             Pop-Location
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             taurifier --build ../wrapped
@@ -348,8 +348,8 @@ jobs:
             echo "::error::Catalogue-profile guardrail: catalog.json missing at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted or corrupted)"
             exit 1
           fi
-          if [ ! -f app/manifest.json ] && [ ! -d app/src-tauri ]; then
-            echo "::error::Catalogue-profile guardrail: no manifest.json or src-tauri/ at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted; only generated output remains)"
+          if [ ! -f app/taurifier.json ] && [ ! -f app/manifest.json ] && [ ! -d app/src-tauri ]; then
+            echo "::error::Catalogue-profile guardrail: no taurifier.json, manifest.json, or src-tauri/ at profile root in ${{ inputs.slug }}@${{ inputs.tag }} (profile yeeted; only generated output remains)"
             exit 1
           fi
           if git -C app ls-files | grep -Eq '^(app/)?node_modules/'; then
@@ -386,13 +386,13 @@ jobs:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
         run: |
           ANDROID_DIR=src-tauri/gen/android
-          if [ -f manifest.json ] && [ ! -d src-tauri ]; then
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             # Taurifier profile repo: wrap, then Android-build the scaffold.
             git clone --depth 1 --branch "${TAURIFIER_REF}" \
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "^2" --locked
-            (cd ../taurifier-src && taurifier wrap "$OLDPWD" --path "$OLDPWD/../wrapped")
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
             (cd ../wrapped/src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
             ANDROID_DIR=../wrapped/src-tauri/gen/android
           elif [ -f package.json ]; then

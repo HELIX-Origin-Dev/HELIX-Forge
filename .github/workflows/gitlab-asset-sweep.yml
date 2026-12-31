@@ -82,7 +82,7 @@ jobs:
               return items
 
           def target_platforms(pid, tag):
-              for fname in ("manifest.json", "catalog.json"):
+              for fname in ("taurifier.json", "manifest.json", "catalog.json"):
                   try:
                       doc = api(f"projects/{pid}/repository/files/{q(fname)}/raw?ref={q(tag)}")
                   except SystemExit:
