@@ -21,7 +21,12 @@ import pathlib
 
 GL_API = 'https://gitlab.com/api/v4'
 GH_API = 'https://api.github.com'
-GROUP = 'HELIX-Origin/Taurifier/Catalogue'
+GROUPS = [
+    'HELIX-Origin/Taurifier/Catalogue',
+    'HELIX-Origin/Taurifier',
+    'HELIX-Origin/Taurifier/Crates',
+    'HELIX-Origin/Taurifier/Plugins',
+]
 GH_REPO = os.environ.get('GH_REPO', 'HELIX-Origin-Dev/Release-Hub').strip()
 SLUG_FILTER = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get('SLUG', '')).strip().lower()
 TAG_FILTER = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get('TAG', '')).strip()
@@ -113,10 +118,27 @@ def main():
     existing = github_releases()
     print(f'Mirrored tags already present: {len(existing)}')
 
-    gid = urllib.parse.quote(GROUP, safe='')
-    st, projects = gitlab('GET', f'groups/{gid}/projects?per_page=100&simple=true')
-    if not isinstance(projects, list):
-        raise SystemExit(f'GitLab group list failed: {st} {projects}')
+    seen_ids = set()
+    projects = []
+    for grp in GROUPS:
+        gid = urllib.parse.quote(grp, safe='')
+        st, batch = gitlab('GET', f'groups/{gid}/projects?per_page=100&simple=true')
+        if not isinstance(batch, list):
+            print(f'GitLab group list WARN for {grp}: {st} {batch}', flush=True)
+            continue
+        for proj in batch:
+            pid = proj.get('id')
+            ns = str(proj.get('path_with_namespace') or '')
+            if not pid or pid in seen_ids:
+                continue
+            if 'deletion_scheduled' in ns or ns.endswith('gitlab-profile'):
+                continue
+            if proj.get('visibility') != 'public':
+                continue
+            seen_ids.add(pid)
+            projects.append(proj)
+    if not projects:
+        raise SystemExit('No public GitLab projects found across configured groups')
     created = updated = skipped = failed = 0
     latest_by_slug = {}
     for proj in projects:
