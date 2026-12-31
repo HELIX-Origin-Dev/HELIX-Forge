@@ -1,8 +1,8 @@
-name: GitLab macOS Weekly Backfill
-run-name: "GitLab macOS Weekly · ${{ github.event_name }} · ${{ github.ref_name }}"
+name: GitLab macOS Daily Backfill
+run-name: "GitLab macOS Daily · ${{ github.event_name }} · ${{ github.ref_name }}"
 
-# Once a week (Sunday 06:17 UTC — clear of the hourly :23/:47
-# guards, daily trackers, and Monday scans), build the macOS
+# Daily at 06:17 UTC (clear of the hourly :23/:47 guards and
+# daily trackers), build the macOS
 # (and iOS) assets that automated releases no longer produce
 # (ENABLE_MACOS_LEGS=false in gitlab-release.yml while hosted
 # macOS capacity is impaired) for each Catalogue project's
@@ -12,7 +12,7 @@ run-name: "GitLab macOS Weekly · ${{ github.event_name }} · ${{ github.ref_nam
 
 on:
   schedule:
-    - cron: "17 6 * * 0"
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       slug:
