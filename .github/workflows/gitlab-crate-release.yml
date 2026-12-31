@@ -71,7 +71,7 @@ jobs:
         run: |
           slug="${PROJECT_PATH##*/}"
           mkdir -p dist
-          archive="dist/${slug}-${RELEASE_TAG}.tar.gz"
+          archive="$PWD/dist/${slug}-${RELEASE_TAG}.tar.gz"
           git -C pkg archive --format=tar.gz --prefix="${slug}-${RELEASE_TAG}/" -o "$archive" HEAD
           (cd dist && sha256sum "${slug}-${RELEASE_TAG}.tar.gz" > SHA256SUMS.txt)
           ls -la dist
