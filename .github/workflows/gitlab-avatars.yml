@@ -86,7 +86,7 @@ jobs:
               except urllib.error.HTTPError as e:
                   return e.code, e.read().decode("utf-8", "replace")[:300]
 
-          def upload_avatar(kind, pid, icon_file):
+          def upload_avatar(pid, icon_file, kind="projects"):
               # Documented curl shape for group/project avatar upload.
               r = subprocess.run(
                   ["curl", "--request", "PUT",
