@@ -11,7 +11,8 @@ on:
     inputs:
       command:
         description: "Shell command to run on the macOS runner"
-        required: true
+        required: false
+        default: ""
         default: "sw_vers; uname -m; xcodebuild -version | head -2; xplat_snap macos-home"
       runner:
         description: "macOS runner"
@@ -22,6 +23,12 @@ on:
           - macos-latest
         default: macos-15
 
+      ssh_session:
+        description: "Open an SSH (tmate) session on this runner after the command (connection string prints in the log; cancel the run to end the session)"
+        type: boolean
+        required: false
+        default: true
+
 permissions:
   contents: read
 
@@ -29,7 +36,7 @@ jobs:
   sandbox:
     name: macOS Sandbox
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 360
+    timeout-minutes: 180
     steps:
       - name: Run command
         shell: bash
@@ -46,6 +53,10 @@ jobs:
           }
           export -f xplat_snap
           eval "$SANDBOX_COMMAND"
+
+      - name: SSH session (tmate)
+        if: ${{ inputs.ssh_session }}
+        uses: mxschmitt/action-tmate@v3
 
       - name: Upload visual snapshots
         if: always()
