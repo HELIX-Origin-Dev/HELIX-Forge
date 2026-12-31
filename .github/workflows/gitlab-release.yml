@@ -36,7 +36,7 @@ concurrency:
 
 env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
-  TAURIFIER_REF: v55.5.0
+  TAURIFIER_REF: v55.6.0
   RUSTFLAGS: "-D warnings"
   # macOS/iOS builds live solely in gitlab-macos-weekly.yml
   # (weekly backfill onto the latest stable-or-rc release);
