@@ -73,9 +73,7 @@ jobs:
             echo "SSH: \`$SSH_CMD\`"
             echo "WEB: $WEB_URL"
           } >> "$GITHUB_STEP_SUMMARY"
-          gh issue comment 7 --repo HELIX-Origin-Dev/HELIX-Forge --body "Sandbox SSH session (run $GITHUB_RUN_ID):
-SSH: $SSH_CMD
-WEB: $WEB_URL" || true
+          gh issue comment 7 --repo HELIX-Origin-Dev/HELIX-Forge --body "Sandbox SSH session (run $GITHUB_RUN_ID): SSH: $SSH_CMD WEB: $WEB_URL" || true
           # Hold the runner while the session exists; cancelling the
           # run ends it. Timeout caps worst-case cost on scarce runners.
           while tmate -S /tmp/tmate.sock list-sessions >/dev/null 2>&1; do sleep 30; done
