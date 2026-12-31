@@ -146,7 +146,7 @@ function renderPlatformSlots(ecosystem, scopeCsv, includeIos) {
   if (ecosystem === 'powershell') {
     const lines = [POWERSHELL_SLOTS.heading, ''];
     for (const slot of POWERSHELL_SLOTS.slots) {
-      lines.push(`<!-- slot:${slot.id} -->`, slot.label, `<!-- /slot:${slot.id} -->`, '');
+      lines.push(slot.label, '');
     }
     return lines.join('\n').trimEnd();
   }
@@ -165,7 +165,7 @@ function renderPlatformSlots(ecosystem, scopeCsv, includeIos) {
       const lines = [def.heading, ''];
       for (const slot of def.slots) {
         if (slot.id === 'ios' && includeIos === false) continue;
-        lines.push(`<!-- slot:${slot.id} -->`, slot.label, `<!-- /slot:${slot.id} -->`, '');
+        lines.push(slot.label, '');
       }
       sections.push(lines.join('\n').trimEnd());
     }

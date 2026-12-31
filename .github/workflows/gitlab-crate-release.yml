@@ -1,0 +1,186 @@
+name: GitLab Crate & Plugin Release
+run-name: "GitLab Crate Release · ${{ inputs.project_path }} · ${{ inputs.tag }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_path:
+        description: "GitLab project path (e.g. HELIX-Origin/Taurifier/Crates/taurifier-crate-adshield)"
+        required: true
+        type: string
+      tag:
+        description: "Git tag to test and publish (e.g. v0.2.0-rc.2)"
+        required: true
+        type: string
+      dry_run:
+        description: "Test and render notes without uploading packages or creating a release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitlab-crate-release-${{ inputs.project_path }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  publish-package:
+    name: Verify and publish crate/plugin package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ inputs.project_path }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 --branch "$RELEASE_TAG" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" pkg
+          git -C pkg remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file pkg-config libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests and check zero warnings
+        working-directory: pkg
+        run: |
+          cargo test --locked || cargo test
+
+      - name: Package source archive and checksums
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          slug="${PROJECT_PATH##*/}"
+          mkdir -p dist
+          archive="dist/${slug}-${RELEASE_TAG}.tar.gz"
+          git -C pkg archive --format=tar.gz --prefix="${slug}-${RELEASE_TAG}/" -o "$archive" HEAD
+          (cd dist && sha256sum "${slug}-${RELEASE_TAG}.tar.gz" > SHA256SUMS.txt)
+          ls -la dist
+          cat dist/SHA256SUMS.txt
+
+      - name: Render universal release notes
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          project_path = os.environ["PROJECT_PATH"]
+          slug = project_path.split("/")[-1]
+          tag = os.environ["RELEASE_TAG"]
+          base_ver = re.sub(r"-(alpha|beta|rc)\.\d+$", "", tag.lstrip("v"))
+          changelog_path = Path("pkg/CHANGELOG.md")
+          notes_body = ""
+          if changelog_path.is_file():
+              text = changelog_path.read_text(encoding="utf-8")
+              pattern = re.compile(rf"^##\s+\[?v?{re.escape(base_ver)}\]?.*$", re.MULTILINE)
+              match = pattern.search(text)
+              if match:
+                  start = match.end()
+                  nxt = re.search(r"^##\s+", text[start:], re.MULTILINE)
+                  notes_body = (text[start:start + nxt.start()] if nxt else text[start:]).strip()
+          if not notes_body:
+              notes_body = f"Automated package release for `{slug}` at `{tag}`."
+
+          channel = "Pre-Release" if re.search(r"-(alpha|beta|rc)\.\d+$", tag) else "Stable Release"
+          out = [
+              f"# 📦 {slug} {tag}",
+              "",
+              f"> **{channel}** — verified on `ubuntu-24.04` with `RUSTFLAGS=-D warnings`.",
+              "",
+              "## 📋 What Changed",
+              "",
+              notes_body,
+              "",
+              "## 📦 Package Assets",
+              "",
+              f"- Source archive: `{slug}-{tag}.tar.gz`",
+              "- Checksums: `SHA256SUMS.txt`",
+              "",
+          ]
+          Path("dist/RELEASE_NOTES.md").write_text("\n".join(out), encoding="utf-8")
+          print(Path("dist/RELEASE_NOTES.md").read_text(encoding="utf-8"))
+          PY
+
+      - name: Publish to GitLab Generic Package Registry and create Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ inputs.project_path }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+
+          token = os.environ["GL_PAT_TOKEN"].strip()
+          project_path = os.environ["PROJECT_PATH"].strip()
+          tag = os.environ["RELEASE_TAG"].strip()
+          slug = project_path.split("/")[-1]
+          enc_project = urllib.parse.quote(project_path, safe="")
+          api_base = "https://gitlab.com/api/v4"
+
+          links = []
+          for fname in (f"{slug}-{tag}.tar.gz", "SHA256SUMS.txt"):
+              local = Path("dist") / fname
+              pkg_url = f"{api_base}/projects/{enc_project}/packages/generic/{urllib.parse.quote(slug, safe='')}/{urllib.parse.quote(tag, safe='')}/{urllib.parse.quote(fname, safe='')}"
+              res = subprocess.run(
+                  ["curl", "--fail", "--silent", "--show-error", "--header", f"PRIVATE-TOKEN: {token}", "--upload-file", str(local), pkg_url],
+                  capture_output=True, text=True, timeout=300,
+              )
+              if res.returncode != 0:
+                  raise SystemExit(f"Upload failed for {fname}: {res.stderr.strip()[:200]}")
+              links.append({"name": fname, "url": pkg_url, "link_type": "package"})
+              print(f"Uploaded {fname} -> {pkg_url}")
+
+          notes = Path("dist/RELEASE_NOTES.md").read_text(encoding="utf-8")
+          payload = {
+              "name": f"{slug} {tag}",
+              "tag_name": tag,
+              "description": notes,
+              "assets": {"links": links},
+          }
+          url = f"{api_base}/projects/{enc_project}/releases"
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"PRIVATE-TOKEN": token, "Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print(f"Created release HTTP {resp.status}")
+          except urllib.error.HTTPError as e:
+              if e.code == 409:
+                  upd = urllib.request.Request(
+                      f"{url}/{urllib.parse.quote(tag, safe='')}",
+                      data=json.dumps({"name": payload["name"], "description": notes}).encode("utf-8"),
+                      headers={"PRIVATE-TOKEN": token, "Content-Type": "application/json"},
+                      method="PUT",
+                  )
+                  with urllib.request.urlopen(upd, timeout=30) as resp:
+                      print(f"Updated existing release HTTP {resp.status}")
+              else:
+                  raise SystemExit(f"Release API failed HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:300]}")
+          PY

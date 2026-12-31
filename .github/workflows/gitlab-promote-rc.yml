@@ -206,8 +206,9 @@ jobs:
           # be complete (has_complete_assets). Additionally,
           # alpha->beta and beta->rc require a maintainer pass:
           # the source release description must contain the
-          # token <!-- helix-approved --> (added by a maintainer
-          # after verifying all bugs are worked out and all
+          # token `helix-approved` (plain text — no HTML comment
+          # markers, since GitLab does not hide them cleanly) added
+          # by a maintainer after verifying all bugs are worked out and all
           # features are implemented and working). Alpha/beta
           # NEVER auto-promote without it. rc->release is
           # completeness-gated only (rc exists to prove assets).
@@ -267,8 +268,8 @@ jobs:
                       (or dry-run logged). Alpha->beta and beta->rc
                       hops additionally require the maintainer
                       approval token in the source description."""
-                      if kind in ("alpha->beta", "beta->rc") and "<!-- helix-approved -->" not in src_description:
-                          print(f"SKIP {path} {src_tag}: awaiting maintainer approval (add <!-- helix-approved --> to the {src_tag} release description after verifying bugs/features)")
+                      if kind in ("alpha->beta", "beta->rc") and "helix-approved" not in src_description.lower():
+                          print(f"SKIP {path} {src_tag}: awaiting maintainer approval (add `helix-approved` to the {src_tag} release description after verifying bugs/features)")
                           return False
                       rc_tag_info = api("GET", f"projects/{pid}/repository/tags/{q(src_tag)}")
                       commit_sha = (rc_tag_info.get("commit") or {}).get("id")
