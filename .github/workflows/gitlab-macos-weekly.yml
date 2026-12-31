@@ -321,6 +321,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Checkout asset table renderer
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/render-gitlab-asset-table.py
+          sparse-checkout-cone-mode: false
+
       - name: Download all succeeded build artifacts
         uses: actions/download-artifact@v8
         with:
@@ -431,6 +437,32 @@ jobs:
                   )
                   if r.returncode != 0:
                       raise SystemExit(f"SHA256SUMS upload failed for {slug}: {r.stderr.strip()[:200]}")
+                  existing["SHA256SUMS.txt"] = pkg_url
                   print(f"CHECKSUMS refreshed for {slug} {tag} ({len(lines)} files)")
+              # Refresh dynamic marker-free Downloads by Platform table.
+              all_links = [{"name": n, "url": u} for n, u in sorted(existing.items())]
+              base_desc = str(rel.get("description") or "")
+              with tempfile.TemporaryDirectory() as tbl_tmp:
+                  links_file = os.path.join(tbl_tmp, "links.json")
+                  desc_file = os.path.join(tbl_tmp, "desc.md")
+                  out_file = os.path.join(tbl_tmp, "out.md")
+                  with open(links_file, "w", encoding="utf-8") as fh:
+                      json.dump(all_links, fh)
+                  with open(desc_file, "w", encoding="utf-8") as fh:
+                      fh.write(base_desc)
+                  r = subprocess.run(
+                      ["python3", "scripts/render-gitlab-asset-table.py",
+                       "--assets-json", links_file,
+                       "--description-file", desc_file,
+                       "--out", out_file],
+                      capture_output=True, text=True,
+                  )
+                  if r.returncode == 0 and os.path.isfile(out_file):
+                      with open(out_file, encoding="utf-8") as fh:
+                          updated_desc = fh.read()
+                      api("PUT", f"projects/{pid}/releases/{q(tag)}", {"description": updated_desc})
+                      print(f"NOTES table refreshed for {slug} {tag} ({len(all_links)} assets)")
+                  else:
+                      print(f"::warning::asset table render skipped for {slug} {tag}: {r.stderr.strip()[:200]}")
           print("DONE macOS weekly backfill")
           PY

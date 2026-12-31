@@ -428,6 +428,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Checkout asset table renderer
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/render-gitlab-asset-table.py
+          sparse-checkout-cone-mode: false
+
       - name: Download all succeeded build artifacts
         uses: actions/download-artifact@v8
         with:
@@ -789,6 +795,26 @@ jobs:
               print(f"Notes: rendered from CHANGELOG section ({len(description)} chars)")
           else:
               description = f"Built by HELIX-Forge GitHub Actions ({tag}). Includes Linux (x64/arm64), Windows (x64/arm64), and Android APK by default; {mac_note}"
+          with tempfile.TemporaryDirectory() as tbl_tmp:
+              links_file = os.path.join(tbl_tmp, "links.json")
+              desc_file = os.path.join(tbl_tmp, "desc.md")
+              out_file = os.path.join(tbl_tmp, "out.md")
+              with open(links_file, "w", encoding="utf-8") as fh:
+                  json.dump(links, fh)
+              with open(desc_file, "w", encoding="utf-8") as fh:
+                  fh.write(description)
+              r = subprocess.run(
+                  ["python3", "scripts/render-gitlab-asset-table.py",
+                   "--assets-json", links_file,
+                   "--description-file", desc_file,
+                   "--out", out_file],
+                  capture_output=True, text=True,
+              )
+              if r.returncode == 0 and os.path.isfile(out_file):
+                  with open(out_file, encoding="utf-8") as fh:
+                      description = fh.read()
+              else:
+                  print(f"::warning::asset table render skipped: {r.stderr.strip()[:200]}")
           payload = {
               "name": f"{slug} {tag}",
               "tag_name": tag,
