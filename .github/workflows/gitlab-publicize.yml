@@ -41,6 +41,45 @@ jobs:
                   return e.code, e.read().decode("utf-8", "replace")[:300]
 
           gid = urllib.parse.quote("HELIX-Origin", safe="")
+          flipped = skipped = failed = 0
+
+          # Groups first, deepest subgroups first: a project cannot
+          # go public inside a private namespace, so subgroup
+          # visibility must flip before its projects can.
+          def subgroups_of(gid_value):
+              out, page = [], 1
+              while True:
+                  st, batch = api("GET", f"groups/{gid_value}/subgroups?per_page=100&page={page}&simple=true")
+                  if st >= 300 or not isinstance(batch, list):
+                      raise SystemExit(f"subgroup list failed for {gid_value}: {st} {batch}")
+                  out.extend(batch)
+                  if len(batch) < 100:
+                      return out
+                  page += 1
+
+          all_groups = []
+          frontier = subgroups_of(gid)
+          while frontier:
+              nxt = []
+              for g in frontier:
+                  all_groups.append(g)
+                  nxt.extend(subgroups_of(g["id"]))
+              frontier = nxt
+          for g in sorted(all_groups, key=lambda g: g.get("full_path", "").count("/"), reverse=True):
+              full = g.get("full_path", "")
+              if "deletion_scheduled" in full:
+                  print(f"SKIP GROUP (deletion scheduled) {full}")
+                  continue
+              if g.get("visibility") == "public":
+                  print(f"GROUP ALREADY PUBLIC {full}")
+                  continue
+              st, resp = api("PUT", f"groups/{g['id']}", {"visibility": "public"})
+              if st < 300:
+                  print(f"GROUP PUBLIC {full}")
+              else:
+                  print(f"GROUP FAILED {st} {full}: {resp}")
+                  failed += 1
+
           projects, page = [], 1
           while True:
               st, batch = api("GET", f"groups/{gid}/projects?per_page=100&page={page}&include_subgroups=true&simple=true")
@@ -51,7 +90,6 @@ jobs:
                   break
               page += 1
 
-          flipped = skipped = failed = 0
           for p in projects:
               path = p.get("path_with_namespace", "")
               if "deletion_scheduled" in path:
