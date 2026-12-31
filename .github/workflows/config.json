@@ -11,6 +11,11 @@
       "dir": "helix-standards"
     },
     {
+      "slug": "HELIX-Origin-Dev/Site-Content",
+      "protected": true,
+      "dir": "site-content"
+    },
+    {
       "slug": "HELIX-Origin-Dev/HELIX-Forge",
       "protected": true,
       "dir": "helix-forge"

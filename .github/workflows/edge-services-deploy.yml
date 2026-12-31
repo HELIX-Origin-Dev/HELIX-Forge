@@ -59,8 +59,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build health styles, typecheck, and test
-        run: npm run build:health-css && npm run typecheck && npm test
+      - name: Build health styles, site content, typecheck, and test
+        run: npm run build:health-css && npm run build:site-content && npm run typecheck && npm test
 
   deploy-health:
     name: Deploy health worker
@@ -95,8 +95,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build health styles
-        run: npm run build:health-css
+      - name: Build health styles and site content
+        run: npm run build:health-css && npm run build:site-content
 
       - name: Build deploy Wrangler config
         env:
