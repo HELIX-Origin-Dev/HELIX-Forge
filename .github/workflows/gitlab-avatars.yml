@@ -123,7 +123,7 @@ jobs:
               "HELIX-Origin/Taurifier/Catalogue/pandora": "apps/pandora/images/icon.png",
           }
 
-          def upload_avatar(pid, icon_file):
+          def upload_avatar(pid, icon_file, kind="projects"):
               data = open(icon_file, "rb").read()
               bnd = "----helix-avatar-" + uuid.uuid4().hex
               payload = b"".join([
@@ -169,6 +169,22 @@ jobs:
               else:
                   print(f"FAILED {st} {path}: {resp}")
                   failed += 1
-          print(f"DONE set={done} failed={failed}")
+          # Group avatars: the Taurifier-side groups themselves
+        # carry the framework icon (Catalogue apps keep theirs).
+        for gpath in ["HELIX-Origin/Taurifier", "HELIX-Origin/Taurifier/Catalogue",
+                      "HELIX-Origin/Taurifier/Crates", "HELIX-Origin/Taurifier/Plugins"]:
+            st, grp = api("GET", f"groups/{urllib.parse.quote(gpath, safe='')}")
+            if st >= 300 or not isinstance(grp, dict):
+                print(f"GROUP LOOKUP FAILED {st} {gpath}: {grp}")
+                failed += 1
+                continue
+            st, resp = upload_avatar(grp["id"], icon_path, kind="groups")
+            if st < 300:
+                print(f"GROUP AVATAR SET {gpath}")
+                done += 1
+            else:
+                print(f"GROUP FAILED {st} {gpath}: {resp}")
+                failed += 1
+        print(f"DONE set={done} failed={failed}")
           sys.exit(1 if failed else 0)
           PY
