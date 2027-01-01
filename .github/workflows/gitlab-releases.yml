@@ -1,0 +1,958 @@
+# Unified GitLab Releases & Maintenance workflow (driven by config.json).
+# Replaces: gitlab-release.yml, gitlab-crate-release.yml,
+# gitlab-taurifier-release.yml, gitlab-macos-weekly.yml,
+# gitlab-promote-rc.yml, gitlab-asset-sweep.yml, and release-retry-guard.yml.
+name: GitLab Releases
+run-name: "GitLab Releases · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.mode || github.event.schedule || 'schedule' }} ${{ inputs.target }} ${{ inputs.tag }}"
+
+on:
+  schedule:
+    - cron: "47 * * * *"
+    - cron: "23 6 * * *"
+    - cron: "17 6 * * *"
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Operation mode"
+        required: true
+        type: choice
+        default: release
+        options:
+          - release
+          - backfill-macos
+          - promote-rc
+          - asset-sweep
+          - retry-guard
+      target:
+        description: "Slug (e.g. r34v-player) or full GitLab path; empty = all for sweeps / default taurifier"
+        required: false
+        type: string
+        default: ""
+      kind:
+        description: "Target project kind (auto resolves from config.json)"
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - app
+          - taurifier
+          - crate
+          - plugin
+      tag:
+        description: "Git tag to build/publish (required for mode=release)"
+        required: false
+        type: string
+        default: ""
+      attempt:
+        description: "Auto-retry attempt counter (internal; max 3)"
+        required: false
+        type: string
+        default: "1"
+      dry_run:
+        description: "Plan/test without uploading, tagging, or dispatching"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: "gitlab-releases-${{ github.event_name == 'schedule' && github.event.schedule || ((inputs.mode == 'promote-rc' || inputs.mode == 'asset-sweep' || inputs.mode == 'retry-guard') && inputs.mode) || ((startsWith(inputs.target, 'a') || startsWith(inputs.target, 'b') || startsWith(inputs.target, 'c') || startsWith(inputs.target, 'd') || startsWith(inputs.target, 'e')) && 'shard-a' || ((startsWith(inputs.target, 'f') || startsWith(inputs.target, 'g') || startsWith(inputs.target, 'h') || startsWith(inputs.target, 'i') || startsWith(inputs.target, 'j') || startsWith(inputs.target, 'k') || startsWith(inputs.target, 'l') || startsWith(inputs.target, 'm') || startsWith(inputs.target, 'n') || startsWith(inputs.target, 'o')) && 'shard-b' || 'shard-c')) }}"
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan target and config defaults
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'release' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      kind: ${{ steps.plan.outputs.kind }}
+      project_path: ${{ steps.plan.outputs.project_path }}
+      group_path: ${{ steps.plan.outputs.group_path }}
+      slug: ${{ steps.plan.outputs.slug }}
+      platforms: ${{ steps.plan.outputs.platforms }}
+      linux_x64: ${{ steps.plan.outputs.linux_x64 }}
+      linux_arm64: ${{ steps.plan.outputs.linux_arm64 }}
+      windows_x64: ${{ steps.plan.outputs.windows_x64 }}
+      windows_arm64: ${{ steps.plan.outputs.windows_arm64 }}
+      android: ${{ steps.plan.outputs.android }}
+      taurifier_ref: ${{ steps.plan.outputs.taurifier_ref }}
+      catalogue_group_path: ${{ steps.plan.outputs.catalogue_group_path }}
+      rustflags: ${{ steps.plan.outputs.rustflags }}
+      tauri_cli_version: ${{ steps.plan.outputs.tauri_cli_version }}
+    steps:
+      - name: Checkout workflow config and GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            .github/scripts/gitlab
+          path: forge
+
+      - name: Resolve target and inspect manifest
+        id: plan
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TARGET: ${{ inputs.target }}
+          KIND: ${{ inputs.kind }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ]; then
+            echo "::error::input 'tag' is required for mode=release"
+            exit 1
+          fi
+          meta=$(python3 - <<'PY'
+          import json, sys
+          sys.path.insert(0, "forge/.github/scripts/gitlab")
+          from common import load_config, resolve_target
+          cfg = load_config("forge/.github/workflows/config.json")
+          info = resolve_target(cfg, "${{ inputs.target }}", "${{ inputs.kind }}")
+          print(info["kind"] + "|" + info["project_path"])
+          PY
+          )
+          resolved_kind="${meta%%|*}"
+          resolved_path="${meta#*|}"
+          if [ "$resolved_kind" = "app" ]; then
+            if [ -z "$GL_PAT_TOKEN" ]; then
+              echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+              exit 1
+            fi
+            git clone --depth 1 --branch "$TAG" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${resolved_path}.git" app
+          fi
+          python3 forge/.github/scripts/gitlab/app_release.py plan \
+            --config forge/.github/workflows/config.json \
+            --mode release \
+            --target "$TARGET" \
+            --kind "$KIND" \
+            --tag "$TAG" \
+            --app-dir app
+
+  app-build-linux:
+    name: Build app Linux package
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'app' && contains(fromJSON(needs.plan.outputs.platforms), 'linux') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+          if [ ! -f app/catalog.json ]; then
+            echo "::error::Catalogue-profile guardrail: catalog.json missing at profile root"
+            exit 1
+          fi
+          if [ ! -f app/taurifier.json ] && [ ! -f app/manifest.json ] && [ ! -d app/src-tauri ]; then
+            echo "::error::Catalogue-profile guardrail: missing taurifier.json, manifest.json, or src-tauri/"
+            exit 1
+          fi
+          if git -C app ls-files | grep -Eq '^(app/)?node_modules/'; then
+            echo "::error::Catalogue-profile guardrail: tracked node_modules in repo"
+            exit 1
+          fi
+
+      - name: Install Linux Tauri build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file pkg-config libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build Linux bundles
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          BUNDLE_DIR=src-tauri/target/release/bundle
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            taurifier --build ../wrapped
+            BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
+          elif [ -f package.json ]; then
+            npm ci
+            npx tauri build --bundles deb,appimage
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && cargo tauri build --bundles deb,appimage)
+          fi
+          mkdir -p ../out-linux-${{ matrix.arch }}
+          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.rpm" \) ! -name "linuxdeploy*" \
+            -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
+          ls -la ../out-linux-${{ matrix.arch }}
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out-linux-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  app-build-windows:
+    name: Build app Windows package
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'app' && contains(fromJSON(needs.plan.outputs.platforms), 'windows') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private GitLab repo at tag
+        shell: pwsh
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GL_PAT_TOKEN)) {
+            Write-Error "GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          }
+          Set-Content -Path "$env:USERPROFILE\.git-credentials" -Value "https://oauth2:$env:GL_PAT_TOKEN@gitlab.com" -NoNewline
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" `
+            "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/$($env:PROJECT_PATH).git" app
+          git -C app remote set-url origin "https://gitlab.com/$($env:PROJECT_PATH).git"
+          if (!(Test-Path "app/catalog.json")) {
+            Write-Error "Catalogue-profile guardrail: catalog.json missing at profile root"
+            exit 1
+          }
+          if (!(Test-Path "app/taurifier.json") -and !(Test-Path "app/manifest.json") -and !(Test-Path "app/src-tauri")) {
+            Write-Error "Catalogue-profile guardrail: missing taurifier.json, manifest.json, or src-tauri/"
+            exit 1
+          }
+          $tracked = git -C app ls-files
+          if ($tracked | Where-Object { $_ -match '^(app/)?node_modules/' }) {
+            Write-Error "Catalogue-profile guardrail: tracked node_modules in repo"
+            exit 1
+          }
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build Windows bundles
+        shell: pwsh
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          $bundleDir = "src-tauri\target\release\bundle"
+          if (((Test-Path "taurifier.json") -or (Test-Path "manifest.json")) -and !(Test-Path "src-tauri")) {
+            $profileAbs = (Resolve-Path .).Path
+            git clone --depth 1 --branch $env:TAURIFIER_REF `
+              "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Push-Location ../taurifier-src
+            taurifier $profileAbs --out "$profileAbs/../wrapped"
+            Pop-Location
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            taurifier --build ../wrapped
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $bundleDir = "..\wrapped\src-tauri\target\release\bundle"
+          } elseif (Test-Path "package.json") {
+            npm ci
+            npx tauri build --bundles nsis,msi
+          } else {
+            cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
+            Push-Location src-tauri
+            cargo tauri build --bundles nsis,msi
+            Pop-Location
+          }
+          $out = "..\out-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Get-ChildItem -Path $bundleDir -Recurse -File |
+            Where-Object { $_.Extension -in ".exe", ".msi" } |
+            Copy-Item -Destination $out
+          Get-ChildItem -Path $out
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.arch }}
+          path: out-windows-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  app-build-android:
+    name: Build app Android APK
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'app' && contains(fromJSON(needs.plan.outputs.platforms), 'android') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+          if [ ! -f app/catalog.json ]; then
+            echo "::error::Catalogue-profile guardrail: catalog.json missing at profile root"
+            exit 1
+          fi
+          if [ ! -f app/taurifier.json ] && [ ! -f app/manifest.json ] && [ ! -d app/src-tauri ]; then
+            echo "::error::Catalogue-profile guardrail: missing taurifier.json, manifest.json, or src-tauri/"
+            exit 1
+          fi
+          if git -C app ls-files | grep -Eq '^(app/)?node_modules/'; then
+            echo "::error::Catalogue-profile guardrail: tracked node_modules in repo"
+            exit 1
+          fi
+
+      - name: Setup Java 17 and Android SDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27c
+
+      - name: Install Rust stable and Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build Android APK
+        working-directory: app
+        env:
+          NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          ANDROID_DIR=src-tauri/gen/android
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            (cd ../wrapped/src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
+            ANDROID_DIR=../wrapped/src-tauri/gen/android
+          elif [ -f package.json ]; then
+            npm ci
+            [ -d src-tauri/gen/android ] || npx tauri android init --ci
+            npx tauri android build --apk
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
+          fi
+          mkdir -p ../out-android
+          find "$ANDROID_DIR" -type f -name "*.apk" -exec cp {} ../out-android/ \;
+          ls -la ../out-android
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: out-android/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  app-publish:
+    name: Publish app artifacts to GitLab Release
+    needs: [plan, app-build-linux, app-build-windows, app-build-android]
+    if: always() && needs.plan.outputs.kind == 'app' && (needs.app-build-linux.result == 'success' || needs.app-build-windows.result == 'success' || needs.app-build-android.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout GitLab scripts and config
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            .github/scripts/gitlab
+          path: forge
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: collected
+
+      - name: Publish app release
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          BUILD_LINUX_OUTCOME: ${{ needs.app-build-linux.outcome }}
+          BUILD_WINDOWS_OUTCOME: ${{ needs.app-build-windows.outcome }}
+          BUILD_ANDROID_OUTCOME: ${{ needs.app-build-android.outcome }}
+        run: |
+          python3 forge/.github/scripts/gitlab/app_release.py publish \
+            --config forge/.github/workflows/config.json \
+            --target "${{ needs.plan.outputs.project_path }}" \
+            --kind app \
+            --tag "${{ inputs.tag }}" \
+            --platforms '${{ needs.plan.outputs.platforms }}' \
+            --collected collected \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  app-auto-retry:
+    name: Auto-retry capacity-cancelled app legs
+    needs: [plan, app-build-linux, app-build-windows, app-build-android]
+    if: |
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      needs.plan.outputs.kind == 'app' &&
+      (inputs.attempt || '1') != '3' &&
+      (needs.app-build-linux.outcome == 'cancelled' || needs.app-build-windows.outcome == 'cancelled' || needs.app-build-android.outcome == 'cancelled')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Re-dispatch release workflow (max 3 attempts)
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          CURRENT: ${{ inputs.attempt || '1' }}
+        run: |
+          set -euo pipefail
+          NEXT=$((CURRENT + 1))
+          gh workflow run gitlab-releases.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+            -f mode=release \
+            -f target="${{ needs.plan.outputs.slug }}" \
+            -f kind=app \
+            -f tag="${{ inputs.tag }}" \
+            -f attempt="$NEXT"
+
+  crate-release:
+    name: Verify and publish crate or plugin
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'crate' || needs.plan.outputs.kind == 'plugin' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/gitlab
+          path: forge
+
+      - name: Checkout repository at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" pkg
+          git -C pkg remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file pkg-config libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test crate/plugin with warnings as errors
+        working-directory: pkg
+        env:
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: cargo test --locked || cargo test
+
+      - name: Package source archive and checksums
+        env:
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          slug="${PROJECT_PATH##*/}"
+          mkdir -p dist
+          git -C pkg archive --format=tar.gz --prefix="${slug}-${RELEASE_TAG}/" -o "dist/${slug}-${RELEASE_TAG}.tar.gz" HEAD
+          (cd dist && sha256sum "${slug}-${RELEASE_TAG}.tar.gz" > SHA256SUMS.txt)
+
+      - name: Publish package and GitLab Release
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          python3 forge/.github/scripts/gitlab/crate_release.py \
+            --project-path "${{ needs.plan.outputs.project_path }}" \
+            --tag "${{ inputs.tag }}" \
+            --dist dist \
+            --changelog pkg/CHANGELOG.md \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  taurifier-build-linux:
+    name: Build Taurifier Linux binary
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'taurifier' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Taurifier at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" src
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build builder binary
+        working-directory: src/builder
+        env:
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          cargo build --release --locked
+          mkdir -p ../out-linux-${{ matrix.arch }}
+          cp target/release/taurifier "../out-linux-${{ matrix.arch }}/taurifier-linux-${{ matrix.arch }}"
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: src/out-linux-${{ matrix.arch }}/*
+          if-no-files-found: error
+          retention-days: 7
+
+  taurifier-build-windows:
+    name: Build Taurifier Windows binary
+    needs: plan
+    if: ${{ needs.plan.outputs.kind == 'taurifier' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Taurifier at tag
+        shell: pwsh
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.tag }}" `
+            "https://oauth2:$($env:GL_PAT_TOKEN)@gitlab.com/$($env:PROJECT_PATH).git" src
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build builder binary
+        shell: pwsh
+        working-directory: src/builder
+        env:
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = "..\out-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item target/release/taurifier.exe "$out/taurifier-windows-${{ matrix.arch }}.exe"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.arch }}
+          path: src/out-windows-${{ matrix.arch }}/*
+          if-no-files-found: error
+          retention-days: 7
+
+  taurifier-publish:
+    name: Publish Taurifier binaries to GitLab Release
+    needs: [plan, taurifier-build-linux, taurifier-build-windows]
+    if: always() && needs.plan.outputs.kind == 'taurifier' && (needs.taurifier-build-linux.result == 'success' || needs.taurifier-build-windows.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/gitlab
+          path: forge
+
+      - name: Checkout Taurifier at tag (for CHANGELOG)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" src
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: collected
+
+      - name: Publish Taurifier release
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          BUILD_LINUX_OUTCOME: ${{ needs.taurifier-build-linux.outcome }}
+          BUILD_WINDOWS_OUTCOME: ${{ needs.taurifier-build-windows.outcome }}
+        run: |
+          python3 forge/.github/scripts/gitlab/taurifier_release.py \
+            --project-path "${{ needs.plan.outputs.project_path }}" \
+            --tag "${{ inputs.tag }}" \
+            --collected collected \
+            --changelog src/CHANGELOG.md \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  macos-discover:
+    name: Discover releases missing macOS/iOS assets
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '17 6 * * *') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'backfill-macos') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      any: ${{ steps.plan.outputs.any }}
+      has_macos: ${{ steps.plan.outputs.has_macos }}
+      has_ios: ${{ steps.plan.outputs.has_ios }}
+      matrix_macos: ${{ steps.plan.outputs.matrix_macos }}
+      matrix_ios: ${{ steps.plan.outputs.matrix_ios }}
+      plan: ${{ steps.plan.outputs.plan }}
+      taurifier_ref: ${{ steps.cfg.outputs.taurifier_ref }}
+      catalogue_group_path: ${{ steps.cfg.outputs.catalogue_group_path }}
+      rustflags: ${{ steps.cfg.outputs.rustflags }}
+      tauri_cli_version: ${{ steps.cfg.outputs.tauri_cli_version }}
+    steps:
+      - name: Checkout workflow config and GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            .github/scripts/export-workflow-config.mjs
+            .github/scripts/gitlab
+          path: forge
+
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge/.github/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
+
+      - name: Plan macOS/iOS backfill matrix
+        id: plan
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          python3 forge/.github/scripts/gitlab/macos_backfill.py discover \
+            --group-path "${{ steps.cfg.outputs.catalogue_group_path }}" \
+            --slug "${{ inputs.target }}" \
+            --tag "${{ inputs.tag }}" \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  macos-build:
+    name: Build macOS backfill package
+    needs: macos-discover
+    if: ${{ needs.macos-discover.outputs.has_macos == 'true' }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-discover.outputs.matrix_macos) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          GROUP_PATH: ${{ needs.macos-discover.outputs.catalogue_group_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ matrix.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GROUP_PATH}/${{ matrix.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GROUP_PATH}/${{ matrix.slug }}.git"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build macOS bundles
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.macos-discover.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.macos-discover.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.macos-discover.outputs.rustflags }}
+        run: |
+          TARGET_DIR=src-tauri/target
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            taurifier --build ../wrapped
+            TARGET_DIR=../wrapped/src-tauri/target
+          elif [ -f package.json ]; then
+            npm ci
+            npx tauri build --target ${{ matrix.triple }} --bundles dmg
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && cargo tauri build --target ${{ matrix.triple }} --bundles dmg)
+          fi
+          mkdir -p ../out-macos
+          find "$TARGET_DIR" -type f -name "*.dmg" -exec cp {} ../out-macos/ \;
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.slug }}-${{ matrix.arch }}
+          path: out-macos/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  ios-build:
+    name: Build iOS backfill IPA
+    needs: macos-discover
+    if: ${{ needs.macos-discover.outputs.has_ios == 'true' }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-discover.outputs.matrix_ios) }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout private GitLab repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          GROUP_PATH: ${{ needs.macos-discover.outputs.catalogue_group_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ matrix.tag }}" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${GROUP_PATH}/${{ matrix.slug }}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${GROUP_PATH}/${{ matrix.slug }}.git"
+
+      - name: Install Rust stable and iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build iOS IPA (no-sign)
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.macos-discover.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.macos-discover.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.macos-discover.outputs.rustflags }}
+        run: |
+          SEARCH_ROOTS="src-tauri/gen/apple src-tauri/target"
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" \
+              "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
+            SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
+          elif [ -f package.json ]; then
+            npm ci
+            [ -d src-tauri/gen/apple ] || npx tauri ios init
+            if [ -f scripts/ios/patch-info-plist.mjs ]; then node scripts/ios/patch-info-plist.mjs; fi
+            npx tauri ios build --target aarch64 --no-sign
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
+          fi
+          mkdir -p ../out-ios
+          IPA=$(find $SEARCH_ROOTS -name '*.ipa' 2>/dev/null | head -n 1 || true)
+          if [ -n "$IPA" ]; then
+            cp "$IPA" ../out-ios/
+          else
+            APP=$(find $SEARCH_ROOTS -path '*gen/apple*' -name '*.app' -type d 2>/dev/null | head -n 1)
+            test -n "$APP" || { echo "::error::no .ipa or .app produced"; exit 1; }
+            rm -rf Payload
+            mkdir -p Payload
+            cp -R "$APP" Payload/
+            zip -qr "../out-ios/${{ matrix.slug }}-ios.ipa" Payload
+          fi
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-${{ matrix.slug }}
+          path: out-ios/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  macos-attach:
+    name: Attach macOS/iOS backfill assets
+    needs: [macos-discover, macos-build, ios-build]
+    if: always() && needs.macos-discover.outputs.any == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/gitlab
+          path: forge
+
+      - name: Download backfill artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: collected
+
+      - name: Attach assets and refresh checksums
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PLAN: ${{ needs.macos-discover.outputs.plan }}
+        run: |
+          python3 forge/.github/scripts/gitlab/macos_backfill.py attach \
+            --group-path "${{ needs.macos-discover.outputs.catalogue_group_path }}" \
+            --plan "$PLAN" \
+            --collected collected \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  promote-rc:
+    name: Promote verified pre-releases
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '47 * * * *') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'promote-rc') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout workflow config and GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            .github/scripts/export-workflow-config.mjs
+            .github/scripts/gitlab
+          path: forge
+
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge/.github/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
+
+      - name: Promote complete -rc.N releases
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          python3 forge/.github/scripts/gitlab/promote_rc.py \
+            --group-path "${{ steps.cfg.outputs.catalogue_group_path }}" \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  asset-sweep:
+    name: Sweep missing catalogue assets
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '23 6 * * *') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'asset-sweep') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout workflow config and GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            .github/scripts/export-workflow-config.mjs
+            .github/scripts/gitlab
+          path: forge
+
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge/.github/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
+
+      - name: Scan and re-dispatch missing legs
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        run: |
+          python3 forge/.github/scripts/gitlab/asset_sweep.py \
+            --group-path "${{ steps.cfg.outputs.catalogue_group_path }}" \
+            --slug "${{ inputs.target }}" \
+            --repo "${{ github.repository }}" \
+            --workflow gitlab-releases.yml \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+  retry-guard:
+    name: Check exhausted cancelled release retries
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '23 * * * *') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'retry-guard') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout HELIX-Forge
+        uses: actions/checkout@v7
+
+      - name: Detect and re-dispatch exhausted cancelled retries
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: node scripts/release-retry-guard.mjs

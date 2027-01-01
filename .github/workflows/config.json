@@ -12,16 +12,18 @@
     }
   },
   "schedules": {
-    "gitlab-asset-sweep.yml": "23 6 * * *",
-    "gitlab-macos-weekly.yml": "17 6 * * *",
-    "gitlab-promote-rc.yml": "47 * * * *",
+    "gitlab-releases.yml": [
+      "47 * * * *",
+      "23 6 * * *",
+      "17 6 * * *",
+      "23 * * * *"
+    ],
     "hygiene.yml": [
       "17 3 * * *",
       "30 3 * * *",
       "0 12 * * 1",
       "0 19 * * 3"
     ],
-    "release-retry-guard.yml": "23 * * * *",
     "security-scan.yml": [
       "15 4 * * 1",
       "45 4 * * 1",

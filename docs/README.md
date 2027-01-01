@@ -14,4 +14,4 @@ This repository is HELIX Origin's **internal test gate and shared automation inf
 **A green run on one platform is never enough.** The apps ship to Windows, macOS and Linux, and tests have already caught bugs on one OS that another structurally could not see — a test silently skipping itself on Linux, plural grammar that only CLDR rules get right, filesystem path semantics. Every test run therefore includes platform legs:
 
 - **Locally (fast loop):** host OS against the local clone, every run.
-- **In CI (validation matrix):** `windows-latest` + `ubuntu-latest` quality lanes. The test suite never consumes macOS runners and never packages; macOS/iOS compile correctness is proven by the packaging workflows (`gitlab-macos-weekly.yml` backfill) — a green Windows build says nothing about the macOS leg.
+- **In CI (validation matrix):** `windows-latest` + `ubuntu-latest` quality lanes. The test suite never consumes macOS runners and never packages; macOS/iOS compile correctness is proven by the packaging workflows (`gitlab-releases.yml` `mode=backfill-macos`) — a green Windows build says nothing about the macOS leg.

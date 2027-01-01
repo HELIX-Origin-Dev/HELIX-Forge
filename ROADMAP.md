@@ -7,7 +7,7 @@ Shared cross-OS CI test matrix, release workflow templates, manual runner sandbo
 | Area | Current State | Notes |
 | --- | --- | --- |
 | Test Gate | ✅ Live | Reusable 3-OS `test-matrix` workflow (validation lanes only — never packaging) |
-| Release & Catalogue Workflows | ✅ Live | `gitlab-release.yml` dispatch (manifest legs, bounded cancelled-leg auto-retry) + hourly `:47` rc promotion + daily asset sweep + weekly macOS backfill |
+| Release & Catalogue Workflows | ✅ Live | `gitlab-releases.yml` unified workflow (apps, Taurifier, crates/plugins, daily macOS/iOS backfill, hourly `:47` promotion, daily asset sweep, hourly `:23` retry guard) |
 | Org Operations | ✅ Live | Org scan, daily run-cleanup sweep, hub announcements, label sync/triage, shared `config.json` |
 | Sandboxes & Mirrors | ✅ Live | Manual-dispatch Linux/macOS runner sandboxes and DryRun workflow mirrors (mutations stubbed) |
 
@@ -27,7 +27,7 @@ flowchart LR
   - Runs modular validation suites (`node`, `electron`, `tauri`, `powershell`) across Windows, macOS, and Linux hosted runners.
   - Provides manual-dispatch Linux and macOS sandbox workflows for ad-hoc command checks and optional interactive debugging sessions.
 - **Release Infrastructure & Templates:**
-  - Maintains the GitLab catalogue workflow family: `gitlab-release.yml` (per-slug dispatch, manifest-driven legs, exists-aware attach, bounded auto-retry on cancelled legs only), `gitlab-promote-rc.yml` (hourly `:47` `-rc.N` → `vX.Y.Z`), `gitlab-asset-sweep.yml` (daily missing-leg backfill), and `gitlab-macos-weekly.yml` (weekly macOS/iOS backfill), alongside the GitHub release templates and DryRun mirrors.
+  - Maintains the unified `gitlab-releases.yml` workflow (driven by `config.json` `kind`, `defaults`, and `schedules`): handles Catalogue app releases (manifest-driven legs, exists-aware attach, bounded cancelled-leg auto-retry), Taurifier builder binaries, crate/plugin generic packages, daily macOS/iOS backfill, hourly `:47` promotion (`-rc.N` → `vX.Y.Z`), daily missing-leg asset sweep, and hourly `:23` retry guard, backed by modular scripts under `.github/scripts/gitlab/`.
   - Enforces bounded retry loops on `SHA256SUMS.txt` uploads to prevent parallel release-asset 422 races.
 - **Automation:**
   - Automates org scans, stale/cancelled run cleanup, hub announcements, and label/triage synchronization.

@@ -18,7 +18,7 @@ There is no sync script: the former `sync-org-secrets.mjs` was deleted. When a v
 | Secret | Purpose |
 |---|---|
 | `PAT_TOKEN` | GitHub cross-repo automation (non-public checkouts, dispatch) — the org's `PAT_TOKEN \|\| GITHUB_TOKEN` privileged pattern |
-| `GL_PAT_TOKEN` | GitLab API access for the catalogue workflows (Forge `gitlab-release.yml`, promotion, sweeps) |
+| `GL_PAT_TOKEN` | GitLab API access for the unified release and admin workflows (Forge `gitlab-releases.yml`, `gitlab-admin.yml`) |
 | `CLOUDFLARE_TOKEN` | `*.helix-origin.club` DNS/CDN automation |
 | `NODE_AUTH_TOKEN` | GitHub Packages registry PAT for npm installs in CI |
 | `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` / `WINDOWS_CODESIGN_PFX_PASSWORD` | Windows Authenticode signing material (PFX + password, staged into runner temp only and deleted after signing) |
