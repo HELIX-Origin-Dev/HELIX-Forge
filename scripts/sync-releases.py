@@ -208,6 +208,28 @@ def main():
     if readme.is_file() and latest_by_slug:
         text = readme.read_text()
         original = text
+        # Auto-insert any newly published crate/plugin cards under their section
+        # so new packages always appear on Release Hub without manual README edits.
+        def card_html(slug_name, latest_tag):
+            label = slug_name.replace('-', ' ').title()
+            pinned_tag = f'{slug_name}-{latest_tag}'
+            return (
+                f'<a href="https://github.com/HELIX-Origin-Dev/Release-Hub/releases/tag/{pinned_tag}">'
+                f'<img src="https://health.helix-origin.club/catalog/release-card/{slug_name}.svg?grid=1&v={latest_tag}" '
+                f'alt="{label} latest release" width="47%" style="margin:6px" /></a>'
+            )
+
+        for section_header, prefix in (('### 📦 Crates', 'taurifier-crate-'), ('### 🔌 Plugins', 'taurifier-plugin-')):
+            section_slugs = sorted(s for s in latest_by_slug if s.startswith(prefix))
+            if not section_slugs or section_header not in text:
+                continue
+            card_row = ' '.join(card_html(s, latest_by_slug[s]) for s in section_slugs)
+            sec_re = re.compile(
+                rf'({re.escape(section_header)}\n\n)(.*?)(?=\n\n##|\n\n###|\Z)',
+                re.DOTALL,
+            )
+            text = sec_re.sub(lambda m: m.group(1) + card_row, text, count=1)
+
         for slug, latest in sorted(latest_by_slug.items()):
             pattern = re.compile(
                 r'(<a href=")https://github\.com/HELIX-Origin-Dev/Release-Hub/releases(?:/tag/[^"]*)?'

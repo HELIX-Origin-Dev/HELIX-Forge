@@ -141,11 +141,43 @@
       }
     },
     {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-archive",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-archive.png"
+      }
+    },
+    {
       "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-cache",
       "kind": "crate",
       "protected": false,
       "avatar": {
         "icon": "taurifier-crate-cache.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-metadata",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-metadata.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-process",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-process.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-vault",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-vault.png"
       }
     },
     {
@@ -194,6 +226,14 @@
       "protected": false,
       "avatar": {
         "icon": "taurifier-plugin-compat.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-discord-rpc",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-discord-rpc.png"
       }
     },
     {
