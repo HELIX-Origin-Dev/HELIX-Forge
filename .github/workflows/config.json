@@ -128,6 +128,18 @@
       "avatar": "taurifier"
     },
     {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-cache",
+      "kind": "crate",
+      "protected": false,
+      "avatar": "taurifier"
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-worker",
+      "kind": "crate",
+      "protected": false,
+      "avatar": "taurifier"
+    },
+    {
       "slug": "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
       "kind": "profile",
       "protected": true,
