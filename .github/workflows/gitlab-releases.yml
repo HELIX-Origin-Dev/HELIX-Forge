@@ -714,7 +714,7 @@ jobs:
   macos-build:
     name: Build macOS backfill package
     needs: macos-discover
-    if: ${{ needs.macos-discover.outputs.has_macos == 'true' }}
+    if: ${{ needs.macos-discover.outputs.has_macos == 'true' && !inputs.dry_run }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -779,7 +779,7 @@ jobs:
   ios-build:
     name: Build iOS backfill IPA
     needs: macos-discover
-    if: ${{ needs.macos-discover.outputs.has_ios == 'true' }}
+    if: ${{ needs.macos-discover.outputs.has_ios == 'true' && !inputs.dry_run }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -858,7 +858,7 @@ jobs:
   macos-attach:
     name: Attach macOS/iOS backfill assets
     needs: [macos-discover, macos-build, ios-build]
-    if: always() && needs.macos-discover.outputs.any == 'true'
+    if: always() && needs.macos-discover.outputs.any == 'true' && !inputs.dry_run
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
