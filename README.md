@@ -1,3 +1,5 @@
+# HELIX Forge
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/branding/banners/readme-banner-1280x320-dark.png">
@@ -5,8 +7,6 @@
     <img src=".github/branding/banners/readme-banner-1280x320-dark.png" alt="HELIX Forge banner" width="100%">
   </picture>
 </p>
-
-# HELIX Forge
 
 <p>
   <a href="https://github.com/HELIX-Origin-Dev/HELIX-Forge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HELIX-Origin-Dev/HELIX-Forge/ci.yml?branch=main&amp;label=CI&amp;style=plastic&amp;labelColor=090b12" alt="CI" height="22" /></a>

@@ -291,6 +291,14 @@
       "avatar": {
         "icon": "pandora.png"
       }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Catalogue/gemini",
+      "kind": "app",
+      "protected": false,
+      "avatar": {
+        "icon": "gemini.png"
+      }
     }
   ],
   "groups": [
