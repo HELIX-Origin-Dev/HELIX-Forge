@@ -6,8 +6,9 @@ run-name: "GitLab Releases · ${{ github.event_name }} · ${{ github.ref_name }}
 
 on:
   schedule:
-    - cron: "47 * * * *"
-    - cron: "23 6 * * *"
+    # Temporarily paused while Windows beta tests are pending:
+    # - cron: "47 * * * *"  (promote-rc)
+    # - cron: "23 6 * * *"  (asset-sweep)
     - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
