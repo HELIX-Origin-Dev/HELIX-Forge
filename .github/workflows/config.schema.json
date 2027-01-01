@@ -74,10 +74,14 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["slug", "protected"],
+        "required": ["slug", "kind", "protected"],
         "additionalProperties": true,
         "properties": {
           "slug": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": ["app", "taurifier", "crate", "plugin", "infra", "profile"]
+          },
           "protected": { "type": "boolean" },
           "dir": { "type": "string" },
           "visibility": { "type": "string", "enum": ["public", "private"] },

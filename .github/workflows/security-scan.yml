@@ -1,0 +1,146 @@
+name: Security & Org Scans
+run-name: "Security · ${{ github.event_name }} · ${{ inputs.task || github.ref_name }}"
+
+on:
+  push:
+    branches: [main]
+    paths: ["**.js", "**.cjs", "**.mjs", "**.ts", "**.tsx", "**.jsx"]
+  pull_request:
+    paths: ["**.js", "**.cjs", "**.mjs", "**.ts", "**.tsx", "**.jsx"]
+  schedule:
+    - cron: "15 4 * * 1"
+    - cron: "45 4 * * 1"
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Scan task to run"
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - github-codeql
+          - gitlab-codeql
+          - org-scan
+      project:
+        description: "GitLab project path for gitlab-codeql"
+        required: false
+        type: string
+        default: "HELIX-Origin/Taurifier/taurifier"
+      ref:
+        description: "Git ref for gitlab-codeql"
+        required: false
+        type: string
+        default: "main"
+      languages:
+        description: "CodeQL languages (comma-separated)"
+        required: false
+        type: string
+        default: "javascript-typescript"
+      repo_dir:
+        description: "Single project directory for org-scan (blank = all)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Print org-scan issue bodies without mutating"
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      repo_dir:
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  security-events: write
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ inputs.task || inputs.project || github.event.schedule || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  github-codeql:
+    name: GitHub CodeQL (JS/TS)
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.event.schedule == '15 4 * * 1') || inputs.task == 'all' || inputs.task == 'github-codeql'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+
+  gitlab-codeql:
+    name: GitLab CodeQL
+    if: (github.event_name == 'schedule' && github.event.schedule == '45 4 * * 1') || inputs.task == 'all' || inputs.task == 'gitlab-codeql'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Clone GitLab target repo
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT: ${{ inputs.project || 'HELIX-Origin/Taurifier/taurifier' }}
+          REF: ${{ inputs.ref || 'main' }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then
+            echo "::error::GL_PAT_TOKEN secret is required on HELIX-Forge"
+            exit 1
+          fi
+          git clone --depth 1 --branch "$REF" \
+            "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT}.git" target
+          git -C target remote set-url origin "https://gitlab.com/${PROJECT}.git"
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ inputs.languages || 'javascript-typescript' }}
+          build-mode: none
+          source-root: target
+      - uses: github/codeql-action/analyze@v4
+        with:
+          output: codeql-results
+          upload: never
+      - name: Compute artifact name
+        id: artifact-name
+        env:
+          PROJECT: ${{ inputs.project || 'HELIX-Origin/Taurifier/taurifier' }}
+        run: echo "name=codeql-$(printf '%s' "$PROJECT" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.artifact-name.outputs.name }}
+          path: codeql-results/*.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+  org-scan:
+    name: Org Scan
+    if: github.event_name == 'workflow_call' || (github.event_name == 'schedule' && github.event.schedule == '23 5 * * 1') || inputs.task == 'all' || inputs.task == 'org-scan'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+          cache: "npm"
+      - run: npm ci
+      - name: Run org scan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+        run: |
+          $scanArgs = @('scripts/org-scan.mjs', '--prepare', '--repos-root', (Join-Path $env:RUNNER_TEMP 'org-repos'))
+          if ('${{ inputs.repo_dir }}') { $scanArgs += @('--repo', '${{ inputs.repo_dir }}') }
+          if ('${{ inputs.dry_run }}' -eq 'true') { $scanArgs += '--dry-run' }
+          & node @scanArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

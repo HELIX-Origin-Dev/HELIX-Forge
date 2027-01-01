@@ -12,9 +12,7 @@
     }
   },
   "schedules": {
-    "codeql.yml": "15 4 * * 1",
     "gitlab-asset-sweep.yml": "23 6 * * *",
-    "gitlab-codeql.yml": "45 4 * * 1",
     "gitlab-macos-weekly.yml": "17 6 * * *",
     "gitlab-promote-rc.yml": "47 * * * *",
     "hygiene.yml": [
@@ -23,8 +21,12 @@
       "0 12 * * 1",
       "0 19 * * 3"
     ],
-    "org-scan.yml": "23 5 * * 1",
     "release-retry-guard.yml": "23 * * * *",
+    "security-scan.yml": [
+      "15 4 * * 1",
+      "45 4 * * 1",
+      "23 5 * * 1"
+    ],
     "sites.yml": [
       "*/30 * * * *",
       "23 * * * *"
@@ -34,96 +36,115 @@
   "projects": [
     {
       "slug": "HELIX-Origin-Dev/.github",
+      "kind": "profile",
       "protected": true,
       "dir": ".github"
     },
     {
       "slug": "HELIX-Origin-Dev/HELIX-Standards",
+      "kind": "infra",
       "protected": true,
       "dir": "helix-standards"
     },
     {
       "slug": "HELIX-Origin-Dev/Site-Content",
+      "kind": "infra",
       "protected": true,
       "dir": "site-content"
     },
     {
       "slug": "HELIX-Origin-Dev/HELIX-Forge",
+      "kind": "infra",
       "protected": true,
       "dir": "helix-forge"
     },
     {
       "slug": "HELIX-Origin-Dev/HELIX-TUI",
+      "kind": "infra",
       "protected": true,
       "dir": "helix-tui"
     },
     {
       "slug": "HELIX-Origin-Dev/XPlat-Lab",
+      "kind": "infra",
       "protected": true,
       "dir": "xplat-lab"
     },
     {
       "slug": "HELIX-Origin-Dev/Release-Hub",
+      "kind": "infra",
       "protected": true,
       "dir": "release-hub"
     },
     {
       "slug": "HELIX-Origin/Taurifier/taurifier",
+      "kind": "taurifier",
       "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/gitlab-profile",
+      "kind": "profile",
       "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/gitlab-profile",
+      "kind": "profile",
       "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/gitlab-profile",
+      "kind": "profile",
       "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/edge-services",
+      "kind": "infra",
       "protected": true,
       "visibility": "private"
     },
     {
       "slug": "HELIX-Origin/helix-standards",
+      "kind": "infra",
       "protected": true,
       "visibility": "private"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-adshield",
+      "kind": "crate",
       "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
+      "kind": "profile",
       "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-download-engine",
+      "kind": "plugin",
       "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-mpris",
+      "kind": "plugin",
       "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-tray",
+      "kind": "plugin",
       "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/lewdzone",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "lewdzone.png"
@@ -131,6 +152,7 @@
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/nh-reader",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "nh-reader.png"
@@ -138,6 +160,7 @@
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/r34v-player",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "r34v-player.png"
@@ -145,6 +168,7 @@
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/r34g-player",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "r34g-player.png"
@@ -152,6 +176,7 @@
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/youtube",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "youtube.png"
@@ -159,6 +184,7 @@
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/youtube-music",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "youtube-music.png"
@@ -166,6 +192,7 @@
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/pandora",
+      "kind": "app",
       "protected": false,
       "avatar": {
         "icon": "pandora.png"
