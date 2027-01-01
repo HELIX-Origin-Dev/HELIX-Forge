@@ -64,12 +64,12 @@ jobs:
         with:
           sparse-checkout: |
             .github/workflows/config.json
-            scripts/export-workflow-config.mjs
+            .github/scripts/export-workflow-config.mjs
           path: forge-cfg
 
       - name: Export config.json defaults
         id: cfg
-        run: node forge-cfg/scripts/export-workflow-config.mjs forge-cfg/.github/workflows/config.json
+        run: node forge-cfg/.github/scripts/export-workflow-config.mjs forge-cfg/.github/workflows/config.json
 
       - name: Read targetPlatforms (manifest, else catalog)
         id: plan

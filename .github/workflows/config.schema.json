@@ -52,10 +52,22 @@
     },
     "schedules": {
       "type": "object",
-      "description": "Map of workflow filename -> 5-field UTC cron expression (synced into YAML via scripts/sync-workflow-config.mjs).",
+      "description": "Map of workflow filename -> 5-field UTC cron expression or array of cron expressions (synced via .github/scripts/sync-workflow-config.mjs).",
       "additionalProperties": {
-        "type": "string",
-        "pattern": "^(\\S+\\s+){4}\\S+$"
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^(\\S+\\s+){4}\\S+$"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^(\\S+\\s+){4}\\S+$"
+            }
+          }
+        ]
       }
     },
     "projects": {

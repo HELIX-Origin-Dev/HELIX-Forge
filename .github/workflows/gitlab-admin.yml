@@ -50,7 +50,7 @@ jobs:
           SCAFFOLDS: ${{ inputs.scaffolds }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            python3 scripts/gitlab-admin.py "$TASK" --dry-run --scaffolds "$SCAFFOLDS"
+            python3 .github/scripts/gitlab-admin.py "$TASK" --dry-run --scaffolds "$SCAFFOLDS"
           else
-            python3 scripts/gitlab-admin.py "$TASK" --scaffolds "$SCAFFOLDS"
+            python3 .github/scripts/gitlab-admin.py "$TASK" --scaffolds "$SCAFFOLDS"
           fi

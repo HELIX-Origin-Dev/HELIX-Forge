@@ -12,19 +12,23 @@
     }
   },
   "schedules": {
-    "cleanup-runs.yml": "17 3 * * *",
     "codeql.yml": "15 4 * * 1",
-    "delete-archived-repos.yml": "0 19 * * 3",
-    "format-fix.yml": "0 12 * * 1",
     "gitlab-asset-sweep.yml": "23 6 * * *",
     "gitlab-codeql.yml": "45 4 * * 1",
     "gitlab-macos-weekly.yml": "17 6 * * *",
     "gitlab-promote-rc.yml": "47 * * * *",
+    "hygiene.yml": [
+      "17 3 * * *",
+      "30 3 * * *",
+      "0 12 * * 1",
+      "0 19 * * 3"
+    ],
     "org-scan.yml": "23 5 * * 1",
     "release-retry-guard.yml": "23 * * * *",
-    "stale.yml": "30 3 * * *",
-    "sync-release-hub.yml": "23 * * * *",
-    "sync-site-content.yml": "*/30 * * * *",
+    "sites.yml": [
+      "*/30 * * * *",
+      "23 * * * *"
+    ],
     "track-tauri-v3.yml": "0 13 * * *"
   },
   "projects": [

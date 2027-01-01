@@ -78,7 +78,7 @@ jobs:
 
       - name: Export config.json defaults
         id: cfg
-        run: node forge/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
+        run: node forge/.github/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
 
       - name: Sync Markdown, ITCSS, and scripts to KV
         env:
@@ -90,9 +90,9 @@ jobs:
           SHA="$(git -C site-content rev-parse --short HEAD)"
           export CONTENT_VERSION="$SHA"
           if [ "$DRY_RUN" = "true" ]; then
-            node forge/scripts/sync-site-content.mjs --source site-content --dry-run
+            node forge/.github/scripts/sync-site-content.mjs --source site-content --dry-run
           else
-            node forge/scripts/sync-site-content.mjs --source site-content
+            node forge/.github/scripts/sync-site-content.mjs --source site-content
           fi
 
   sync-release-hub:
@@ -148,12 +148,12 @@ jobs:
         with:
           sparse-checkout: |
             .github/workflows/config.json
-            scripts/export-workflow-config.mjs
+            .github/scripts/export-workflow-config.mjs
           path: forge-cfg
 
       - name: Export config.json defaults
         id: cfg
-        run: node forge-cfg/scripts/export-workflow-config.mjs forge-cfg/.github/workflows/config.json
+        run: node forge-cfg/.github/scripts/export-workflow-config.mjs forge-cfg/.github/workflows/config.json
 
       - name: Checkout Edge-Services (GitLab)
         env:

@@ -276,4 +276,4 @@ jobs:
               exit 0
             fi
           fi
-          node scripts/delete-archived-gitlab.mjs
+          node .github/scripts/delete-archived-gitlab.mjs
