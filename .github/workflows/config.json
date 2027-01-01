@@ -3,7 +3,7 @@
   "defaults": {
     "githubOrg": "HELIX-Origin-Dev",
     "gitlabRootGroup": "HELIX-Origin",
-    "taurifierRef": "v55.14.2",
+    "taurifierRef": "v55.14.3",
     "catalogueGroupPath": "HELIX-Origin/Taurifier/Catalogue",
     "uptimeKvNamespaceId": "901da71f9e35430981c505c1af0955c5",
     "rustflags": "-D warnings",
@@ -15,7 +15,6 @@
     "gitlab-releases.yml": [
       "47 * * * *",
       "23 6 * * *",
-      "17 6 * * *",
       "23 * * * *"
     ],
     "hygiene.yml": [

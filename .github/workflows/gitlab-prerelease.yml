@@ -1,0 +1,621 @@
+# Dedicated all-platform alpha/beta pre-release workflow (driven by config.json).
+# Targets all five platforms (Linux, Windows, Android, macOS, iOS) for explicit
+# `-alpha.N` and `-beta.N` pre-release tags only; never promotes to stable.
+name: GitLab Pre-Release
+run-name: "GitLab Pre-Release · ${{ inputs.channel }} · ${{ inputs.target }} ${{ inputs.tag }} (${{ inputs.platforms }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Catalogue slug (e.g. nh-reader) or full GitLab path"
+        required: true
+        type: string
+      tag:
+        description: "Pre-release tag matching vX.Y.Z-alpha.N or vX.Y.Z-beta.N"
+        required: true
+        type: string
+      channel:
+        description: "Pre-release channel"
+        required: true
+        type: choice
+        default: auto
+        options:
+          - auto
+          - alpha
+          - beta
+      platforms:
+        description: "Comma-separated platforms (all, or subset of linux,windows,android,macos,ios)"
+        required: false
+        type: string
+        default: "all"
+      dry_run:
+        description: "Plan without uploading packages or creating a GitLab release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: "gitlab-prerelease-${{ inputs.target }}-${{ inputs.tag }}"
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan pre-release platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      project_path: ${{ steps.plan.outputs.project_path }}
+      group_path: ${{ steps.plan.outputs.group_path }}
+      slug: ${{ steps.plan.outputs.slug }}
+      channel: ${{ steps.plan.outputs.channel }}
+      taurifier_ref: ${{ steps.plan.outputs.taurifier_ref }}
+      rustflags: ${{ steps.plan.outputs.rustflags }}
+      tauri_cli_version: ${{ steps.plan.outputs.tauri_cli_version }}
+      run_linux: ${{ steps.plan.outputs.run_linux }}
+      run_windows: ${{ steps.plan.outputs.run_windows }}
+      run_android: ${{ steps.plan.outputs.run_android }}
+      run_macos: ${{ steps.plan.outputs.run_macos }}
+      run_ios: ${{ steps.plan.outputs.run_ios }}
+    steps:
+      - name: Checkout HELIX Forge config and scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            .github/scripts/gitlab
+          path: forge
+
+      - name: Checkout target repo at pre-release tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TARGET: ${{ inputs.target }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$GL_PAT_TOKEN" ]; then echo "::error::GL_PAT_TOKEN missing"; exit 1; fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta)\.[0-9]+$'; then
+            echo "::error::tag must match vX.Y.Z-alpha.N or vX.Y.Z-beta.N (got: $TAG)"
+            exit 1
+          fi
+          PROJECT_PATH=$(python3 -c "import sys; sys.path.insert(0, 'forge/.github/scripts/gitlab'); from common import load_config, resolve_target; print(resolve_target(load_config('forge/.github/workflows/config.json'), '$TARGET', 'app')['project_path'])")
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "$TAG" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Resolve target platforms and defaults
+        id: plan
+        env:
+          TARGET: ${{ inputs.target }}
+          TAG: ${{ inputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          sys.path.insert(0, "forge/.github/scripts/gitlab")
+          from common import load_config, resolve_target, manifest_platforms_local, write_github_output
+
+          cfg = load_config("forge/.github/workflows/config.json")
+          defaults = cfg.get("defaults", {})
+          deps = defaults.get("dependencies", {})
+          info = resolve_target(cfg, os.environ["TARGET"], "app")
+          tag = os.environ["TAG"].strip()
+          m = re.fullmatch(r"v\d+\.\d+\.\d+-(alpha|beta)\.\d+", tag)
+          if not m:
+              raise SystemExit(f"Invalid pre-release tag: {tag}")
+          detected_channel = m.group(1)
+          requested_channel = os.environ["CHANNEL"].strip().lower()
+          if requested_channel not in ("auto", detected_channel):
+              raise SystemExit(f"Channel mismatch: tag is {detected_channel}, input requested {requested_channel}")
+
+          declared = set(manifest_platforms_local("app"))
+          raw_req = os.environ["PLATFORMS"].strip().lower()
+          if not raw_req or raw_req == "all":
+              selected = declared
+          else:
+              req = {p.strip() for p in raw_req.split(",") if p.strip()}
+              selected = declared & req
+
+          out = {
+              "project_path": info["project_path"],
+              "group_path": info["group_path"],
+              "slug": info["slug"],
+              "channel": detected_channel,
+              "taurifier_ref": str(defaults.get("taurifierRef", "")),
+              "rustflags": str(defaults.get("rustflags", "-D warnings")),
+              "tauri_cli_version": str(deps.get("tauriCli", "^2")),
+              "run_linux": "true" if "linux" in selected else "false",
+              "run_windows": "true" if "windows" in selected else "false",
+              "run_android": "true" if "android" in selected else "false",
+              "run_macos": "true" if "macos" in selected else "false",
+              "run_ios": "true" if "ios" in selected else "false",
+          }
+          print(f"Pre-release plan: {info['slug']} {tag} ({detected_channel}) declared={sorted(declared)} selected={sorted(selected)}")
+          write_github_output(out)
+          PY
+
+  build-linux:
+    name: Build pre-release Linux (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.run_linux == 'true'
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout target repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build Linux bundles
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          BUNDLE_DIR=src-tauri/target/release/bundle
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
+            taurifier --build ../wrapped
+            BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
+          elif [ -f package.json ]; then
+            npm ci
+            npx tauri build
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && cargo tauri build)
+          fi
+          mkdir -p ../out-linux-${{ matrix.arch }}
+          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" \) -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out-linux-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-windows:
+    name: Build pre-release Windows (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.run_windows == 'true'
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout target repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          "https://oauth2:$env:GL_PAT_TOKEN@gitlab.com" | Set-Content -Path "$env:USERPROFILE\.git-credentials" -NoNewline
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" "https://oauth2:$env:GL_PAT_TOKEN@gitlab.com/$env:PROJECT_PATH.git" app
+          git -C app remote set-url origin "https://gitlab.com/$env:PROJECT_PATH.git"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build Windows bundles
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          $bundleDir = "src-tauri/target/release/bundle"
+          if (((Test-Path taurifier.json) -or (Test-Path manifest.json)) -and -not (Test-Path src-tauri)) {
+            git clone --depth 1 --branch $env:TAURIFIER_REF "https://oauth2:$env:GL_PAT_TOKEN@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
+            Push-Location ../taurifier-src
+            taurifier "$PWD/../app" --out "$PWD/../wrapped"
+            Pop-Location
+            if ((Test-Path ../wrapped/package.json) -and -not (Test-Path ../wrapped/node_modules)) {
+              Push-Location ../wrapped
+              npm install --no-audit --no-fund
+              Pop-Location
+            }
+            taurifier --build ../wrapped
+            $bundleDir = "../wrapped/src-tauri/target/release/bundle"
+          } elseif (Test-Path package.json) {
+            npm ci
+            npx tauri build
+          } else {
+            cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
+            Push-Location src-tauri
+            cargo tauri build
+            Pop-Location
+          }
+          $out = "../out-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Get-ChildItem -Path $bundleDir -Recurse -File | Where-Object { $_.Extension -in ".exe", ".msi" } | Copy-Item -Destination $out -Force
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.arch }}
+          path: out-windows-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-android:
+    name: Build pre-release Android APK
+    needs: plan
+    if: needs.plan.outputs.run_android == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout target repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK/NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Rust stable and Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build Android APK
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          yes | sdkmanager "ndk;27.2.12479018" >/dev/null || true
+          export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          SEARCH_ROOT=src-tauri/gen/android
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
+            (cd ../wrapped/src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
+            SEARCH_ROOT=../wrapped/src-tauri/gen/android
+          elif [ -f package.json ]; then
+            npm ci
+            [ -d src-tauri/gen/android ] || npx tauri android init --ci
+            npx tauri android build --apk
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
+          fi
+          mkdir -p ../out-android
+          find "$SEARCH_ROOT" -type f -name "*.apk" -exec cp {} ../out-android/ \;
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: out-android/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-macos:
+    name: Build pre-release macOS (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.run_macos == 'true'
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+            triple: x86_64-apple-darwin
+          - runner: macos-15
+            arch: arm64
+            triple: aarch64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout target repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build macOS bundles
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          TARGET_DIR=src-tauri/target
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
+            taurifier --build ../wrapped
+            TARGET_DIR=../wrapped/src-tauri/target
+          elif [ -f package.json ]; then
+            npm ci
+            npx tauri build --target ${{ matrix.triple }} --bundles dmg
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && cargo tauri build --target ${{ matrix.triple }} --bundles dmg)
+          fi
+          mkdir -p ../out-macos-${{ matrix.arch }}
+          find "$TARGET_DIR" -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: out-macos-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-ios:
+    name: Build pre-release iOS IPA (no-sign)
+    needs: plan
+    if: needs.plan.outputs.run_ios == 'true'
+    continue-on-error: true
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout target repo at tag
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+        run: |
+          printf 'https://oauth2:%s@gitlab.com\n' "$GL_PAT_TOKEN" > "$HOME/.git-credentials"
+          git config --global credential.helper store
+          git clone --depth 1 --branch "${{ inputs.tag }}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/${PROJECT_PATH}.git" app
+          git -C app remote set-url origin "https://gitlab.com/${PROJECT_PATH}.git"
+
+      - name: Install Rust stable and iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Build iOS IPA (no-sign)
+        working-directory: app
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.plan.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
+        run: |
+          SEARCH_ROOTS="src-tauri/gen/apple src-tauri/target"
+          if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
+            git clone --depth 1 --branch "${TAURIFIER_REF}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
+            cargo install --path ../taurifier-src/builder --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
+            (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
+            SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
+          elif [ -f package.json ]; then
+            npm ci
+            [ -d src-tauri/gen/apple ] || npx tauri ios init
+            if [ -f scripts/ios/patch-info-plist.mjs ]; then node scripts/ios/patch-info-plist.mjs; fi
+            npx tauri ios build --target aarch64 --no-sign
+          else
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
+            (cd src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
+          fi
+          mkdir -p ../out-ios
+          IPA=$(find $SEARCH_ROOTS -name '*.ipa' 2>/dev/null | head -n 1 || true)
+          if [ -n "$IPA" ]; then
+            cp "$IPA" ../out-ios/
+          else
+            APP=$(find $SEARCH_ROOTS -path '*gen/apple*' -name '*.app' -type d 2>/dev/null | head -n 1)
+            test -n "$APP" || { echo "::error::no .ipa or .app produced"; exit 1; }
+            rm -rf Payload
+            mkdir -p Payload
+            cp -R "$APP" Payload/
+            zip -qr "../out-ios/${{ needs.plan.outputs.slug }}-ios.ipa" Payload
+          fi
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-${{ needs.plan.outputs.slug }}
+          path: out-ios/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish:
+    name: Publish alpha/beta pre-release to GitLab
+    needs: [plan, build-linux, build-windows, build-android, build-macos, build-ios]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout GitLab scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/gitlab
+          path: forge
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: collected
+
+      - name: Upload packages and publish pre-release
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          PROJECT_PATH: ${{ needs.plan.outputs.project_path }}
+          GROUP_PATH: ${{ needs.plan.outputs.group_path }}
+          SLUG: ${{ needs.plan.outputs.slug }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          python3 - <<'PY'
+          import os, shutil, sys
+          sys.path.insert(0, "forge/.github/scripts/gitlab")
+          from common import (
+              api,
+              create_or_update_release,
+              q,
+              require_token,
+              upload_generic_package,
+              upsert_asset_table,
+              write_sha256sums,
+          )
+
+          token = require_token()
+          project_path = os.environ["PROJECT_PATH"]
+          slug = os.environ["SLUG"]
+          channel = os.environ["CHANNEL"]
+          tag = os.environ["TAG"]
+          dry_run = os.environ.get("DRY_RUN", "").lower() == "true"
+
+          staged = {}
+          os.makedirs("release-assets", exist_ok=True)
+          for root, _, names in os.walk("collected"):
+              for name in sorted(names):
+                  if name == "SHA256SUMS.txt":
+                      continue
+                  src = os.path.join(root, name)
+                  dst = os.path.join("release-assets", name)
+                  if not os.path.exists(dst):
+                      shutil.copyfile(src, dst)
+                      staged[name] = dst
+
+          if not staged:
+              print("::error::No pre-release artifacts were produced.")
+              raise SystemExit(1)
+
+          sums_path = write_sha256sums("release-assets", staged)
+          all_names = sorted(staged) + ["SHA256SUMS.txt"]
+          print(f"Prepared {len(all_names)} {channel} pre-release files for {slug} {tag}: {all_names}")
+          if dry_run:
+              raise SystemExit(0)
+
+          enc_project = q(project_path)
+          proj = api(token, "GET", f"projects/{enc_project}")
+          pid = proj["id"]
+          links = []
+          for name in all_names:
+              local = staged[name] if name in staged else str(sums_path)
+              pkg_url = upload_generic_package(token, enc_project, slug, tag, local, name)
+              links.append({"name": name, "url": pkg_url, "link_type": "package"})
+              print(f"  uploaded {name}")
+
+          badge = "ALPHA" if channel == "alpha" else "BETA"
+          description = (
+              f"> ⚠️ **{badge} Pre-Release (`{tag}`):** Experimental / untested platform builds published "
+              f"to the `{channel}` channel for community testing. Not marked as Latest and never auto-promoted.\n"
+          )
+          description = upsert_asset_table(links, description)
+          msg = create_or_update_release(
+              token,
+              pid,
+              tag,
+              {
+                  "name": f"{slug} {tag} ({badge})",
+                  "tag_name": tag,
+                  "description": description,
+                  "assets": {"links": links},
+              },
+          )
+          print(msg)
+          PY
