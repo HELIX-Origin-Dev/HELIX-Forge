@@ -1,4 +1,32 @@
 {
+  "$schema": "./config.schema.json",
+  "defaults": {
+    "githubOrg": "HELIX-Origin-Dev",
+    "gitlabRootGroup": "HELIX-Origin",
+    "taurifierRef": "v55.9.0-rc.1",
+    "catalogueGroupPath": "HELIX-Origin/Taurifier/Catalogue",
+    "uptimeKvNamespaceId": "901da71f9e35430981c505c1af0955c5",
+    "rustflags": "-D warnings",
+    "dependencies": {
+      "tauriCli": "^2"
+    }
+  },
+  "schedules": {
+    "cleanup-runs.yml": "17 3 * * *",
+    "codeql.yml": "15 4 * * 1",
+    "delete-archived-repos.yml": "0 19 * * 3",
+    "format-fix.yml": "0 12 * * 1",
+    "gitlab-asset-sweep.yml": "23 6 * * *",
+    "gitlab-codeql.yml": "45 4 * * 1",
+    "gitlab-macos-weekly.yml": "17 6 * * *",
+    "gitlab-promote-rc.yml": "47 * * * *",
+    "org-scan.yml": "23 5 * * 1",
+    "release-retry-guard.yml": "23 * * * *",
+    "stale.yml": "30 3 * * *",
+    "sync-release-hub.yml": "23 * * * *",
+    "sync-site-content.yml": "*/30 * * * *",
+    "track-tauri-v3.yml": "0 13 * * *"
+  },
   "projects": [
     {
       "slug": "HELIX-Origin-Dev/.github",
@@ -31,87 +59,110 @@
       "dir": "xplat-lab"
     },
     {
+      "slug": "HELIX-Origin-Dev/Release-Hub",
+      "protected": true,
+      "dir": "release-hub"
+    },
+    {
       "slug": "HELIX-Origin/Taurifier/taurifier",
+      "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/gitlab-profile",
+      "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/gitlab-profile",
+      "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/gitlab-profile",
+      "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/edge-services",
+      "protected": true,
       "visibility": "private"
     },
     {
       "slug": "HELIX-Origin/helix-standards",
+      "protected": true,
       "visibility": "private"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-adshield",
+      "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
+      "protected": true,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-download-engine",
+      "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-mpris",
+      "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-tray",
+      "protected": false,
       "avatar": "taurifier"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/lewdzone",
+      "protected": false,
       "avatar": {
         "icon": "lewdzone.png"
       }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/nh-reader",
+      "protected": false,
       "avatar": {
         "icon": "nh-reader.png"
       }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/r34v-player",
+      "protected": false,
       "avatar": {
         "icon": "r34v-player.png"
       }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/r34g-player",
+      "protected": false,
       "avatar": {
         "icon": "r34g-player.png"
       }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/youtube",
+      "protected": false,
       "avatar": {
         "icon": "youtube.png"
       }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/youtube-music",
+      "protected": false,
       "avatar": {
         "icon": "youtube-music.png"
       }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/pandora",
+      "protected": false,
       "avatar": {
         "icon": "pandora.png"
       }

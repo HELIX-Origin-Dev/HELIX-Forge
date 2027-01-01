@@ -42,8 +42,8 @@ concurrency:
 
 env:
   GITLAB_GROUP_PATH: HELIX-Origin/Taurifier/Catalogue
-  TAURIFIER_REF: v55.9.0-rc.1
-  RUSTFLAGS: "-D warnings"
+  # Shared defaults (taurifierRef, catalogueGroupPath, tauriCli, rustflags)
+  # load dynamically from .github/workflows/config.json in the discover job.
 
 jobs:
   discover:
@@ -55,11 +55,28 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       matrix_macos: ${{ steps.plan.outputs.matrix_macos }}
       matrix_ios: ${{ steps.plan.outputs.matrix_ios }}
+      taurifier_ref: ${{ steps.cfg.outputs.taurifier_ref }}
+      catalogue_group_path: ${{ steps.cfg.outputs.catalogue_group_path }}
+      rustflags: ${{ steps.cfg.outputs.rustflags }}
+      tauri_cli_version: ${{ steps.cfg.outputs.tauri_cli_version }}
     steps:
+      - name: Load shared config.json defaults
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            scripts/export-workflow-config.mjs
+          path: forge-cfg
+
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge-cfg/scripts/export-workflow-config.mjs forge-cfg/.github/workflows/config.json
+
       - name: Plan backfill matrix
         id: plan
         env:
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          GITLAB_GROUP_PATH: ${{ steps.cfg.outputs.catalogue_group_path }}
           ONLY_SLUG: ${{ inputs.slug }}
           ONLY_TAG: ${{ inputs.tag }}
           DRY_RUN: ${{ inputs.dry_run || false }}
@@ -201,13 +218,16 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.discover.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.discover.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.discover.outputs.rustflags }}
         run: |
           TARGET_DIR=src-tauri/target
           if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             git clone --depth 1 --branch "${TAURIFIER_REF}" \
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
-            cargo install tauri-cli --version "^2" --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
             (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
             taurifier --build ../wrapped
             TARGET_DIR=../wrapped/src-tauri/target
@@ -273,13 +293,16 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
           GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TAURIFIER_REF: ${{ needs.discover.outputs.taurifier_ref }}
+          TAURI_CLI_VERSION: ${{ needs.discover.outputs.tauri_cli_version }}
+          RUSTFLAGS: ${{ needs.discover.outputs.rustflags }}
         run: |
           SEARCH_ROOTS="src-tauri/gen/apple src-tauri/target"
           if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             git clone --depth 1 --branch "${TAURIFIER_REF}" \
               "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
             cargo install --path ../taurifier-src/builder --locked
-            cargo install tauri-cli --version "^2" --locked
+            cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
             (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
             (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
             SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"

@@ -1,0 +1,301 @@
+name: Sandbox Runner
+run-name: "Sandbox · ${{ inputs.platform }} · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Target sandbox platform"
+        required: true
+        type: choice
+        default: linux
+        options:
+          - linux
+          - windows
+          - macos
+          - ios
+          - android
+      command:
+        description: "Command to execute on the sandbox runner"
+        required: true
+        default: "uname -a || $PSVersionTable.PSVersion"
+      runner:
+        description: "Optional runner label override (blank uses platform default)"
+        required: false
+        type: string
+        default: ""
+      visual:
+        description: "Linux only: start headless Xvfb (:99) with xplat_snap"
+        required: false
+        type: boolean
+        default: false
+      api_level:
+        description: "Android only: emulator API level"
+        required: false
+        type: choice
+        default: "35"
+        options:
+          - "35"
+          - "34"
+          - "33"
+      ssh_session:
+        description: "Open an interactive SSH session (upterm on macOS/iOS, tmate on Linux)"
+        required: false
+        type: boolean
+        default: false
+      limit_access_to_actor:
+        description: "macOS/iOS only: restrict upterm SSH access to actor's public keys"
+        required: false
+        type: boolean
+        default: false
+      report_gitlab_project:
+        description: "Optional GitLab project path for posting a detailed report"
+        required: false
+        type: string
+        default: ""
+      report_issue_iid:
+        description: "Optional existing GitLab issue IID to comment on"
+        required: false
+        type: string
+        default: ""
+      report_issue_title:
+        description: "Optional custom title when creating a new GitLab report issue"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux Sandbox
+    if: inputs.platform == 'linux'
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 360
+    steps:
+      - name: Prepare headless Xvfb display
+        if: ${{ inputs.visual }}
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb scrot dbus-x11
+          Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "GDK_BACKEND=x11" >> "$GITHUB_ENV"
+          echo "WEBKIT_DISABLE_DMABUF_RENDERER=1" >> "$GITHUB_ENV"
+          echo "WEBKIT_DISABLE_COMPOSITING_MODE=1" >> "$GITHUB_ENV"
+
+      - name: Run command
+        shell: bash
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+        run: |
+          set -x
+          export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+          mkdir -p "$SNAPSHOT_DIR"
+          xplat_snap() {
+            local name="${1:-snapshot}"
+            DISPLAY="${DISPLAY:-:99}" scrot -z "$SNAPSHOT_DIR/${name%.png}.png"
+          }
+          export -f xplat_snap
+          eval "$SANDBOX_COMMAND"
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Interactive session (tmate)
+        if: ${{ inputs.ssh_session }}
+        uses: mxschmitt/action-tmate@v3
+
+  windows:
+    name: Windows Sandbox
+    if: inputs.platform == 'windows'
+    runs-on: ${{ inputs.runner || 'windows-latest' }}
+    timeout-minutes: 360
+    steps:
+      - name: Run command
+        shell: pwsh
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+        run: |
+          $env:SNAPSHOT_DIR = Join-Path $env:GITHUB_WORKSPACE "snapshots"
+          New-Item -ItemType Directory -Force -Path $env:SNAPSHOT_DIR | Out-Null
+          function Xplat-Snap {
+            param([string]$Name = "snapshot")
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $out = Join-Path $env:SNAPSHOT_DIR ("{0}.png" -f ($Name -replace '\.png$', ''))
+            $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose()
+            $bmp.Dispose()
+            Write-Host "[xplat] saved $out"
+          }
+          Invoke-Expression $env:SANDBOX_COMMAND
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  apple:
+    name: macOS / iOS Sandbox
+    if: inputs.platform == 'macos' || inputs.platform == 'ios'
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 180
+    steps:
+      - name: Checkout reporting script
+        if: ${{ inputs.report_gitlab_project != '' }}
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/post-sandbox-report.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Probe environment
+        shell: bash
+        run: |
+          {
+            printf 'OS_VERSION=%s\n' "$(sw_vers -productName) $(sw_vers -productVersion)"
+            printf 'ARCH=%s\n' "$(uname -m)"
+            printf 'XCODE_VERSION=%s\n' "$(xcodebuild -version 2>/dev/null | tr '\n' ' ' | xargs || echo unavailable)"
+            printf 'RUSTC_VERSION=%s\n' "$(rustc --version 2>/dev/null || echo unavailable)"
+            printf 'IOS_TARGETS=%s\n' "$(rustup target list --installed 2>/dev/null | grep -E '^(aarch64-apple-darwin|x86_64-apple-darwin|aarch64-apple-ios)' | tr '\n' ',' | sed 's/,$//' || echo none)"
+          } > "$RUNNER_TEMP/sandbox-env.txt"
+          cat "$RUNNER_TEMP/sandbox-env.txt"
+
+      - name: Run command
+        id: runcmd
+        shell: bash
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+          mkdir -p "$SNAPSHOT_DIR"
+          xplat_snap() {
+            local name="${1:-snapshot}"
+            screencapture -x "$SNAPSHOT_DIR/${name%.png}.png" || true
+            echo "[xplat] saved $name"
+          }
+          export -f xplat_snap
+          start_ts=$(date +%s)
+          set +e
+          bash -c "$SANDBOX_COMMAND" 2>&1 | tee "$RUNNER_TEMP/sandbox-output.log"
+          cmd_exit=${PIPESTATUS[0]}
+          set -e
+          printf 'exit_code=%s\n' "$cmd_exit" >> "$GITHUB_OUTPUT"
+          printf 'duration_sec=%s\n' "$(( $(date +%s) - start_ts ))" >> "$GITHUB_OUTPUT"
+          exit "$cmd_exit"
+
+      - name: Post detailed GitLab report
+        if: ${{ always() && inputs.report_gitlab_project != '' }}
+        shell: bash
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          REPORT_GITLAB_PROJECT: ${{ inputs.report_gitlab_project }}
+          REPORT_ISSUE_IID: ${{ inputs.report_issue_iid }}
+          REPORT_ISSUE_TITLE: ${{ inputs.report_issue_title }}
+          SANDBOX_COMMAND: ${{ inputs.command }}
+          SANDBOX_EXIT_CODE: ${{ steps.runcmd.outputs.exit_code || '1' }}
+          SANDBOX_DURATION_SEC: ${{ steps.runcmd.outputs.duration_sec || '0' }}
+          SANDBOX_SSH_ENABLED: ${{ inputs.ssh_session }}
+        run: |
+          PLATFORM_LABEL="$( [ "${{ inputs.platform }}" = "ios" ] && echo "iOS" || echo "macOS" )"
+          node scripts/post-sandbox-report.mjs \
+            --platform "$PLATFORM_LABEL" \
+            --runner "${{ inputs.runner || 'macos-15' }}" \
+            --labels "sandbox,${{ inputs.platform }}" \
+            --env-file "$RUNNER_TEMP/sandbox-env.txt" \
+            --log-file "$RUNNER_TEMP/sandbox-output.log"
+
+      - name: SSH session (upterm)
+        if: ${{ always() && inputs.ssh_session }}
+        id: upterm
+        uses: owenthereal/action-upterm@v2
+        with:
+          allow-exec: true
+          allow-forwarding: loopback
+          detached: true
+          limit-access-to-actor: ${{ inputs.limit_access_to_actor }}
+          wait-timeout-minutes: 170
+
+      - name: Publish SSH connection string
+        if: ${{ always() && inputs.ssh_session }}
+        shell: bash
+        env:
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
+          UPTERM_SSH_CONFIG: ${{ steps.upterm.outputs.ssh-config }}
+        run: |
+          {
+            echo "### 🔑 ${{ inputs.platform }} Sandbox SSH Session"
+            echo ""
+            echo '```bash'
+            printf '%s\n' "$UPTERM_SSH_COMMAND"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.platform }}-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    name: Android Sandbox
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Enable KVM group permissions
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run command in headless Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -x
+            export SNAPSHOT_DIR="$GITHUB_WORKSPACE/snapshots"
+            mkdir -p "$SNAPSHOT_DIR"
+            xplat_snap() {
+              local name="${1:-snapshot}"
+              adb exec-out screencap -p > "$SNAPSHOT_DIR/${name%.png}.png"
+            }
+            export -f xplat_snap
+            eval "$SANDBOX_COMMAND"
+        env:
+          SANDBOX_COMMAND: ${{ inputs.command }}
+
+      - name: Upload visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-snapshots-${{ github.run_id }}
+          path: snapshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

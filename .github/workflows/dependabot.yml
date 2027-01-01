@@ -1,0 +1,141 @@
+name: Dependabot
+run-name: "Dependabot · ${{ github.event_name }} · ${{ github.ref_name }}"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-${{ github.event.pull_request.number || github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  pr-automation:
+    name: Linked issue & patch auto-merge
+    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@v3
+
+      - name: Open linked tracking issue
+        if: github.event.action == 'opened'
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          DEP_NAMES: ${{ steps.meta.outputs.dependency-names }}
+          UPDATED_JSON: ${{ steps.meta.outputs.updated-dependencies }}
+        run: |
+          set -euo pipefail
+          MARKER="dependabot-linked-issue:${{ github.repository }}:${PR_NUMBER}"
+          EXISTING=$(gh issue list -R "${{ github.repository }}" --state all --search "$MARKER in:body" --json number,url --jq '.[0] // empty | "\(.number) \(.url)"' 2>/dev/null || echo "")
+          if [ -n "$EXISTING" ]; then
+            echo "Linked issue already exists."
+            exit 0
+          fi
+          OLD_VER=$(printf '%s' "$UPDATED_JSON" | jq -r '.[0]["old-version"] // "?"' 2>/dev/null || echo "?")
+          NEW_VER=$(printf '%s' "$UPDATED_JSON" | jq -r '.[0]["new-version"] // "?"' 2>/dev/null || echo "?")
+          if [ "$UPDATE_TYPE" = "semver-patch" ]; then
+            TITLE="🔗 Dependabot: $PR_TITLE (#$PR_NUMBER)"
+            NOTE="Patch update — auto-merge is armed once required checks pass."
+          else
+            TITLE="📦 Dependabot update (manual review): $DEP_NAMES $OLD_VER → $NEW_VER ($UPDATE_TYPE)"
+            NOTE="Above-patch update — left open for manual review per org policy."
+          fi
+          {
+            echo "<!-- $MARKER -->"
+            echo "## 🔗 Linked Pull Request"
+            echo ""
+            echo "[$PR_TITLE]($PR_URL)"
+            echo ""
+            echo "## 📦 Update Details"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Dependency | \`$DEP_NAMES\` |"
+            echo "| Update Type | \`$UPDATE_TYPE\` |"
+            echo "| Version | $OLD_VER → $NEW_VER |"
+            echo ""
+            echo "$NOTE"
+          } > .linked-issue-body.md
+          ISSUE_URL=$(gh issue create -R "${{ github.repository }}" --title "$TITLE" --body-file .linked-issue-body.md)
+          gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "## 🔗 Linked Tracking Issue
+
+          $ISSUE_URL
+
+          $NOTE"
+
+      - name: Enable server-side auto-merge (patch only)
+        if: steps.meta.outputs.update-type == 'semver-patch'
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR_NUMBER" --repo "${{ github.repository }}" --auto --squash --delete-branch
+
+  patch-release:
+    name: Patch-release Dependabot merge
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Bump ') && contains(github.event.head_commit.message, ' from ') && !contains(github.event.head_commit.message, 'release:')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 1
+      - name: Bump patch version, changelog, and tag
+        env:
+          COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          CUR=""
+          if [ -f package.json ]; then CUR=$(node -p "require('./package.json').version"); fi
+          if [ -f VERSION ]; then
+            VER_CUR=$(tr -d ' \r\n' < VERSION)
+            if [ -z "$CUR" ]; then
+              CUR="$VER_CUR"
+            else
+              IFS=. read -r A1 A2 A3 <<< "$CUR"
+              IFS=. read -r B1 B2 B3 <<< "$VER_CUR"
+              if [ "${B1:-0}" -gt "${A1:-0}" ] || { [ "${B1:-0}" -eq "${A1:-0}" ] && [ "${B2:-0}" -gt "${A2:-0}" ]; } || { [ "${B1:-0}" -eq "${A1:-0}" ] && [ "${B2:-0}" -eq "${A2:-0}" ] && [ "${B3:-0}" -gt "${A3:-0}" ]; }; then
+                CUR="$VER_CUR"
+              fi
+            fi
+          fi
+          IFS=. read -r MAJ MIN PAT <<< "$CUR"
+          NEXT="$MAJ.$MIN.$((PAT + 1))"
+          echo "$NEXT" > VERSION
+          if [ -f package.json ]; then npm version "$NEXT" --no-git-tag-version >/dev/null; fi
+          SUBJECT=$(printf '%s' "$COMMIT_SUBJECT" | head -n 1)
+          DATE=$(date -u +%F)
+          awk -v ver="$NEXT" -v date="$DATE" -v subj="$SUBJECT" '
+            BEGIN { inserted = 0 }
+            /^## \[/ && !inserted {
+              print "## [" ver "] - " date
+              print ""
+              print "### Changed"
+              print ""
+              print "- **Dependencies:** " subj " (automated Dependabot patch release)"
+              print ""
+              inserted = 1
+            }
+            { print }
+            END { if (!inserted) { print "## [" ver "] - " date; print ""; print "### Changed"; print ""; print "- **Dependencies:** " subj " (automated Dependabot patch release)" } }
+          ' CHANGELOG.md > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "release: v$NEXT - Dependabot update ($SUBJECT)"
+          git tag -a "v$NEXT" -m "Release v$NEXT"
+          git push origin HEAD:main "refs/tags/v$NEXT"

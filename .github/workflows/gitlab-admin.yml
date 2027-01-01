@@ -1,0 +1,56 @@
+name: GitLab Admin
+run-name: "GitLab Admin · ${{ inputs.task }} · ${{ inputs.dry_run && 'dry-run' || 'apply' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Administration task to run"
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - publicize
+          - protect
+          - avatars
+          - prune-scaffolds
+      dry_run:
+        description: "Preview planned changes without mutating GitLab"
+        required: false
+        type: boolean
+        default: false
+      scaffolds:
+        description: "Comma-separated catalogue slugs for prune-scaffolds"
+        required: false
+        type: string
+        default: "facebook,messenger,reddit,soundcloud,spotify,twitch"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitlab-admin
+  cancel-in-progress: false
+
+jobs:
+  admin:
+    name: Run GitLab administration task
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout HELIX Forge
+        uses: actions/checkout@v7
+
+      - name: Execute GitLab admin task
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          TASK: ${{ inputs.task }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          SCAFFOLDS: ${{ inputs.scaffolds }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 scripts/gitlab-admin.py "$TASK" --dry-run --scaffolds "$SCAFFOLDS"
+          else
+            python3 scripts/gitlab-admin.py "$TASK" --scaffolds "$SCAFFOLDS"
+          fi

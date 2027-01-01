@@ -51,11 +51,15 @@ jobs:
         with:
           node-version: 'lts/*'
 
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
+
       - name: Sync Markdown, ITCSS, and scripts to Cloudflare KV
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          UPTIME_KV_NAMESPACE_ID: ${{ vars.UPTIME_KV_NAMESPACE_ID || '901da71f9e35430981c505c1af0955c5' }}
+          UPTIME_KV_NAMESPACE_ID: ${{ vars.UPTIME_KV_NAMESPACE_ID || steps.cfg.outputs.uptime_kv_namespace_id }}
           CONTENT_VERSION: ${{ github.sha }}
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |

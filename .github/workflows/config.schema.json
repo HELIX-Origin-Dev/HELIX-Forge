@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HELIX-Forge Workflow Configuration",
+  "description": "Single source of truth for shared workflow defaults, dependency pins, cron schedules, and managed repositories/groups.",
+  "type": "object",
+  "required": ["defaults", "schedules", "projects", "groups"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "defaults": {
+      "type": "object",
+      "required": ["githubOrg", "gitlabRootGroup", "taurifierRef", "catalogueGroupPath", "uptimeKvNamespaceId", "rustflags", "dependencies"],
+      "additionalProperties": true,
+      "properties": {
+        "githubOrg": {
+          "type": "string",
+          "description": "GitHub organization login managed by HELIX-Forge."
+        },
+        "gitlabRootGroup": {
+          "type": "string",
+          "description": "Root GitLab group path managed by HELIX-Forge."
+        },
+        "taurifierRef": {
+          "type": "string",
+          "description": "Git tag, branch, or SHA of Taurifier used by release and backfill workflows."
+        },
+        "catalogueGroupPath": {
+          "type": "string",
+          "description": "GitLab group path hosting app profile repositories."
+        },
+        "uptimeKvNamespaceId": {
+          "type": "string",
+          "description": "Cloudflare KV namespace ID for Edge Services uptime and site content."
+        },
+        "rustflags": {
+          "type": "string",
+          "description": "RUSTFLAGS applied across release and sandbox builds."
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "properties": {
+            "tauriCli": {
+              "type": "string",
+              "description": "Version constraint for cargo install tauri-cli."
+            }
+          }
+        }
+      }
+    },
+    "schedules": {
+      "type": "object",
+      "description": "Map of workflow filename -> 5-field UTC cron expression (synced into YAML via scripts/sync-workflow-config.mjs).",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(\\S+\\s+){4}\\S+$"
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "protected"],
+        "additionalProperties": true,
+        "properties": {
+          "slug": { "type": "string" },
+          "protected": { "type": "boolean" },
+          "dir": { "type": "string" },
+          "visibility": { "type": "string", "enum": ["public", "private"] },
+          "avatar": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["icon"],
+                "properties": {
+                  "icon": { "type": "string" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug"],
+        "additionalProperties": true,
+        "properties": {
+          "slug": { "type": "string" },
+          "avatar": { "type": "string" }
+        }
+      }
+    }
+  }
+}

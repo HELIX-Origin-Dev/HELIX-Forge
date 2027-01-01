@@ -1,0 +1,318 @@
+name: Sites & Edge Services
+run-name: "Sites · ${{ github.event_name }} · ${{ inputs.task || 'sync-all' }}"
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+    - cron: "23 * * * *"
+  repository_dispatch:
+    types:
+      - site-content-updated
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Site task to run"
+        required: true
+        type: choice
+        default: sync-all
+        options:
+          - sync-all
+          - sync-content
+          - sync-release-hub
+          - deploy-all
+          - deploy-health
+          - deploy-cloud
+          - verify-edge
+      ref:
+        description: "Git ref for Site-Content or Edge-Services"
+        required: false
+        type: string
+        default: main
+      slug:
+        description: "Optional single slug for release-hub sync"
+        required: false
+        type: string
+        default: ""
+      tag:
+        description: "Optional single tag for release-hub sync"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Preview Site-Content sync without uploading to KV"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sites-${{ inputs.task || 'sync-all' }}
+  cancel-in-progress: false
+
+jobs:
+  sync-content:
+    name: Sync Site-Content to Cloudflare KV
+    if: (github.event_name == 'schedule' && github.event.schedule == '*/30 * * * *') || github.event_name == 'repository_dispatch' || inputs.task == 'sync-all' || inputs.task == 'sync-content'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout HELIX Forge
+        uses: actions/checkout@v7
+        with:
+          path: forge
+
+      - name: Checkout Site-Content (private)
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/Site-Content
+          ref: ${{ inputs.ref || 'main' }}
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          path: site-content
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge/scripts/export-workflow-config.mjs forge/.github/workflows/config.json
+
+      - name: Sync Markdown, ITCSS, and scripts to KV
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          UPTIME_KV_NAMESPACE_ID: ${{ vars.UPTIME_KV_NAMESPACE_ID || steps.cfg.outputs.uptime_kv_namespace_id }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          SHA="$(git -C site-content rev-parse --short HEAD)"
+          export CONTENT_VERSION="$SHA"
+          if [ "$DRY_RUN" = "true" ]; then
+            node forge/scripts/sync-site-content.mjs --source site-content --dry-run
+          else
+            node forge/scripts/sync-site-content.mjs --source site-content
+          fi
+
+  sync-release-hub:
+    name: Mirror GitLab releases to Release Hub
+    if: (github.event_name == 'schedule' && github.event.schedule == '23 * * * *') || inputs.task == 'sync-all' || inputs.task == 'sync-release-hub'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout HELIX Forge
+        uses: actions/checkout@v7
+
+      - name: Checkout Release Hub
+        uses: actions/checkout@v7
+        with:
+          repository: HELIX-Origin-Dev/Release-Hub
+          token: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          path: release-hub
+
+      - name: Sync release notes from GitLab
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          SLUG: ${{ inputs.slug }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_HUB_DIR: ${{ github.workspace }}/release-hub
+        run: python3 scripts/sync-releases.py
+
+      - name: Commit refreshed README card links
+        working-directory: release-hub
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README card links unchanged"
+          else
+            git config user.name "HELIX Release Sync"
+            git config user.email "actions@github.com"
+            git add README.md
+            git commit -m "docs(readme): refresh card links to latest mirrored releases"
+            git push
+          fi
+
+  verify-edge:
+    name: Verify Edge-Services
+    if: inputs.task == 'deploy-all' || inputs.task == 'deploy-health' || inputs.task == 'deploy-cloud' || inputs.task == 'verify-edge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      uptime_kv_namespace_id: ${{ steps.cfg.outputs.uptime_kv_namespace_id }}
+    steps:
+      - name: Load config.json defaults
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/config.json
+            scripts/export-workflow-config.mjs
+          path: forge-cfg
+
+      - name: Export config.json defaults
+        id: cfg
+        run: node forge-cfg/scripts/export-workflow-config.mjs forge-cfg/.github/workflows/config.json
+
+      - name: Checkout Edge-Services (GitLab)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          REF="${{ inputs.ref || 'main' }}"
+          REPO_URL="https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/edge-services.git"
+          if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            git clone "$REPO_URL" edge
+            git -C edge checkout -q "$REF"
+          else
+            git clone --depth 1 --branch "$REF" "$REPO_URL" edge
+          fi
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: npm
+          cache-dependency-path: edge/package-lock.json
+
+      - name: Install, build, typecheck, and test
+        working-directory: edge
+        run: npm ci && npm run build:health-css && npm run build:site-content && npm run typecheck && npm test
+
+  deploy-health:
+    name: Deploy health worker
+    needs: verify-edge
+    if: inputs.task == 'deploy-all' || inputs.task == 'deploy-health'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Edge-Services (GitLab)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          REF="${{ inputs.ref || 'main' }}"
+          REPO_URL="https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/edge-services.git"
+          if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            git clone "$REPO_URL" .
+            git checkout -q "$REF"
+          else
+            git clone --depth 1 --branch "$REF" "$REPO_URL" .
+          fi
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: npm
+
+      - name: Install and build
+        run: npm ci && npm run build:health-css && npm run build:site-content
+
+      - name: Build deploy Wrangler config
+        env:
+          WORKER_NAME: ${{ vars.HEALTH_WORKER_NAME || 'helix-health' }}
+          CLOUD_WORKER_NAME: ${{ vars.CLOUD_WORKER_NAME || 'helix-cloud' }}
+          ORG_LOGIN: ${{ vars.ORG_LOGIN || 'HELIX-Origin-Dev' }}
+          ZONE_NAME: ${{ vars.ZONE_NAME || 'helix-origin.club' }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          HEALTH_HOST: ${{ vars.HEALTH_HOST || 'health.helix-origin.club' }}
+          CLOUD_HOST: ${{ vars.CLOUD_HOST || 'taurifier.helix-origin.club' }}
+          REPO_PREFIX: ${{ vars.REPO_PREFIX || 'taurifier' }}
+          SITE_TITLE: ${{ vars.SITE_TITLE || 'HELIX Origin' }}
+          SITE_DESCRIPTION: ${{ vars.SITE_DESCRIPTION || 'Live status and 90-day uptime for HELIX Origin services.' }}
+          PORTAL_FAVICON_URL: ${{ vars.PORTAL_FAVICON_URL || '' }}
+          REPO_OVERRIDES_JSON: ${{ vars.REPO_OVERRIDES_JSON || '' }}
+          UPTIME_KV_NAMESPACE_ID: ${{ vars.UPTIME_KV_NAMESPACE_ID || needs.verify-edge.outputs.uptime_kv_namespace_id }}
+          GITLAB_GROUP_ID: ${{ vars.GITLAB_GROUP_ID || '' }}
+          GITLAB_GROUP_PATH: ${{ vars.GITLAB_GROUP_PATH || '' }}
+          CATALOG_REFRESH_SECRET: ${{ secrets.CATALOG_REFRESH_SECRET || '' }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("workers/health/wrangler.jsonc", "utf8"));
+            if (process.env.WORKER_NAME) cfg.name = process.env.WORKER_NAME;
+            if (process.env.UPTIME_KV_NAMESPACE_ID) {
+              cfg.kv_namespaces = [{ binding: "UPTIME", id: process.env.UPTIME_KV_NAMESPACE_ID }];
+            }
+            cfg.vars = {
+              ...(cfg.vars || {}),
+              ...(process.env.ORG_LOGIN ? { ORG_LOGIN: process.env.ORG_LOGIN } : {}),
+              ...(process.env.ZONE_NAME ? { ZONE_NAME: process.env.ZONE_NAME } : {}),
+              ...(process.env.CF_ZONE_ID ? { CF_ZONE_ID: process.env.CF_ZONE_ID } : {}),
+              ...(process.env.HEALTH_HOST ? { HEALTH_HOST: process.env.HEALTH_HOST } : {}),
+              ...(process.env.CLOUD_HOST ? { CLOUD_HOST: process.env.CLOUD_HOST } : {}),
+              ...(process.env.REPO_PREFIX ? { REPO_PREFIX: process.env.REPO_PREFIX } : {}),
+              ...(process.env.SITE_TITLE ? { SITE_TITLE: process.env.SITE_TITLE } : {}),
+              ...(process.env.SITE_DESCRIPTION ? { SITE_DESCRIPTION: process.env.SITE_DESCRIPTION } : {}),
+              ...(process.env.PORTAL_FAVICON_URL ? { PORTAL_FAVICON_URL: process.env.PORTAL_FAVICON_URL } : {}),
+              ...(process.env.REPO_OVERRIDES_JSON ? { REPO_OVERRIDES_JSON: process.env.REPO_OVERRIDES_JSON } : {}),
+              ...(process.env.WORKER_NAME ? { HEALTH_WORKER_NAME: process.env.WORKER_NAME } : {}),
+              ...(process.env.CLOUD_WORKER_NAME ? { CLOUD_WORKER_NAME: process.env.CLOUD_WORKER_NAME } : {}),
+              ...(process.env.GITLAB_GROUP_ID ? { GITLAB_GROUP_ID: process.env.GITLAB_GROUP_ID } : {}),
+              ...(process.env.GITLAB_GROUP_PATH ? { GITLAB_GROUP_PATH: process.env.GITLAB_GROUP_PATH } : {}),
+              ...(process.env.CATALOG_REFRESH_SECRET ? { CATALOG_REFRESH_SECRET: process.env.CATALOG_REFRESH_SECRET } : {}),
+            };
+            fs.writeFileSync("workers/health/wrangler.local.jsonc", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Deploy health worker to Cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config workers/health/wrangler.local.jsonc
+
+  deploy-cloud:
+    name: Deploy cloud worker
+    needs: verify-edge
+    if: inputs.task == 'deploy-all' || inputs.task == 'deploy-cloud'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Edge-Services (GitLab)
+        env:
+          GL_PAT_TOKEN: ${{ secrets.GL_PAT_TOKEN }}
+        run: |
+          REF="${{ inputs.ref || 'main' }}"
+          REPO_URL="https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/edge-services.git"
+          if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            git clone "$REPO_URL" .
+            git checkout -q "$REF"
+          else
+            git clone --depth 1 --branch "$REF" "$REPO_URL" .
+          fi
+
+      - name: Setup Node LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build deploy Wrangler config
+        env:
+          WORKER_NAME: ${{ vars.CLOUD_WORKER_NAME || 'helix-cloud' }}
+          ORG_LOGIN: ${{ vars.ORG_LOGIN || 'HELIX-Origin-Dev' }}
+          REPO_PREFIX: ${{ vars.REPO_PREFIX || 'taurifier' }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("workers/cloud/wrangler.jsonc", "utf8"));
+            if (process.env.WORKER_NAME) cfg.name = process.env.WORKER_NAME;
+            cfg.vars = {
+              ...(cfg.vars || {}),
+              ...(process.env.ORG_LOGIN ? { ORG_LOGIN: process.env.ORG_LOGIN } : {}),
+              ...(process.env.REPO_PREFIX ? { REPO_PREFIX: process.env.REPO_PREFIX } : {}),
+              ...(process.env.WORKER_NAME ? { CLOUD_WORKER_NAME: process.env.WORKER_NAME } : {}),
+            };
+            fs.writeFileSync("workers/cloud/wrangler.local.jsonc", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Deploy cloud worker to Cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config workers/cloud/wrangler.local.jsonc
