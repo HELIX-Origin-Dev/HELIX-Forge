@@ -281,6 +281,48 @@ jobs:
         with:
           node-version: 'lts/*'
 
+      - name: Prepare Windows code signing certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CODESIGN_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CODESIGN_CERT_THUMBPRINT }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
+            Write-Warning "WINDOWS_CERTIFICATE secret is not set; Windows artifacts will be packaged unsigned."
+            exit 0
+          }
+          $cleanB64 = $env:WINDOWS_CERTIFICATE -replace '\s+', ''
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'helix-origin-codesign.pfx'
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($cleanB64))
+          $securePwd = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $securePwd
+          $actual = $cert.Thumbprint.ToUpperInvariant()
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERT_THUMBPRINT)) {
+            $expected = ($env:WINDOWS_CODESIGN_CERT_THUMBPRINT -replace '\s+', '').ToUpperInvariant()
+            if ($actual -ne $expected) {
+              Remove-Item -LiteralPath "Cert:\CurrentUser\My\$actual" -Force -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+              throw "Imported PFX certificate thumbprint does not match WINDOWS_CODESIGN_CERT_THUMBPRINT."
+            }
+          }
+          $cfgPath = Join-Path $env:RUNNER_TEMP 'windows-signing.json'
+          $cfg = @{
+            bundle = @{
+              windows = @{
+                certificateThumbprint = $actual
+                digestAlgorithm = 'sha256'
+                timestampUrl = 'http://timestamp.digicert.com'
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content -Path $cfgPath -Value $cfg -Encoding utf8
+          "HELIX_CODESIGN_PFX=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "HELIX_CODESIGN_THUMBPRINT=$actual" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "HELIX_SIGNING_CONFIG=$cfgPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "HELIX_SIGNING_PREPARED=true" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Prepared Windows code signing cert (thumbprint=$($actual.Substring(0,8))...)."
+
       - name: Build Windows bundles
         shell: pwsh
         working-directory: app
@@ -291,6 +333,10 @@ jobs:
           RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
         run: |
           $bundleDir = "src-tauri\target\release\bundle"
+          $signArgs = @()
+          if ($env:HELIX_SIGNING_PREPARED -eq 'true' -and (Test-Path $env:HELIX_SIGNING_CONFIG)) {
+            $signArgs = @('--config', $env:HELIX_SIGNING_CONFIG)
+          }
           if (((Test-Path "taurifier.json") -or (Test-Path "manifest.json")) -and !(Test-Path "src-tauri")) {
             $profileAbs = (Resolve-Path .).Path
             git clone --depth 1 --branch $env:TAURIFIER_REF `
@@ -300,7 +346,7 @@ jobs:
             cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Push-Location ../taurifier-src
-            taurifier $profileAbs --out "$profileAbs/../wrapped"
+            taurifier $profileAbs --out "$profileAbs/../wrapped" @signArgs
             Pop-Location
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             if ((Test-Path "..\wrapped\package.json") -and -not (Test-Path "..\wrapped\node_modules")) {
@@ -314,11 +360,11 @@ jobs:
             $bundleDir = "..\wrapped\src-tauri\target\release\bundle"
           } elseif (Test-Path "package.json") {
             npm ci
-            npx tauri build --bundles nsis,msi
+            npx tauri build --bundles nsis,msi @signArgs
           } else {
             cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
             Push-Location src-tauri
-            cargo tauri build --bundles nsis,msi
+            cargo tauri build --bundles nsis,msi @signArgs
             Pop-Location
           }
           $out = "..\out-windows-${{ matrix.arch }}"
@@ -327,6 +373,40 @@ jobs:
             Where-Object { $_.Extension -in ".exe", ".msi" } |
             Copy-Item -Destination $out
           Get-ChildItem -Path $out
+
+      - name: Verify Windows code signatures
+        if: env.HELIX_SIGNING_PREPARED == 'true'
+        shell: pwsh
+        run: |
+          $out = "out-windows-${{ matrix.arch }}"
+          $files = Get-ChildItem -Path $out -File | Where-Object { $_.Extension -in ".exe", ".msi" }
+          if (-not $files) {
+            throw "No Windows .exe/.msi artifacts found in $out to verify."
+          }
+          $expected = ($env:HELIX_CODESIGN_THUMBPRINT -replace '\s+', '').ToUpperInvariant()
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            if ($null -eq $sig.SignerCertificate) {
+              throw "Expected signed artifact but no signature found on $($f.Name) (status=$($sig.Status))."
+            }
+            if ($expected -and ($sig.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $expected)) {
+              throw "Signature thumbprint mismatch on $($f.Name)."
+            }
+            Write-Host "Verified Authenticode signature on $($f.Name) (status=$($sig.Status), timestamp=$($null -ne $sig.TimeStamperCertificate))."
+          }
+
+      - name: Cleanup Windows code signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:HELIX_CODESIGN_THUMBPRINT) {
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($env:HELIX_CODESIGN_THUMBPRINT)" -Force -ErrorAction SilentlyContinue
+          }
+          foreach ($p in @($env:HELIX_CODESIGN_PFX, $env:HELIX_SIGNING_CONFIG)) {
+            if ($p -and (Test-Path -LiteralPath $p)) {
+              Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+            }
+          }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v7
@@ -621,6 +701,35 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Prepare Windows code signing certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CODESIGN_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CODESIGN_CERT_THUMBPRINT }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
+            Write-Warning "WINDOWS_CERTIFICATE secret is not set; Taurifier Windows binary will be unsigned."
+            exit 0
+          }
+          $cleanB64 = $env:WINDOWS_CERTIFICATE -replace '\s+', ''
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'helix-origin-codesign.pfx'
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($cleanB64))
+          $securePwd = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $securePwd
+          $actual = $cert.Thumbprint.ToUpperInvariant()
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERT_THUMBPRINT)) {
+            $expected = ($env:WINDOWS_CODESIGN_CERT_THUMBPRINT -replace '\s+', '').ToUpperInvariant()
+            if ($actual -ne $expected) {
+              Remove-Item -LiteralPath "Cert:\CurrentUser\My\$actual" -Force -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+              throw "Imported PFX certificate thumbprint does not match WINDOWS_CODESIGN_CERT_THUMBPRINT."
+            }
+          }
+          "HELIX_CODESIGN_PFX=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "HELIX_CODESIGN_THUMBPRINT=$actual" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "HELIX_SIGNING_PREPARED=true" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Build builder binary
         shell: pwsh
         working-directory: src/builder
@@ -631,7 +740,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $out = "..\out-windows-${{ matrix.arch }}"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Copy-Item target/release/taurifier.exe "$out/taurifier-windows-${{ matrix.arch }}.exe"
+          $dest = Join-Path $out "taurifier-windows-${{ matrix.arch }}.exe"
+          Copy-Item target/release/taurifier.exe $dest
+          if ($env:HELIX_SIGNING_PREPARED -eq 'true') {
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw "signtool.exe not found on runner." }
+            & $signtool.FullName sign /sha1 $env:HELIX_CODESIGN_THUMBPRINT /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $dest
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $sig = Get-AuthenticodeSignature -LiteralPath $dest
+            if ($null -eq $sig.SignerCertificate -or $sig.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $env:HELIX_CODESIGN_THUMBPRINT) {
+              throw "Authenticode signature verification failed on $dest (status=$($sig.Status))."
+            }
+            Write-Host "Verified Authenticode signature on $dest (status=$($sig.Status), timestamp=$($null -ne $sig.TimeStamperCertificate))."
+          }
+
+      - name: Cleanup Windows code signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:HELIX_CODESIGN_THUMBPRINT) {
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($env:HELIX_CODESIGN_THUMBPRINT)" -Force -ErrorAction SilentlyContinue
+          }
+          if ($env:HELIX_CODESIGN_PFX -and (Test-Path -LiteralPath $env:HELIX_CODESIGN_PFX)) {
+            Remove-Item -LiteralPath $env:HELIX_CODESIGN_PFX -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v7
