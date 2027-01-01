@@ -1,5 +1,5 @@
 name: Sandbox Runner
-run-name: "Sandbox · ${{ inputs.platform }} · ${{ github.ref_name }}"
+run-name: "Sandbox · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.platform }}"
 
 on:
   workflow_dispatch:

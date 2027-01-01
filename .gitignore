@@ -60,6 +60,8 @@ Thumbs.db
 desktop.ini
 
 # ── Scratch / temporary ───────────────────────────────────────────────────
+__pycache__/
+*.pyc
 *.tmp
 *.bak
 *.orig

@@ -1,5 +1,5 @@
 name: GitLab Crate & Plugin Release
-run-name: "GitLab Crate Release · ${{ inputs.project_path }} · ${{ inputs.tag }}"
+run-name: "GitLab Crate Release · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.project_path }} · ${{ inputs.tag }}"
 
 on:
   workflow_dispatch:

@@ -22,7 +22,6 @@ const CANONICAL_WORKFLOW_NAMES = {
   'label-sync.yml': 'Label Sync',
   'cleanup-runs.yml': 'Cleanup Runs',
   'release-scan.yml': 'Release Scan',
-  'release-autofix.yml': 'Release Autofix',
 };
 
 /**

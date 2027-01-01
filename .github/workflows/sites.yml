@@ -1,5 +1,5 @@
 name: Sites & Edge Services
-run-name: "Sites · ${{ github.event_name }} · ${{ inputs.task || 'sync-all' }}"
+run-name: "Sites · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.task || 'sync-all' }}"
 
 on:
   schedule:

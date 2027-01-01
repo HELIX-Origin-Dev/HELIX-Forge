@@ -1,5 +1,5 @@
 name: GitLab Admin
-run-name: "GitLab Admin · ${{ inputs.task }} · ${{ inputs.dry_run && 'dry-run' || 'apply' }}"
+run-name: "GitLab Admin · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.task }}"
 
 on:
   workflow_dispatch:
