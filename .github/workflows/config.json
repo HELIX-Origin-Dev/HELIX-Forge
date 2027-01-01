@@ -3,7 +3,7 @@
   "defaults": {
     "githubOrg": "HELIX-Origin-Dev",
     "gitlabRootGroup": "HELIX-Origin",
-    "taurifierRef": "v55.12.1",
+    "taurifierRef": "v55.13.0",
     "catalogueGroupPath": "HELIX-Origin/Taurifier/Catalogue",
     "uptimeKvNamespaceId": "901da71f9e35430981c505c1af0955c5",
     "rustflags": "-D warnings",
