@@ -16,6 +16,7 @@ from common import (  # noqa: E402
     download_asset,
     get_all,
     has_complete_assets,
+    is_scannable_catalogue_project,
     manifest_platforms_remote,
     q,
     require_token,
@@ -89,9 +90,11 @@ def main() -> int:
     promoted = 0
     failures = 0
     for proj in projects:
+        if not is_scannable_catalogue_project(proj):
+            continue
         path = proj.get("path", "")
         pid = proj.get("id")
-        if not path or not pid:
+        if not pid:
             continue
         try:
             releases = get_all(token, f"projects/{pid}/releases", per_page=20, max_pages=3)

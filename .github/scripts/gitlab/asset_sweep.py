@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
     get_all,
+    is_scannable_catalogue_project,
     manifest_platforms_remote,
     missing_slots,
     q,
@@ -39,9 +40,9 @@ def main() -> int:
     projects = get_all(token, f"groups/{q(group)}/projects")
     dispatches = 0
     for project in projects:
-        slug = project.get("path")
-        if not slug or project.get("archived"):
+        if not is_scannable_catalogue_project(project):
             continue
+        slug = project.get("path")
         if only_slug and slug != only_slug:
             continue
         pid = project.get("id")

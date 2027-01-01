@@ -98,8 +98,10 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const config = JSON.parse(
     fs.readFileSync(path.join(labRoot, '.github', 'workflows', 'config.json'), 'utf8')
   );
+  const githubOrg = String(config.defaults?.githubOrg || 'HELIX-Origin-Dev').trim();
   const slugs = (config.projects || [])
-    .map((p) => p.slug)
+    .map((p) => String(p.slug || '').trim())
+    .filter((s) => s.startsWith(`${githubOrg}/`) && s.split('/').length === 2)
     .filter((s) => !onlyRepo || s === onlyRepo);
 
   let dispatched = 0;

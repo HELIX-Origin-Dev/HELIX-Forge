@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,13 +54,31 @@ def api(token: str, method: str, path: str, payload: dict | None = None, timeout
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8")
-            return json.loads(raw) if raw else None
-    except urllib.error.HTTPError as exc:
-        raise ApiError(exc.code, path, exc.read().decode("utf-8", "replace")[:300]) from exc
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 and attempt < 2:
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                wait = min(10.0, float(retry_after)) if retry_after and retry_after.isdigit() else 2.0 * (attempt + 1)
+                time.sleep(wait)
+                continue
+            raise ApiError(exc.code, path, exc.read().decode("utf-8", "replace")[:300]) from exc
+
+
+def is_scannable_catalogue_project(project: dict) -> bool:
+    """Return True only for active Catalogue app repos (skip archived, deleted, profile)."""
+    slug = str(project.get("path") or "").strip()
+    if not slug or project.get("archived"):
+        return False
+    if "deletion_scheduled" in slug or slug == "gitlab-profile":
+        return False
+    if project.get("marked_for_deletion_on") or project.get("pending_delete"):
+        return False
+    return True
 
 
 def get_all(token: str, path: str, per_page: int = 100, max_pages: int = 10) -> list[dict]:

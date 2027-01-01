@@ -16,6 +16,7 @@ from common import (  # noqa: E402
     api,
     download_asset,
     get_all,
+    is_scannable_catalogue_project,
     manifest_platforms_remote,
     q,
     require_token,
@@ -35,9 +36,9 @@ def cmd_discover(args: argparse.Namespace) -> int:
     projects = get_all(token, f"groups/{q(group)}/projects")
     entries: list[dict] = []
     for project in projects:
-        slug = project.get("path")
-        if not slug or project.get("archived"):
+        if not is_scannable_catalogue_project(project):
             continue
+        slug = project.get("path")
         if only_slug and slug != only_slug:
             continue
         pid = project.get("id")
