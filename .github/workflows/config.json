@@ -77,6 +77,12 @@
       "dir": "release-hub"
     },
     {
+      "slug": "HELIX-Origin/gitlab-profile",
+      "kind": "profile",
+      "protected": true,
+      "avatar": "gitlab"
+    },
+    {
       "slug": "HELIX-Origin/Taurifier/taurifier",
       "kind": "taurifier",
       "protected": true,
@@ -86,19 +92,19 @@
       "slug": "HELIX-Origin/Taurifier/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "taurifier"
+      "avatar": "gitlab"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "taurifier"
+      "avatar": "gitlab"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "taurifier"
+      "avatar": "gitlab"
     },
     {
       "slug": "HELIX-Origin/edge-services",
@@ -122,7 +128,7 @@
       "slug": "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "taurifier"
+      "avatar": "gitlab"
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-download-engine",

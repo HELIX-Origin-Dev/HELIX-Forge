@@ -76,7 +76,11 @@ def upload_avatar(token, pid, icon_file, kind="projects"):
 def run_avatars(token, cfg, icon_dir, dry_run):
     group_icons = {e["slug"]: e["avatar"] for e in cfg.get("groups", []) if "avatar" in e}
     project_icons = {e["slug"]: e["avatar"] for e in cfg.get("projects", []) if "avatar" in e}
-    named = {"org": os.path.join(icon_dir, "org.png"), "taurifier": os.path.join(icon_dir, "taurifier.png")}
+    named = {
+        "org": os.path.join(icon_dir, "org.png"),
+        "taurifier": os.path.join(icon_dir, "taurifier.png"),
+        "gitlab": os.path.join(icon_dir, "gitlab.png"),
+    }
 
     def resolve_icon(spec):
         if isinstance(spec, str):
