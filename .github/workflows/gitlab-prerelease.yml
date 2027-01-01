@@ -2,7 +2,7 @@
 # Targets all five platforms (Linux, Windows, Android, macOS, iOS) for explicit
 # `-alpha.N` and `-beta.N` pre-release tags only; never promotes to stable.
 name: GitLab Pre-Release
-run-name: "GitLab Pre-Release · ${{ inputs.channel }} · ${{ inputs.target }} ${{ inputs.tag }} (${{ inputs.platforms }})"
+run-name: "GitLab Pre-Release · ${{ github.event_name }} · ${{ github.ref_name }} · ${{ inputs.channel }} · ${{ inputs.target }} ${{ inputs.tag }} (${{ inputs.platforms }})"
 
 on:
   workflow_dispatch:
