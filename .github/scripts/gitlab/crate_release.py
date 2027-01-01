@@ -19,7 +19,8 @@ from common import (  # noqa: E402
 )
 
 
-def render_notes(slug: str, tag: str, changelog_path: Path) -> str:
+def render_notes(slug: str, tag: str, changelog_path: Path, display_name: str | None = None) -> str:
+    label = (display_name or "").strip() or slug
     base_ver = re.sub(r"-(alpha|beta|rc)\.\d+$", "", tag.lstrip("v"))
     notes_body = ""
     if changelog_path.is_file():
@@ -35,7 +36,7 @@ def render_notes(slug: str, tag: str, changelog_path: Path) -> str:
     channel = "Pre-Release" if re.search(r"-(alpha|beta|rc)\.\d+$", tag) else "Stable Release"
     return "\n".join(
         [
-            f"# \U0001F4E6 {slug} {tag}",
+            f"# \U0001F4E6 {label} {tag}",
             "",
             f"> **{channel}** — verified on `ubuntu-24.04` with `RUSTFLAGS=-D warnings`.",
             "",
@@ -61,12 +62,12 @@ def main() -> int:
     dist = Path(args.dist)
     dry_run = args.dry_run or os.environ.get("DRY_RUN", "").lower() == "true"
 
-    notes = render_notes(slug, tag, Path(args.changelog))
     archive_name = f"{slug}-{tag}.tar.gz"
     notes_path = dist / "RELEASE_NOTES.md"
-    notes_path.write_text(notes, encoding="utf-8")
 
     if dry_run:
+        notes = render_notes(slug, tag, Path(args.changelog))
+        notes_path.write_text(notes, encoding="utf-8")
         print(notes)
         print(f"DRY_RUN crate/plugin publish skipped for {slug} {tag}")
         return 0
@@ -75,6 +76,10 @@ def main() -> int:
     enc_project = q(args.project_path.strip("/"))
     project = api(token, "GET", f"projects/{enc_project}")
     pid = project.get("id")
+    display_name = (project.get("name") or "").strip() or slug
+
+    notes = render_notes(slug, tag, Path(args.changelog), display_name)
+    notes_path.write_text(notes, encoding="utf-8")
 
     links: list[dict] = []
     for fname in (archive_name, "SHA256SUMS.txt"):
@@ -88,7 +93,7 @@ def main() -> int:
         pid,
         tag,
         {
-            "name": f"{slug} {tag}",
+            "name": f"{display_name} {tag}",
             "tag_name": tag,
             "description": description,
             "assets": {"links": links},

@@ -81,7 +81,7 @@ def github(method, path, payload=None):
 
 
 def github_releases():
-    """tag_name -> {'id': int, 'body': str} for every existing mirror."""
+    """tag_name -> {'id': int, 'name': str, 'body': str} for every existing mirror."""
     out = {}
     page = 1
     while True:
@@ -89,14 +89,18 @@ def github_releases():
         if not isinstance(rels, list) or not rels:
             break
         for r in rels:
-            out[r.get('tag_name')] = {'id': r.get('id'), 'body': r.get('body') or ''}
+            out[r.get('tag_name')] = {
+                'id': r.get('id'),
+                'name': r.get('name') or '',
+                'body': r.get('body') or '',
+            }
         if len(rels) < 100:
             break
         page += 1
     return out
 
 
-def display_name(pid, tag, slug):
+def display_name(pid, tag, slug, fallback_name=None):
     st, raw = _request(urllib.request.Request(
         f'{GL_API}/projects/{pid}/repository/files/catalog.json/raw?ref={urllib.parse.quote(tag, safe="")}',
         headers={'PRIVATE-TOKEN': os.environ.get('GL_PAT_TOKEN', '').strip()}))
@@ -107,6 +111,8 @@ def display_name(pid, tag, slug):
                 return str(name).strip()
         except Exception:
             pass
+    if fallback_name and str(fallback_name).strip():
+        return str(fallback_name).strip()
     return slug
 
 
@@ -141,11 +147,15 @@ def main():
         raise SystemExit('No public GitLab projects found across configured groups')
     created = updated = skipped = failed = 0
     latest_by_slug = {}
+    proj_names = {}
     for proj in projects:
         slug = (proj.get('path') or '').lower()
         pid = proj.get('id')
         if not slug or not pid:
             continue
+        proj_name = (proj.get('name') or '').strip()
+        if proj_name:
+            proj_names[slug] = proj_name
         if SLUG_FILTER and slug != SLUG_FILTER:
             continue
         st, rels = gitlab('GET', f'projects/{pid}/releases?per_page=100')
@@ -162,25 +172,40 @@ def main():
             if not tag or (TAG_FILTER and tag != TAG_FILTER):
                 continue
             gh_tag = f'{slug}-{tag}'
+            resolved_name = display_name(pid, tag, slug, proj_name)
+            name = f'{resolved_name} {tag}'
             body = (rel.get('description') or '').strip()
             if not body:
                 body = f'{tag} — see the App Catalogue for assets and details.'
+            # Normalize legacy slug-cased crate/plugin headings to display name.
+            if resolved_name != slug:
+                body = re.sub(
+                    rf'^(#\s+\U0001F4E6\s+){re.escape(slug)}(\s+{re.escape(tag)}\b)',
+                    rf'\g<1>{resolved_name}\g<2>',
+                    body,
+                    count=1,
+                    flags=re.MULTILINE,
+                )
             is_pre = bool(re.search(r'-(alpha|beta|rc)\.', tag))
             cur = existing.get(gh_tag)
             if cur:
-                if cur['body'].strip() == body:
+                patch = {}
+                if cur['body'].strip() != body:
+                    patch['body'] = body
+                if cur.get('name', '').strip() != name:
+                    patch['name'] = name
+                if not patch:
                     skipped += 1
                     continue
-                st2, resp = github('PATCH', f'repos/{GH_REPO}/releases/{cur["id"]}', {'body': body})
+                st2, resp = github('PATCH', f'repos/{GH_REPO}/releases/{cur["id"]}', patch)
                 if st2 < 300:
-                    print(f'UPDATED {gh_tag}', flush=True)
+                    print(f'UPDATED {gh_tag} ({", ".join(sorted(patch))})', flush=True)
                     updated += 1
                 else:
                     print(f'{gh_tag}: PATCH FAILED {st2} {resp}', flush=True)
                     failed += 1
                 time.sleep(0.4)
                 continue
-            name = f'{display_name(pid, tag, slug)} {tag}'
             st2, resp = github('POST', f'repos/{GH_REPO}/releases', {
                 'tag_name': gh_tag,
                 'name': name,
@@ -211,7 +236,7 @@ def main():
         # Auto-insert any newly published crate/plugin cards under their section
         # so new packages always appear on Release Hub without manual README edits.
         def card_html(slug_name, latest_tag):
-            label = slug_name.replace('-', ' ').title()
+            label = proj_names.get(slug_name) or slug_name.replace('-', ' ').title()
             pinned_tag = f'{slug_name}-{latest_tag}'
             return (
                 f'<a href="https://github.com/HELIX-Origin-Dev/Release-Hub/releases/tag/{pinned_tag}">'
