@@ -205,7 +205,7 @@ jobs:
             (cd src-tauri && cargo tauri build)
           fi
           mkdir -p ../out-linux-${{ matrix.arch }}
-          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" \) -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
+          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" \) ! -name "linuxdeploy*" -exec cp {} ../out-linux-${{ matrix.arch }}/ \;
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v7
