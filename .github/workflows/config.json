@@ -121,9 +121,9 @@
       "slug": "HELIX-Origin/edge-services",
       "kind": "infra",
       "protected": true,
-      "visibility": "private",
+      "visibility": "public",
       "avatar": {
-        "icon": "cloudflare.png"
+        "icon": "edge-services.png"
       }
     },
     {
