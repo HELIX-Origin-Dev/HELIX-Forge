@@ -115,7 +115,10 @@ function listRuns(slug) {
 
 function listActiveWorkflowIds(slug) {
   const pages = ghJson(['api', '--paginate', '--slurp', `repos/${slug}/actions/workflows?per_page=100`]);
-  return pages.flatMap((p) => p.workflows || []).map((w) => w.id);
+  return pages
+    .flatMap((p) => p.workflows || [])
+    .filter((w) => !w.state || w.state === 'active')
+    .map((w) => w.id);
 }
 
 function deleteRun(slug, id) {
@@ -137,13 +140,18 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const currentRunId = Number(env.CURRENT_RUN_ID || 0);
 
   const labRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const projects = JSON.parse(
+  const config = JSON.parse(
     fs.readFileSync(path.join(labRoot, '.github', 'workflows', 'config.json'), 'utf8'),
-  ).projects;
+  );
+  const projects = config.projects;
   if (!Array.isArray(projects) || projects.length === 0) {
     throw new Error('shared config.json has no projects registry — refusing to sweep an empty set');
   }
-  const slugs = filterSlugs(projects.map((p) => p.slug), onlyRepo);
+  const githubOrg = String(config.defaults?.githubOrg || 'HELIX-Origin-Dev').trim();
+  const githubSlugs = projects
+    .map((p) => String(p.slug || '').trim())
+    .filter((s) => s.startsWith(`${githubOrg}/`) && s.split('/').length === 2);
+  const slugs = filterSlugs(githubSlugs, onlyRepo);
   if (onlyRepo && slugs.length === 0) {
     throw new Error(`no project '${onlyRepo}' in shared config.json projects`);
   }
