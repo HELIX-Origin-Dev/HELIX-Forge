@@ -67,6 +67,7 @@ function buildBundle(sourceDir) {
 
   const hub = readOptionalText(path.join(contentDir, 'hub/index.md'));
   const store = readOptionalText(path.join(contentDir, 'store/index.md'));
+  const miruYomi = readOptionalText(path.join(contentDir, 'apps/miru-yomi/index.md'));
 
   const scripts = {};
   for (const filePath of walkFiles(scriptsDir, '.js')) {
@@ -83,6 +84,7 @@ function buildBundle(sourceDir) {
       docs: readOptionalText(path.join(stylesDir, '04-components/docs.css')),
       hub: readOptionalText(path.join(stylesDir, '04-components/hub.css')),
       store: readOptionalText(path.join(stylesDir, '04-components/store.css')),
+      miruYomi: readOptionalText(path.join(stylesDir, '04-components/miru-yomi.css')),
     },
   };
 
@@ -98,6 +100,7 @@ function buildBundle(sourceDir) {
     docs,
     hub,
     store,
+    miruYomi,
     scripts,
     styles,
   };
