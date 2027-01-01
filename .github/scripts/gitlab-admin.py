@@ -80,6 +80,7 @@ def run_avatars(token, cfg, icon_dir, dry_run):
         "org": os.path.join(icon_dir, "org.png"),
         "taurifier": os.path.join(icon_dir, "taurifier.png"),
         "gitlab": os.path.join(icon_dir, "gitlab.png"),
+        "cloudflare": os.path.join(icon_dir, "cloudflare.png"),
     }
 
     def resolve_icon(spec):
