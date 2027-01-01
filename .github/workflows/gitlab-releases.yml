@@ -207,6 +207,9 @@ jobs:
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
             (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
             taurifier --build ../wrapped
             BUNDLE_DIR=../wrapped/src-tauri/target/release/bundle
           elif [ -f package.json ]; then
@@ -303,6 +306,12 @@ jobs:
             taurifier $profileAbs --out "$profileAbs/../wrapped"
             Pop-Location
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ((Test-Path "..\wrapped\package.json") -and -not (Test-Path "..\wrapped\node_modules")) {
+              Push-Location ..\wrapped
+              npm install --no-audit --no-fund
+              Pop-Location
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
             taurifier --build ../wrapped
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $bundleDir = "..\wrapped\src-tauri\target\release\bundle"
@@ -398,6 +407,9 @@ jobs:
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
             (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
             (cd ../wrapped/src-tauri && ([ -d gen/android ] || cargo tauri android init --ci) && cargo tauri android build --apk)
             ANDROID_DIR=../wrapped/src-tauri/gen/android
           elif [ -f package.json ]; then
@@ -757,6 +769,9 @@ jobs:
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
             (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
             taurifier --build ../wrapped
             TARGET_DIR=../wrapped/src-tauri/target
           elif [ -f package.json ]; then
@@ -824,6 +839,9 @@ jobs:
             cargo install --path ../taurifier-src/builder --locked
             cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
             (cd ../taurifier-src && taurifier "$OLDPWD" --out "$OLDPWD/../wrapped")
+            if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
+              (cd ../wrapped && npm install --no-audit --no-fund)
+            fi
             (cd ../wrapped/src-tauri && ([ -d gen/apple ] || cargo tauri ios init) && cargo tauri ios build --target aarch64 --no-sign)
             SEARCH_ROOTS="../wrapped/src-tauri/gen/apple ../wrapped/src-tauri/target"
           elif [ -f package.json ]; then
