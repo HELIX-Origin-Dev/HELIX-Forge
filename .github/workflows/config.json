@@ -189,6 +189,38 @@
       }
     },
     {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-subprocess",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-subprocess.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-path-safety",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-path-safety.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-network-guard",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-network-guard.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-http-client",
+      "kind": "crate",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-crate-http-client.png"
+      }
+    },
+    {
       "slug": "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
       "kind": "profile",
       "protected": true,
@@ -234,6 +266,54 @@
       "protected": false,
       "avatar": {
         "icon": "taurifier-plugin-discord-rpc.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-system-theme",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-system-theme.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-media-controls",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-media-controls.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-diagnostics",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-diagnostics.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-popup-broker",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-popup-broker.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-window-chrome",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-window-chrome.png"
+      }
+    },
+    {
+      "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-webview-doctor",
+      "kind": "plugin",
+      "protected": false,
+      "avatar": {
+        "icon": "taurifier-plugin-webview-doctor.png"
       }
     },
     {
