@@ -527,7 +527,8 @@ jobs:
         run: |
           slug="${PROJECT_PATH##*/}"
           mkdir -p dist
-          git -C pkg archive --format=tar.gz --prefix="${slug}-${RELEASE_TAG}/" -o "dist/${slug}-${RELEASE_TAG}.tar.gz" HEAD
+          archive="$PWD/dist/${slug}-${RELEASE_TAG}.tar.gz"
+          git -C pkg archive --format=tar.gz --prefix="${slug}-${RELEASE_TAG}/" -o "$archive" HEAD
           (cd dist && sha256sum "${slug}-${RELEASE_TAG}.tar.gz" > SHA256SUMS.txt)
 
       - name: Publish package and GitLab Release
