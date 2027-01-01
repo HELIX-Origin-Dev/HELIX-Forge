@@ -61,7 +61,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: "gitlab-releases-${{ github.event_name == 'schedule' && github.event.schedule || ((inputs.mode == 'promote-rc' || inputs.mode == 'asset-sweep' || inputs.mode == 'retry-guard') && inputs.mode) || ((startsWith(inputs.target, 'a') || startsWith(inputs.target, 'b') || startsWith(inputs.target, 'c') || startsWith(inputs.target, 'd') || startsWith(inputs.target, 'e')) && 'shard-a' || ((startsWith(inputs.target, 'f') || startsWith(inputs.target, 'g') || startsWith(inputs.target, 'h') || startsWith(inputs.target, 'i') || startsWith(inputs.target, 'j') || startsWith(inputs.target, 'k') || startsWith(inputs.target, 'l') || startsWith(inputs.target, 'm') || startsWith(inputs.target, 'n') || startsWith(inputs.target, 'o')) && 'shard-b' || 'shard-c')) }}"
+  group: "gitlab-releases-${{ github.event_name == 'schedule' && github.event.schedule || ((inputs.mode == 'promote-rc' || inputs.mode == 'asset-sweep' || inputs.mode == 'retry-guard') && inputs.mode) || ((inputs.kind == 'crate' || inputs.kind == 'plugin' || inputs.kind == 'taurifier') && format('{0}-{1}-{2}', inputs.kind, inputs.target, inputs.tag)) || ((startsWith(inputs.target, 'a') || startsWith(inputs.target, 'b') || startsWith(inputs.target, 'c') || startsWith(inputs.target, 'd') || startsWith(inputs.target, 'e')) && 'shard-a' || ((startsWith(inputs.target, 'f') || startsWith(inputs.target, 'g') || startsWith(inputs.target, 'h') || startsWith(inputs.target, 'i') || startsWith(inputs.target, 'j') || startsWith(inputs.target, 'k') || startsWith(inputs.target, 'l') || startsWith(inputs.target, 'm') || startsWith(inputs.target, 'n') || startsWith(inputs.target, 'o')) && 'shard-b' || 'shard-c')) }}"
   cancel-in-progress: false
 
 jobs:
