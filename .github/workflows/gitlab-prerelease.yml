@@ -414,6 +414,28 @@ jobs:
           TAURI_CLI_VERSION: ${{ needs.plan.outputs.tauri_cli_version }}
           RUSTFLAGS: ${{ needs.plan.outputs.rustflags }}
         run: |
+          run_with_hdiutil_retry() {
+            local attempt=1
+            local max_attempts=3
+            local log_file="/tmp/macos-build.log"
+            while true; do
+              set +e
+              "$@" 2>&1 | tee "$log_file"
+              local rc=${PIPESTATUS[0]}
+              set -e
+              if [ "$rc" -eq 0 ]; then
+                return 0
+              fi
+              if [ "$attempt" -lt "$max_attempts" ] && grep -Eq 'hdiutil:.*Resource busy' "$log_file"; then
+                echo "Transient hdiutil Resource busy on attempt ${attempt}/${max_attempts}; retrying in 15s..."
+                attempt=$((attempt + 1))
+                sleep 15
+                continue
+              fi
+              return "$rc"
+            done
+          }
+
           TARGET_DIR=src-tauri/target
           if { [ -f taurifier.json ] || [ -f manifest.json ]; } && [ ! -d src-tauri ]; then
             git clone --depth 1 --branch "${TAURIFIER_REF}" "https://oauth2:${GL_PAT_TOKEN}@gitlab.com/HELIX-Origin/Taurifier/taurifier.git" ../taurifier-src
@@ -423,14 +445,14 @@ jobs:
             if [ -f ../wrapped/package.json ] && [ ! -d ../wrapped/node_modules ]; then
               (cd ../wrapped && npm install --no-audit --no-fund)
             fi
-            taurifier --build ../wrapped
+            run_with_hdiutil_retry taurifier --build ../wrapped
             TARGET_DIR=../wrapped/src-tauri/target
           elif [ -f package.json ]; then
             npm ci
-            npx tauri build --target ${{ matrix.triple }} --bundles dmg
+            run_with_hdiutil_retry npx tauri build --target ${{ matrix.triple }} --bundles dmg
           else
             cargo install tauri-cli --version "${TAURI_CLI_VERSION}" --locked
-            (cd src-tauri && cargo tauri build --target ${{ matrix.triple }} --bundles dmg)
+            (cd src-tauri && run_with_hdiutil_retry cargo tauri build --target ${{ matrix.triple }} --bundles dmg)
           fi
           mkdir -p ../out-macos-${{ matrix.arch }}
           find "$TARGET_DIR" -type f -name "*.dmg" -exec cp {} ../out-macos-${{ matrix.arch }}/ \;
