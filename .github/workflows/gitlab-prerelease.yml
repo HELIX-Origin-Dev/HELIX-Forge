@@ -549,7 +549,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           python3 - <<'PY'
-          import os, shutil, sys
+          import os, re, shutil, sys
           sys.path.insert(0, "forge/.github/scripts/gitlab")
           from common import (
               api,
@@ -574,11 +574,13 @@ jobs:
               for name in sorted(names):
                   if name == "SHA256SUMS.txt":
                       continue
+                  # GitLab Generic Package Registry rejects spaces in filenames (HTTP 400).
+                  safe = re.sub(r"\s+", "-", name.strip())
                   src = os.path.join(root, name)
-                  dst = os.path.join("release-assets", name)
+                  dst = os.path.join("release-assets", safe)
                   if not os.path.exists(dst):
                       shutil.copyfile(src, dst)
-                      staged[name] = dst
+                      staged[safe] = dst
 
           if not staged:
               print("::error::No pre-release artifacts were produced.")
@@ -593,6 +595,7 @@ jobs:
           enc_project = q(project_path)
           proj = api(token, "GET", f"projects/{enc_project}")
           pid = proj["id"]
+          display_name = (proj.get("name") or "").strip() or slug
           links = []
           for name in all_names:
               local = staged[name] if name in staged else str(sums_path)
@@ -611,7 +614,7 @@ jobs:
               pid,
               tag,
               {
-                  "name": f"{slug} {tag} ({badge})",
+                  "name": f"{display_name} {tag} ({badge})",
                   "tag_name": tag,
                   "description": description,
                   "assets": {"links": links},
