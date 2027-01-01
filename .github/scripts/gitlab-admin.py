@@ -76,22 +76,11 @@ def upload_avatar(token, pid, icon_file, kind="projects"):
 def run_avatars(token, cfg, icon_dir, dry_run):
     group_icons = {e["slug"]: e["avatar"] for e in cfg.get("groups", []) if "avatar" in e}
     project_icons = {e["slug"]: e["avatar"] for e in cfg.get("projects", []) if "avatar" in e}
-    named = {
-        "org": os.path.join(icon_dir, "org.png"),
-        "taurifier": os.path.join(icon_dir, "taurifier.png"),
-        "gitlab": os.path.join(icon_dir, "gitlab.png"),
-        "cloudflare": os.path.join(icon_dir, "cloudflare.png"),
-    }
 
     def resolve_icon(spec):
-        if isinstance(spec, str):
-            p = named.get(spec)
-            if not p:
-                raise RuntimeError(f"unknown icon kind {spec!r}")
-            return p
-        if isinstance(spec, dict) and "icon" in spec:
+        if isinstance(spec, dict) and isinstance(spec.get("icon"), str) and spec["icon"].endswith(".png"):
             return os.path.join(icon_dir, spec["icon"])
-        raise RuntimeError(f"bad avatar spec {spec!r}")
+        raise RuntimeError(f"bad avatar spec {spec!r} (expected {{\"icon\": \"<name>.png\"}})")
 
     done = failed = 0
     for path, spec in sorted(project_icons.items()):

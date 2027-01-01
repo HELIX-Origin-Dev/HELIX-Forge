@@ -82,38 +82,50 @@
       "slug": "HELIX-Origin/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "gitlab"
+      "avatar": {
+        "icon": "gitlab.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/taurifier",
       "kind": "taurifier",
       "protected": true,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "gitlab"
+      "avatar": {
+        "icon": "gitlab.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "gitlab"
+      "avatar": {
+        "icon": "gitlab.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "gitlab"
+      "avatar": {
+        "icon": "gitlab.png"
+      }
     },
     {
       "slug": "HELIX-Origin/edge-services",
       "kind": "infra",
       "protected": true,
       "visibility": "private",
-      "avatar": "cloudflare"
+      "avatar": {
+        "icon": "cloudflare.png"
+      }
     },
     {
       "slug": "HELIX-Origin/helix-standards",
@@ -125,49 +137,65 @@
       "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-adshield",
       "kind": "crate",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-crate-adshield.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-cache",
       "kind": "crate",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-crate-cache.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates/taurifier-crate-worker",
       "kind": "crate",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-crate-worker.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/gitlab-profile",
       "kind": "profile",
       "protected": true,
-      "avatar": "gitlab"
+      "avatar": {
+        "icon": "gitlab.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-download-engine",
       "kind": "plugin",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-plugin-download-engine.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-mpris",
       "kind": "plugin",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-plugin-mpris.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-tray",
       "kind": "plugin",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-plugin-tray.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins/taurifier-plugin-compat",
       "kind": "plugin",
       "protected": false,
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier-plugin-compat.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue/lewdzone",
@@ -229,23 +257,33 @@
   "groups": [
     {
       "slug": "HELIX-Origin",
-      "avatar": "org"
+      "avatar": {
+        "icon": "org.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier",
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Catalogue",
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Crates",
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier.png"
+      }
     },
     {
       "slug": "HELIX-Origin/Taurifier/Plugins",
-      "avatar": "taurifier"
+      "avatar": {
+        "icon": "taurifier.png"
+      }
     }
   ]
 }

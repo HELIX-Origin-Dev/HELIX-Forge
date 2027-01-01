@@ -86,16 +86,14 @@
           "dir": { "type": "string" },
           "visibility": { "type": "string", "enum": ["public", "private"] },
           "avatar": {
-            "oneOf": [
-              { "type": "string" },
-              {
-                "type": "object",
-                "required": ["icon"],
-                "properties": {
-                  "icon": { "type": "string" }
-                }
+            "type": "object",
+            "required": ["icon"],
+            "properties": {
+              "icon": {
+                "type": "string",
+                "pattern": "\\.png$"
               }
-            ]
+            }
           }
         }
       }
@@ -108,7 +106,16 @@
         "additionalProperties": true,
         "properties": {
           "slug": { "type": "string" },
-          "avatar": { "type": "string" }
+          "avatar": {
+            "type": "object",
+            "required": ["icon"],
+            "properties": {
+              "icon": {
+                "type": "string",
+                "pattern": "\\.png$"
+              }
+            }
+          }
         }
       }
     }
